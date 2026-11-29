@@ -16,6 +16,8 @@ struct ParsedTask {
     inputs: Vec<String>,
     outputs: Vec<String>,
     run_in_ci: Option<bool>,
+    always_in_ci: bool,
+    cache: Option<bool>,
 }
 fn parse_task_yaml_clean(text: &str) -> Vec<ParsedTask> {
     let lines: Vec<&str> = text.lines().collect();
@@ -66,6 +68,8 @@ fn parse_task_yaml_clean(text: &str) -> Vec<ParsedTask> {
         let mut inputs: Vec<String> = Vec::new();
         let mut outputs: Vec<String> = Vec::new();
         let mut run_in_ci: Option<bool> = None;
+        let mut always_in_ci = false;
+        let mut cache = None;
         let mut in_options: bool = false;
 
         let mut i = 1;
@@ -84,20 +88,19 @@ fn parse_task_yaml_clean(text: &str) -> Vec<ParsedTask> {
                 i += 1;
                 continue;
             }
-            if in_options && trimmed.starts_with("runInCI:") {
-                let val = trimmed
-                    .strip_prefix("runInCI:")
-                    .unwrap_or("")
-                    .trim()
-                    .trim_matches('\'')
-                    .trim_matches('"');
-                run_in_ci = Some(parse_bool(val));
+            if in_options && field_indent == 6 {
+                if let Some(val) = trimmed.strip_prefix("runInCI:") {
+                    let val = val.trim().trim_matches(['\'', '"']);
+                    always_in_ci = val == "always";
+                    run_in_ci = Some(always_in_ci || parse_bool(val));
+                }
+                if let Some(val) = trimmed.strip_prefix("cache:") {
+                    cache = Some(parse_bool(val.trim()));
+                }
                 i += 1;
                 continue;
             }
-            if in_options && !trimmed.starts_with("runInCI:") {
-                in_options = false;
-            }
+            in_options = false;
 
             if let Some(val) = trimmed.strip_prefix("command:") {
                 command = Some(val.trim().trim_matches('\'').trim_matches('"').to_string());
@@ -265,6 +268,8 @@ fn parse_task_yaml_clean(text: &str) -> Vec<ParsedTask> {
             inputs,
             outputs,
             run_in_ci,
+            always_in_ci,
+            cache,
         });
     }
 
@@ -360,8 +365,7 @@ const LANE_COMMANDS: &[(&str, &str)] = &[
 const HEAVY_TARGET_DIRS: &[(&str, &str)] =
     &[("titania-build", ".titania/cache/release"), ("titania-dylint", ".titania/cache/dylint")];
 
-const GATE_COMMANDS: &[(&str, &str)] =
-    &[("gate-edit", "edit"), ("gate-prepush", "prepush"), ("gate-release", "release")];
+const GATE_COMMANDS: &[(&str, &str)] = &[("gate-edit", "edit"), ("gate-prepush", "prepush")];
 
 const RUST_TOOLCHAIN_TASKS: &[&str] = &[
     "titania-fmt",
@@ -581,6 +585,23 @@ fn v1_moon_tasks() -> Result<()> {
 
     let task_map: std::collections::HashMap<&str, &ParsedTask> =
         tasks.iter().map(|t| (t.name.as_str(), t)).collect();
+
+    let verifier_command =
+        "cargo run --frozen --quiet -p titania-check -- verify-production-proofs";
+    let verifier = task_map.get("verus").context("missing production proof task")?;
+    assert!(verifier.always_in_ci, "unaffected changes must not skip the production proof");
+    assert_eq!(verifier.cache, Some(false), "a prior proof must not satisfy CI");
+    assert_eq!(verifier.command.as_deref(), Some(verifier_command));
+    let supporting = task_map.get("verus-supporting").context("missing supporting proof task")?;
+    assert_eq!(supporting.run_in_ci, Some(false));
+    let ci = task_map.get("ci").context("missing CI task")?;
+    assert!(!ci.deps.iter().any(|dep| dep.ends_with(":verus-supporting")));
+    let release = task_map.get("gate-release").context("missing release gate")?;
+    let expected = format!(
+        "cargo run --frozen --quiet -p titania-check -- aggregate --scope release\n&&\n{verifier_command}"
+    );
+    assert_eq!(release.script.as_deref(), Some(expected.as_str()));
+    assert_eq!(release.cache, Some(false), "a prior proof must not authorize release");
 
     let vet_task = task_map.get("vet").context("root Moon task 'vet' must be present")?;
     assert_eq!(

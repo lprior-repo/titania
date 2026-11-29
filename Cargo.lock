@@ -847,6 +847,7 @@ dependencies = [
  "camino",
  "loom",
  "proptest",
+ "rustix",
  "serde",
  "serde_json",
  "smallvec",

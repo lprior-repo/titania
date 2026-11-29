@@ -3,6 +3,8 @@ use super::{
     registry::{REQUIRED_PRODUCTION_OBLIGATIONS, Registry, RegistryAuthority, RegistryEntry},
 };
 
+const SETUP_SMOKE_PATH: &str = "verification/verus/formal_setup_smoke.rs";
+
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum AuditFailure {
     #[error("registered proof obligation missing: {obligation}")]
@@ -72,11 +74,15 @@ fn check_registered_entry(
 }
 
 fn check_entry_content(entry: &RegistryEntry, content: &str) -> Result<String, AuditFailure> {
-    match classify_source(content) {
+    let class = classify_source(content);
+    match class {
         SourceClass::ProofFree => {
             Err(AuditFailure::RegisteredProofFree { obligation: entry.path.clone() })
         }
-        SourceClass::SmokeOnly if entry.authority == RegistryAuthority::Production => {
+        SourceClass::GenuineProof | SourceClass::SmokeOnly
+            if entry.authority == RegistryAuthority::Production
+                && (entry.path == SETUP_SMOKE_PATH || class == SourceClass::SmokeOnly) =>
+        {
             Err(AuditFailure::RegisteredSmokeAsProduction { obligation: entry.path.clone() })
         }
         SourceClass::GenuineProof | SourceClass::SmokeOnly => Ok(entry.path.clone()),
@@ -94,10 +100,41 @@ fn check_required_rows(registry: &Registry) -> Vec<AuditFailure> {
 }
 
 fn registry_registers_production(registry: &Registry, required: &str) -> bool {
-    registry
-        .targets
-        .iter()
-        .any(|entry| entry.path == required && entry.authority == RegistryAuthority::Production)
+    registry.targets.iter().any(|entry| {
+        matches_required_entry(entry.path.as_bytes(), entry.authority, required.as_bytes())
+    })
+}
+
+fn matches_required_entry(path: &[u8], authority: RegistryAuthority, required: &[u8]) -> bool {
+    path == required && authority == RegistryAuthority::Production
+}
+
+#[cfg(kani)]
+mod kani_proofs {
+    use super::{RegistryAuthority, matches_required_entry};
+
+    #[kani::proof]
+    #[kani::unwind(39)]
+    fn required_receipt_has_exact_production_authority() {
+        let required = b"verification/verus/receipt_schema.rs";
+        let mut path = *b"verification/verus/receipt_schema.rs";
+        let changed: bool = kani::any();
+        let production: bool = kani::any();
+        if changed {
+            let offset = kani::any_where::<usize, _>(|offset| *offset < path.len());
+            let replacement = kani::any_where::<u8, _>(|byte| *byte < 128 && *byte != path[offset]);
+            path[offset] = replacement;
+        }
+        let authority = if production {
+            RegistryAuthority::Production
+        } else {
+            RegistryAuthority::SmokeFixture
+        };
+        kani::cover!(changed && production, "a near match with production authority");
+        kani::cover!(!changed && !production, "exact path without production authority");
+        kani::cover!(!changed && production, "exact production row");
+        assert_eq!(matches_required_entry(&path, authority, required), !changed && production);
+    }
 }
 
 fn check_discovered_sources(

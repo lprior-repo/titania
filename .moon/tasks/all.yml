@@ -32,6 +32,19 @@ fileGroups:
 tasks:
   # ---------- Cargo-native lanes ----------
 
+  fetch-locked:
+    command: 'cargo fetch --locked'
+    toolchains: [rust]
+    options:
+      cache: false
+      runInCI: true
+    inputs:
+      - 'Cargo.lock'
+      - 'Cargo.toml'
+      - 'crates/**/Cargo.toml'
+      - '.cargo/**'
+      - 'rust-toolchain.toml'
+
   fmt:
     command: 'cargo fmt --all --check'
     toolchains: [rust]
@@ -56,6 +69,7 @@ tasks:
   lint-src:
     # ZERO TOLERANCE for source. Catches ALL clippy issues.
     command: 'cargo clippy --frozen --lib --bins --examples -- -D warnings -W clippy::all'
+    deps: ['~:fetch-locked']
     toolchains: [rust]
     options:
       runInCI: true
@@ -70,6 +84,7 @@ tasks:
     # Strict source lint. Tests compile and prove behavior, but test style is
     # intentionally kept out of clippy gates.
     command: 'cargo clippy --frozen --workspace --lib --bins --examples --all-features -- -D warnings -D clippy::unwrap_used -D clippy::expect_used -D clippy::panic'
+    deps: ['~:fetch-locked']
     toolchains: [rust]
     options:
       runInCI: true
@@ -81,6 +96,7 @@ tasks:
 
   check:
     command: 'cargo check --frozen --workspace --all-targets'
+    deps: ['~:fetch-locked']
     toolchains: [rust]
     options:
       runInCI: true
@@ -92,6 +108,7 @@ tasks:
   test:
     # Lenient: tests verify behavior. No strict clippy enforcement.
     command: 'PATH="$HOME/.local/share/mise/shims:$HOME/.moon/bin:/usr/local/bin:/usr/bin:/bin:$PATH" cargo test --frozen --workspace --all-features'
+    deps: ['~:fetch-locked']
     toolchains: [rust]
     options:
       runInCI: true
@@ -104,6 +121,7 @@ tasks:
 
   build:
     command: 'cargo build --frozen --workspace --release'
+    deps: ['~:fetch-locked']
     toolchains: [rust]
     options:
       runInCI: true
@@ -166,16 +184,32 @@ tasks:
       - 'crates/**/Cargo.toml'
 
   verus:
-    script: >-
-      verus verification/verus/khi_kernel.rs
-      &&
-      verus --no-cheating verification/verus/formal_setup_smoke.rs
-      &&
-      verus verification/verus/receipt_schema.rs
+    command: 'cargo run --frozen --quiet -p titania-check -- verify-production-proofs'
+    deps: ['~:fetch-locked']
+    toolchains: [rust]
     options:
-      runInCI: true
+      cache: false
+      runInCI: 'always'
+    inputs:
+      - '.titania/production-proof.lock'
+      - 'contracts/proof_obligations.yaml'
+      - '@globs(sources)'
+      - 'verification/verus/**/*.rs'
+      - 'verification/verus/**/*.vr'
+
+  verus-supporting:
+    script: >-
+      "$TITANIA_VERUS_ROOT/verus" verification/verus/khi_kernel.rs
+      &&
+      "$TITANIA_VERUS_ROOT/verus" --no-cheating verification/verus/formal_setup_smoke.rs
+    deps: ['~:fetch-locked']
+    toolchains: [rust]
+    options:
+      cache: false
+      runInCI: false
     inputs:
       - 'verification/verus/**/*.rs'
+      - 'verification/verus/**/*.vr'
 
   # ---------- titania-lanes: 28 cargo bin targets ----------
 
@@ -183,6 +217,7 @@ tasks:
     # Create hermetic CARGO_HOME / RUSTUP_HOME symlinks (v1-spec §9.5).
     # The policy-scan lane requires these to point at controlled dirs.
     script: 'cargo run --frozen --quiet -p titania-check -- setup-hermetic > /dev/null'
+    deps: ['~:fetch-locked']
     toolchains: [rust]
     options:
       runInCI: true
@@ -191,6 +226,7 @@ tasks:
 
   titania-fmt:
     command: 'cargo run --frozen --quiet -p titania-check -- run-lane fmt'
+    deps: ['~:fetch-locked']
     toolchains: [rust]
     options:
       runInCI: true
@@ -208,6 +244,7 @@ tasks:
 
   titania-compile:
     command: 'CARGO_TARGET_DIR=".titania/cache/compile" cargo run --frozen --quiet -p titania-check -- run-lane compile'
+    deps: ['~:fetch-locked']
     toolchains: [rust]
     options:
       runInCI: true
@@ -244,6 +281,7 @@ tasks:
 
   titania-ast-grep:
     command: 'cargo run --frozen --quiet -p titania-check -- run-lane ast-grep'
+    deps: ['~:fetch-locked']
     options:
       runInCI: true
     inputs:
@@ -256,6 +294,7 @@ tasks:
 
   titania-dylint:
     command: 'PATH="$HOME/.local/share/mise/shims:$HOME/.cargo/bin:$PATH" CARGO_TARGET_DIR=".titania/cache/dylint" cargo run --frozen --quiet -p titania-check -- run-lane dylint'
+    deps: ['~:fetch-locked']
     toolchains: [rust]
     options:
       runInCI: true
@@ -271,6 +310,7 @@ tasks:
     # Compatibility artifact only. Rust panic-surface policy moved to Dylint
     # HOLZMAN_PANIC_* rules; this task no longer performs text scanning.
     command: 'cargo run --frozen --quiet -p titania-check -- run-lane panic-scan'
+    deps: ['~:fetch-locked']
     options:
       runInCI: true
     inputs:
@@ -319,6 +359,7 @@ tasks:
 
   titania-deny:
     command: 'cargo run --frozen --quiet -p titania-check -- run-lane deny'
+    deps: ['~:fetch-locked']
     options:
       runInCI: true
     inputs:
@@ -354,9 +395,13 @@ tasks:
       runInCI: true
 
   gate-release:
-    command: 'cargo run --frozen --quiet -p titania-check -- aggregate --scope release'
+    script: >-
+      cargo run --frozen --quiet -p titania-check -- aggregate --scope release
+      &&
+      cargo run --frozen --quiet -p titania-check -- verify-production-proofs
     deps: ['~:gate-prepush', '~:titania-build']
     options:
+      cache: false
       runInCI: true
 
   # ---------- Composites ----------

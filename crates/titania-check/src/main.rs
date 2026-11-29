@@ -56,6 +56,28 @@ fn dispatch(cli: Cli) -> CliDisposition {
         Command::Doctor(options) => doctor_scope(options.scope, options.emit()),
         Command::Explain { rule_id } => explain_rule(&rule_id),
         Command::SetupHermetic => setup_hermetic(),
+        Command::VerifyProductionProofs => verify_production_proofs(),
+    }
+}
+
+fn verify_production_proofs() -> CliDisposition {
+    let root = match env::current_dir() {
+        Ok(root) => root,
+        Err(error) => return current_dir_error(&error),
+    };
+    match titania_lanes::production_proof::verify_production_proofs(&root) {
+        Ok(report) => CliDisposition::report(
+            format!(
+                "Production proof passed ({} verified); evidence: {}",
+                report.verified,
+                report.evidence.display()
+            ),
+            EXIT_PASS,
+        ),
+        Err(error) => CliDisposition::lane_execution(
+            EXIT_REJECT,
+            &format!("Production proof denied: {error}"),
+        ),
     }
 }
 

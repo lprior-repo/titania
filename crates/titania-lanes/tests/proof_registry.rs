@@ -95,7 +95,11 @@ fn genuine_vr_content_counts_as_proof_by_content() {
 
 #[test]
 fn smoke_fixture_cannot_satisfy_a_production_obligation() {
-    let files = two_file_store();
+    let mut files = two_file_store();
+    let _previous = files.insert(
+        SMOKE_PATH.to_owned(),
+        include_str!("../../../verification/verus/formal_setup_smoke.rs").to_owned(),
+    );
     let registry =
         registry_with(vec![production_entry(RECEIPT_PATH), production_entry(SMOKE_PATH)]);
     let report = audit(mem_reader(&files), &registry, &[]);

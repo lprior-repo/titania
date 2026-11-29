@@ -1,0 +1,11 @@
+version: 1
+targets:
+  # Required executable production proof for shipping.
+  - path: verification/verus/receipt_schema.rs
+    authority: production
+  # Supporting production-linked check; not a required shipping obligation.
+  - path: verification/verus/khi_kernel.rs
+    authority: production
+  - path: verification/verus/formal_setup_smoke.rs
+    authority: smoke-fixture
+  - path: verification/verus/receipt_schema.rs

@@ -21,6 +21,7 @@ pub mod discover;
 pub mod dylint_lane;
 pub mod helpers;
 pub mod policy_scan;
+pub mod production_proof;
 pub mod proof_registry;
 
 pub mod run_lane;

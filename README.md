@@ -66,15 +66,25 @@ titania-check --scope edit
 # Pre-push gate (~minutes, the PR expectation)
 titania-check --scope prepush
 
-# Release evidence (~tens of minutes, on tag)
-titania-check --scope release
+# Titania's own Phase 1 shipping gate (from this repository)
+moon run :gate-release
 
 # Diagnose a finding
 titania-check --help
 ```
 
-Git hooks and CI call the same binary with the same scope. The
-`prepush` scope is what your CI runs. `release` is what runs on tags.
+Git hooks and CI use the same lane reports. For Titania itself, `moon ci`
+always runs the uncached production receipt proof, and `moon run :gate-release`
+requires a fresh proof after successful release aggregation. Neither
+`titania-check --scope release` nor `aggregate --scope release` authorizes
+shipping. On Linux x86-64, set `TITANIA_VERUS_ROOT` to the extracted
+[official Verus 0.2026.05.05.d03e906 distribution](https://github.com/verus-lang/verus/releases/tag/release/0.2026.05.05.d03e906)
+and install Rust `1.95.0-x86_64-unknown-linux-gnu` through Rustup.
+Each attempt writes evidence under `.titania/out/production-proof/`. A pass
+identifies the exact input manifest it verified; it does not authorize a later
+build from changed inputs. Run the release gate again after any input change.
+The optional KHI and verifier smoke checks run separately via
+`moon run :verus-supporting` on a trusted development worker.
 
 ## What Titania Catches
 
@@ -221,8 +231,8 @@ AI agent's tool harness.
 ### Is Titania for individual developers or teams?
 
 Both. Individual devs use `titania-check --scope edit` in the inner loop.
-Teams use `--scope prepush` in CI and `--scope release` on tags. The same
-binary, the same policy, the same receipts.
+Teams use `--scope prepush` for lane reports and Moon's release gate for
+Titania's shipping decision.
 
 ## Install
 

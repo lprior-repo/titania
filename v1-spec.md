@@ -1457,6 +1457,10 @@ titania-check setup-hermetic
     to the real homes (resolved via std::fs::canonicalize). Prints
     export lines on stdout for eval. Exit 0 on success, ≥4 on internal error.
     Unix-only (symlink creation). Invoked by the setup-hermetic Moon task.
+
+titania-check verify-production-proofs
+    Titania's Linux x86-64 Phase 1 shipping proof; no cached results.
+    Exit 0 only after fresh verification of the pinned production receipt predicate.
 ```
 
 Aggregate considers only `*.json` files in `.titania/out/<scope>/`. A
@@ -1551,13 +1555,22 @@ On unknown rule ID, exit code is 3 (InputError) with message
 
 ```yaml
 rust:
-  version: '<pinned-stable>'
+  plugin: 'https://github.com/moonrepo/plugins/releases/download/rust_toolchain-v1.0.6/rust_toolchain.wasm'
+  version: 'nightly-2026-04-27'
+  binstallVersion: '1.27.0'
   bins:
-    - 'cargo-deny@latest'
-    - 'cargo-binstall@latest'
-    - 'cargo-dylint@latest'
+    - 'cargo-deny@0.20.2'
+    - 'cargo-dylint@6.0.1'
+    - 'dylint-link@6.0.1'
   syncToolchainConfig: true
 ```
+
+The pinned Rust plugin installs the `cargo-binstall` bootstrap using its
+published lockfile, independently of the workspace nightly and lockfile.
+
+The Titania repository's Moon graph fetches the locked Cargo dependencies
+before running tasks that use `--frozen`. This fetch is not Moon-cacheable:
+restoring a task result cannot populate a fresh Cargo home.
 
 ### .moon/tasks/all.yml (titania-check-managed)
 
@@ -1656,10 +1669,18 @@ gate-prepush:
   options: { runInCI: true }
 
 gate-release:
-  command: 'titania-check aggregate --scope release'
+  script: 'titania-check aggregate --scope release && titania-check verify-production-proofs'
   deps: [':gate-prepush', ':titania-build']
-  options: { runInCI: true }
+  options: { cache: false, runInCI: true }
 ```
+
+The direct and aggregate `--scope release` commands produce lane reports;
+they do not authorize shipping. In Titania's own graph, the uncached `verus`
+task always runs under `moon ci`, and `gate-release` invokes the same
+production verifier after release aggregation passes. Configure
+`TITANIA_VERUS_ROOT` with the pinned official distribution and install the
+matching Rustup toolchain. KHI and verifier fixtures are supporting checks,
+not substitutes for the receipt proof.
 
 The broad `.titania/**` input keeps every versioned Titania policy/profile
 change in Moon's task hash. The adjacent negated globs exclude regenerated

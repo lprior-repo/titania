@@ -19,6 +19,7 @@ pub enum Command {
     Doctor(DoctorOptions),
     Explain { rule_id: String },
     SetupHermetic,
+    VerifyProductionProofs,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -216,6 +217,7 @@ USAGE:
     titania-check doctor [OPTIONS]          Report required tools and versions for a scope.
     titania-check explain <rule-id>         Print rule description and metadata.
     titania-check setup-hermetic            Create hermetic CARGO_HOME / RUSTUP_HOME symlinks.
+    titania-check verify-production-proofs  Require fresh production proof for Titania.
 
 OPTIONS:
     --scope <edit|prepush|release>          Gate scope (default: edit).

@@ -1,16 +1,12 @@
 # MOON CI/CD IS THE ABSOLUTE FOUNDATION FOR ALL OF THIS WORK.
-# Rust toolchain pinned to a dated nightly. Moon installs the v1 lane
-# toolchain extensions so cargo-deny, cargo-binstall, cargo-dylint, and
-# dylint-link are available wherever the Moon graph runs. dylint-link is
-# required by cargo-dylint 6.0.1 to link cdylib lint libraries when
-# building from source (metadata mode); it is not listed in v1-spec §13
-# but the dylint lane cannot run without it, so it stays.
+# Pin the bootstrap installer and lane tools independently of the Rust nightly.
 
 rust:
+  plugin: 'https://github.com/moonrepo/plugins/releases/download/rust_toolchain-v1.0.6/rust_toolchain.wasm'
   version: 'nightly-2026-04-27'
+  binstallVersion: '1.27.0'
   bins:
-    - 'cargo-deny@latest'
-    - 'cargo-binstall@latest'
-    - 'cargo-dylint@latest'
-    - 'dylint-link@latest'
+    - 'cargo-deny@0.20.2'
+    - 'cargo-dylint@6.0.1'
+    - 'dylint-link@6.0.1'
   syncToolchainConfig: true

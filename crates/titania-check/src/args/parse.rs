@@ -42,7 +42,10 @@ fn parse_subcommand(head: &str, tail: &[String], full_args: &[String]) -> Result
         "aggregate" => parse_aggregate(tail),
         "doctor" => parse_doctor(tail),
         "explain" => parse_explain(tail),
-        "setup-hermetic" => parse_setup_hermetic(tail),
+        "setup-hermetic" => parse_no_args("setup-hermetic", Command::SetupHermetic, tail),
+        "verify-production-proofs" => {
+            parse_no_args("verify-production-proofs", Command::VerifyProductionProofs, tail)
+        }
         candidate if candidate.starts_with('-') => parse_check(full_args),
         _ => Err(CliError::UnknownSubcommand(head.to_owned())),
     }
@@ -227,13 +230,11 @@ fn parse_explain(args: &[String]) -> Result<Cli, CliError> {
     Ok(Cli { command: Command::Explain { rule_id: first.to_owned() } })
 }
 
-fn parse_setup_hermetic(args: &[String]) -> Result<Cli, CliError> {
+fn parse_no_args(name: &'static str, command: Command, args: &[String]) -> Result<Cli, CliError> {
     match args.split_first() {
-        None => Ok(Cli { command: Command::SetupHermetic }),
+        None => Ok(Cli { command }),
         Some((flag, _)) if is_help_flag(flag) => help_request(),
-        Some((value, _)) => {
-            Err(CliError::ExtraArgument { command: "setup-hermetic", value: value.clone() })
-        }
+        Some(_) => extra_arg(name, args),
     }
 }
 
