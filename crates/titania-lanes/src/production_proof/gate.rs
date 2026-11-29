@@ -9,7 +9,6 @@ use serde::Serialize;
 
 use super::{
     ProofAcceptance, ProofError, files, snapshot,
-    verdict::{self, Custody, Execution},
     worker::{self, Invocation, RustIdentity, Worker},
 };
 
@@ -117,9 +116,7 @@ fn verify_snapshot(
     record(evidence, "inputs.json", &inputs)?;
     let (status, stdout) = worker.verify(&inputs.invocation, evidence)?;
     record(evidence, "status.json", &status)?;
-    let execution = status.execution();
-    let bytes = if execution == Execution::Success { worker::result(stdout)? } else { Vec::new() };
-    let count = verdict::adjudicate(&bytes, execution, Custody::Current)?;
+    let count = worker::adjudicate(&status, stdout)?;
     confirm_tool(&inputs, &worker)?;
     let inputs_sha256 = files::digest(File::open(evidence.join("inputs.json"))?)?;
     Ok(Verified { workspace: inputs.workspace, inputs_sha256, count })

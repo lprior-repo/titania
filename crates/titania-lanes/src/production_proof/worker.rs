@@ -17,7 +17,7 @@ use wait_timeout::ChildExt as _;
 
 use super::{
     ProofError, files,
-    verdict::{Execution, VERUS_TOOLCHAIN},
+    verdict::{self, Custody, Execution, VERUS_TOOLCHAIN},
 };
 #[cfg(test)]
 mod tests;
@@ -161,13 +161,24 @@ pub(super) struct Observation {
 }
 
 impl Observation {
-    pub(super) const fn execution(&self) -> Execution {
+    const fn execution(&self) -> Result<Execution, ProofError> {
         match (self.timed_out, self.output_limit, self.code) {
-            (true, _, _) => Execution::TimedOut,
-            (false, false, Some(0)) => Execution::Success,
-            _ => Execution::Failure,
+            (true, _, _) => Ok(Execution::TimedOut),
+            (false, true, _) => Err(ProofError::OutputLimit),
+            (false, false, Some(0)) => Ok(Execution::Success),
+            _ => Ok(Execution::Failure),
         }
     }
+}
+
+pub(super) fn adjudicate(status: &Observation, stdout: File) -> Result<u64, ProofError> {
+    let execution = status.execution()?;
+    let bytes = if execution == Execution::Success {
+        files::read_file(stdout, Path::new("verus.stdout"), LIMIT)?
+    } else {
+        Vec::new()
+    };
+    Ok(verdict::adjudicate(&bytes, execution, Custody::Current)?)
 }
 
 fn reap_timeout(child: &mut Child) -> Result<ExitStatus, ProofError> {
@@ -207,8 +218,4 @@ fn run(
         Observation { code: status.code(), signal: status.signal(), timed_out, output_limit },
         stdout,
     ))
-}
-
-pub(super) fn result(stdout: File) -> Result<Vec<u8>, ProofError> {
-    files::read_file(stdout, Path::new("verus.stdout"), LIMIT)
 }

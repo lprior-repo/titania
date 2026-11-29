@@ -251,11 +251,15 @@ fn registry_non_clean_inventory_denies_durably() {
 #[test]
 fn registry_wrong_role_denies_durably() {
     let fixture = Fixture::new();
-    fixture.write(
+    fixture.replace(
         REGISTRY_PATH,
-        format!("version: 1\ntargets:\n  - path: {RECEIPT}\n    authority: smoke-fixture\n"),
+        &format!("  - path: {RECEIPT}\n    authority: production"),
+        &format!("  - path: {RECEIPT}\n    authority: smoke-fixture"),
     );
-    assert_recorded_denial(&fixture, "production proof inventory rejected");
+    assert_recorded_denial(
+        &fixture,
+        &format!("required production obligation removed from registry: {RECEIPT}"),
+    );
 }
 
 #[test]

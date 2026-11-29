@@ -37,6 +37,8 @@ pub enum ProofError {
     NotRegular(PathBuf),
     #[error("proof input or output limit reached: {0}")]
     Limit(PathBuf),
+    #[error("production verifier output limit reached")]
+    OutputLimit,
     #[error("trusted SHA-256 command did not return one digest")]
     Hash,
     #[error("production proof digest pin mismatch: {0}")]
