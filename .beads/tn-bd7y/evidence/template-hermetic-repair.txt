@@ -1,0 +1,17 @@
++ cargo fmt --all -- --check
++ cargo clippy --frozen -p titania-check --bin titania-check -- -D warnings
+    Checking tempfile v3.27.0
+   Compiling titania-check v1.0.0 (/home/lewis/src/titania-phase1-proof-gate/crates/titania-check)
+    Checking titania-lanes v1.0.0 (/home/lewis/src/titania-phase1-proof-gate/crates/titania-lanes)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 2.00s
++ cargo test --frozen -p titania-check --test template_prepush
+   Compiling titania-check v1.0.0 (/home/lewis/src/titania-phase1-proof-gate/crates/titania-check)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.28s
+     Running tests/template_prepush.rs (target/debug/deps/template_prepush-7557033849af2863)
+
+running 2 tests
+test template_moon_gate_prepush_generated_workspace_smoke ... ok
+test template_prepush_generated_workspace_smoke ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 6.70s
+

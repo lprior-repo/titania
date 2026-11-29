@@ -1,0 +1,130 @@
++ cargo fmt --all -- --check
++ cargo test --frozen -p titania-check --test cli_dispatch --test production_proof_cli
+   Compiling titania-lanes v1.0.0 (/home/lewis/src/titania-phase1-proof-gate/crates/titania-lanes)
+   Compiling titania-check v1.0.0 (/home/lewis/src/titania-phase1-proof-gate/crates/titania-check)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.69s
+     Running tests/cli_dispatch.rs (target/debug/deps/cli_dispatch-a1fb8afa5dafb326)
+
+running 56 tests
+test aggregate_missing_scope_lists_accepted_spellings ... ok
+test check_with_missing_moon_binary_yields_input_error ... ok
+test cli_args_unknown_scope_rejected ... ok
+test dispatch_explain_known_rule ... ok
+test dispatch_run_lane_policy_scan_expired_exception_writes_release_findings ... ok
+test dispatch_unknown_lane_lists_accepted_spellings ... ok
+test exit_codes_run_lane_invalid_lane ... ok
+test exit_codes_clippy_explain_rule ... ok
+test exit_codes_unknown_subcommand_rejected ... ok
+test h1_run_lane_missing_lane_exits_3 ... ok
+test help_after_aggregate_subcommand_short_circuits_scope_requirement ... ok
+test help_bare_subcommand_prints_usage_and_exits_zero ... ok
+test help_after_check_subcommand_prints_usage_and_exits_zero ... ok
+test help_long_flag_prints_usage_and_exits_zero ... ok
+test help_short_flag_prints_usage_and_exits_zero ... ok
+test m8_emit_human_rejected ... ok
+test m8_emit_invalid_value_rejected ... ok
+test cli_args_scope_prepush ... ok
+test cli_args_scope_release ... ok
+test dispatch_default_check_aggregates_empty_workspace ... ok
+test dispatch_aggregate_subcommand_reads_empty_workspace ... ok
+test cli_args_out_path ... ok
+test cli_args_default_scope_edit ... ok
+test h1_aggregate_empty_workspace_exits_1_not_0 ... ok
+test run_lane_rejects_extra_cap_lints_args ... ok
+test setup_hermetic_refuses_real_directory_at_link_path ... ok
+test setup_hermetic_creates_symlinks_and_prints_exports ... ok
+test cli_args_emit_json_flag ... ok
+test setup_hermetic_rejects_extra_arguments ... ok
+test check_scope_edit_preserves_already_correct_env ... ok
+test setup_hermetic_is_idempotent ... ok
+test run_lane_policy_scan_clean_with_hermetic_env ... ok
+test check_scope_edit_does_not_inject_env_without_hermetic_dirs ... ok
+test exit_codes_reject_report_exits_1 ... ok
+test exit_codes_scope_release_emit_json_out ... ok
+test m7_check_subcommand_dispatches_to_aggregate ... ok
+test check_scope_edit_injects_hermetic_env_to_moon_subprocess ... ok
+test m8_emit_format_changes_output ... ok
+test m8_emit_json_produces_valid_json ... ok
+test m8_out_path_writes_report_to_file ... ok
+test exit_codes_scope_prepush_emit_json ... ok
+test exit_codes_scope_emit_out_combination ... ok
+test m7_check_subcommand_default_scope ... ok
+test h1_check_and_aggregate_exit_codes_match ... ok
+test m8_out_with_emit_json_writes_json_file ... ok
+test check_invokes_moon_aggregate_does_not ... ok
+test dispatch_run_lane_fmt_writes_typed_clean_artifact ... ok
+test h1_lane_failure_maps_to_internal_error ... ok
+test h1_run_lane_clean_fmt_exits_0 ... ok
+test dispatch_doctor_emits_human_table ... ok
+test exit_codes_doctor_emits_json ... ok
+test cli_args_dispatch_missing_implementation_exit_codes ... ok
+test dispatch_run_lane_test_nonzero_cargo_output_writes_tool_failure_artifact ... ok
+test dispatch_run_lane_test_successful_cargo_output_writes_clean_artifact ... ok
+test dispatch_run_lane_clippy_executes_on_clean_project ... ok
+test h1_run_lane_clean_clippy_exits_0 ... ok
+
+test result: ok. 56 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.21s
+
+     Running tests/production_proof_cli.rs (target/debug/deps/production_proof_cli-4f7be70d74ece965)
+
+running 25 tests
+test lock_drift_denies_durably ... ok
+test evidence_out_file_denies_without_record ... ok
+test shared_writable_checkout_parent_denies_before_recording ... ok
+test evidence_out_symlink_denies_without_redirection ... ok
+test evidence_production_proof_file_denies_without_record ... ok
+test registry_malformed_denies_durably ... ok
+test registry_non_utf8_denies_durably ... ok
+test registry_missing_denies_durably ... ok
+test registry_unsupported_version_denies_durably ... ok
+test registry_near_match_paths_deny_durably ... ok
+test registry_empty_denies_durably ... ok
+test registry_symlink_denies_durably ... ok
+test registry_escaping_and_nested_paths_deny_durably ... ok
+test proof_source_ancestor_symlink_denies_durably ... ok
+test proof_input_drift_denies_durably ... ok
+test tool_root_relative_denies_durably ... ok
+test registry_wrong_role_denies_durably ... ok
+test module_redirection_denies_durably ... ok
+test tool_payloads_missing_deny_durably ... ok
+test tool_payload_drift_denies_durably ... ok
+test stale_receipt_does_not_authorize ... ok
+test proof_candidate_symlink_denies_durably ... ok
+test registry_non_clean_inventory_denies_durably ... ok
+test tool_root_unset_denies_durably ... ok
+test moon_gate_release_denies_after_passing_aggregation ... ok
+
+test result: ok. 25 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.24s
+
++ cargo clippy --frozen -p titania-lanes -p titania-check --lib --bins -- -D warnings
+    Blocking waiting for file lock on package cache
+    Blocking waiting for file lock on package cache
+    Blocking waiting for file lock on package cache
+    Checking titania-lanes v1.0.0 (/home/lewis/src/titania-phase1-proof-gate/crates/titania-lanes)
+    Checking titania-check v1.0.0 (/home/lewis/src/titania-phase1-proof-gate/crates/titania-check)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 1.19s
++ printf '%s\n' crates/titania-lanes/src/production_proof/gate.rs
++ moon ci --stdin --downstream none --summary minimal :titania-ast-grep :titania-dylint :verus
+▮▮▮▮ titania:fetch-locked (4bd43868)
+▮▮▮▮ titania:fetch-locked (44ms, 4bd43868)
+▮▮▮▮ titania:titania-ast-grep (e7a23680)
+▮▮▮▮ titania:titania-dylint (4f01510d)
+▮▮▮▮ titania:verus (db7b4cbe)
+           titania:verus | Production proof passed (3 verified); evidence: /home/lewis/src/titania-phase1-proof-gate/.titania/out/production-proof/attempt-fdca71851e54354df14bf3a26e38e143
+▮▮▮▮ titania:verus (592ms, db7b4cbe)
+▮▮▮▮ titania:titania-ast-grep (4s 917ms, e7a23680)
+▮▮▮▮ titania:titania-dylint (11s 810ms, 4f01510d)
+
+ STATS 
+
+Tasks: 7 completed, 3 skipped
+ Time: 11s 969ms
+
+++ command -v rustup
++ python3 .beads/tn-bd7y/verify-late-drift.py /home/lewis/src/titania-phase1-proof-gate /home/lewis/src/titania-phase1-proof-gate/target/debug/titania-check /home/lewis/.local/share/verus/0.2026.05.05.d03e906/verus-x86-linux /home/lewis/.cargo/bin/rustup
+/home/lewis/src/titania-phase1-proof-gate/.beads/tn-bd7y/evidence/late-drift-lxea57j5
+initial-authentic-pass: CLI=0, native=3 verified, verdict={'verdict': 'pass', 'verified': 3, 'inputs_sha256': 'ba6d400a1bb3c5104efb4941e5b9926eb9882ab270288efae0150905c02f46a4'}
+late-policy-drift: CLI=1, native=3 verified, verdict={'verdict': 'deny', 'reason': 'workspace or verifier inputs changed during the attempt'}
+late-payload-drift: CLI=1, native=3 verified, verdict={'verdict': 'deny', 'reason': 'production proof digest pin mismatch: version.json'}
+late-rust-drift: CLI=1, native=3 verified, verdict={'verdict': 'deny', 'reason': 'workspace or verifier inputs changed during the attempt'}
+fresh-pass-after-restoring-inputs: CLI=0, native=3 verified, verdict={'verdict': 'pass', 'verified': 3, 'inputs_sha256': 'f5aa77e93cb646f2d73c58641b63b08ee9d73e14af050461eccfeb61f94aaeea'}

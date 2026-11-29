@@ -1,0 +1,28 @@
++ printf '%s\n' Cargo.lock supply-chain/audits.toml supply-chain/config.toml
++ moon ci --stdin --downstream none --summary minimal :vet :audit :deny :titania-deny
+▮▮▮▮ titania:audit (8d9086f1)
+       titania:audit |     Fetching advisory database from `https://github.com/RustSec/advisory-db.git`
+▮▮▮▮ titania:deny (092e70e7)
+▮▮▮▮ titania:fetch-locked (4bd43868)
+▮▮▮▮ titania:vet (456eb961)
+titania:fetch-locked |     Blocking waiting for file lock on package cache
+       titania:audit |       Loaded 1571 security advisories (from /cache/cargo-shared/advisory-db)
+       titania:audit |     Updating crates.io index
+       titania:audit | warning: directory /cache/cargo-shared/advisory-db is locked, waiting for up to 300 seconds for it to become available
+       titania:audit |     Scanning Cargo.lock for vulnerabilities (122 crate dependencies)
+▮▮▮▮ titania:fetch-locked (43ms, 4bd43868)
+▮▮▮▮ titania:titania-deny (7e521ad0)
+▮▮▮▮ titania:audit (501ms, 8d9086f1)
+        titania:deny | advisories ok, bans ok, licenses ok, sources ok
+▮▮▮▮ titania:deny (542ms, 092e70e7)
+         titania:vet | Vetting Succeeded (63 fully audited, 1 partially audited, 51 exempted)
+         titania:vet |  WARN Your supply-chain has unnecessary exemptions which could be relaxed or pruned.
+         titania:vet |  WARN   Consider running `cargo vet prune` to prune unnecessary exemptions and imports.
+▮▮▮▮ titania:vet (806ms, 456eb961)
+▮▮▮▮ titania:titania-deny (2s 894ms, 7e521ad0)
+
+ STATS 
+
+Tasks: 8 completed, 3 skipped
+ Time: 3s 389ms
+

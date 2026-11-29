@@ -2,6 +2,6 @@
 
 States 1–14 passed for the scoped production-proof work, with the user-approved specialist fallback and independent reviews recorded in the ledgers. The coordination checkout was not the write target.
 
-State 15 (landing): **blocked**. The candidate is saved locally on `phase1-proof-gate-tn-bd7y`; `origin/main` was not updated. Full Moon CI was red. Analyzer and advisory fixes passed scoped reruns; the dependency review gate and generated-template smoke remain blockers (`tn-dyrm`, `tn-e376`).
+State 15 (landing gate): **passed**. Canonical Moon CI exited 0 for source revision `da1e5bc259ab560fee256508d75ba7aea083980a` against `1db147e2b82764c1105cd2f9288aec605596cd36`. Both the dependency review and generated-template smoke blockers are resolved.
 
-See [landing report](landing-report.md) for exact revisions, gate commands, evidence and the condition for pushing to `main`.
+See the [landing report](landing-report.md) for the gate command, raw evidence, and verified source revision.

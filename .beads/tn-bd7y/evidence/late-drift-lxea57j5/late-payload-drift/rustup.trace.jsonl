@@ -1,0 +1,3 @@
+{"argv": ["which", "--toolchain", "1.95.0-x86_64-unknown-linux-gnu", "rustc"], "parent": "/home/lewis/src/titania-phase1-proof-gate/target/debug/titania-check"}
+{"argv": ["toolchain", "list"], "parent": "/tmp/titania-proof-79230902ccffece91385f6ae2f403309/verus/verus", "changed": "/tmp/tn-bd7y-late-drift-3fjx5gzo/verus/version.json"}
+{"argv": ["run", "1.95.0-x86_64-unknown-linux-gnu", "--", "/tmp/titania-proof-79230902ccffece91385f6ae2f403309/verus/rust_verify", "--no-cheating", "--output-json", "--crate-type=lib", "verification/verus/receipt_schema.rs"], "parent": "/home/lewis/src/titania-phase1-proof-gate/target/debug/titania-check"}
