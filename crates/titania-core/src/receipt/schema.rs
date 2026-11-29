@@ -26,6 +26,6 @@ mod kani_proofs {
         let supported = is_supported_receipt_schema_version(version);
         kani::cover!(version == 2, "Version 2 is reachable");
         kani::cover!(version != 2, "unsupported versions are reachable");
-        assert_eq!(supported, version == 2);
+        kani::assert(supported == (version == 2), "only receipt schema 2 is supported");
     }
 }

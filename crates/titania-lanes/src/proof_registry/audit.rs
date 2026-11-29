@@ -133,7 +133,10 @@ mod kani_proofs {
         kani::cover!(changed && production, "a near match with production authority");
         kani::cover!(!changed && !production, "exact path without production authority");
         kani::cover!(!changed && production, "exact production row");
-        assert_eq!(matches_required_entry(&path, authority, required), !changed && production);
+        kani::assert(
+            matches_required_entry(&path, authority, required) == (!changed && production),
+            "only the exact selected path with production authority matches",
+        );
     }
 }
 

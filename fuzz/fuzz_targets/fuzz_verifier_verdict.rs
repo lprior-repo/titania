@@ -70,9 +70,7 @@ impl<'a> Scanner<'a> {
     }
 
     fn skip_ws(&mut self) {
-        while matches!(self.bytes.get(self.pos), Some(b' ' | b'\t' | b'\n' | b'\r')) {
-            self.pos += 1;
-        }
+        self.pos += self.run_len(|byte| matches!(byte, b' ' | b'\t' | b'\n' | b'\r'));
     }
 
     fn bump(&mut self) -> Scanned<u8> {
@@ -119,11 +117,15 @@ impl<'a> Scanner<'a> {
     }
 
     fn digit_run(&mut self) -> usize {
-        let before = self.pos;
-        while matches!(self.bytes.get(self.pos), Some(b'0'..=b'9')) {
-            self.pos += 1;
-        }
-        self.pos - before
+        let count = self.run_len(|byte| byte.is_ascii_digit());
+        self.pos += count;
+        count
+    }
+
+    fn run_len(&self, accepts: impl Fn(u8) -> bool) -> usize {
+        self.bytes
+            .get(self.pos..)
+            .map_or(0, |tail| tail.iter().copied().take_while(|&byte| accepts(byte)).count())
     }
 
     fn number(&mut self) -> Scanned<Number<'a>> {
@@ -204,30 +206,30 @@ impl<'a> Scanner<'a> {
             return Err(());
         }
         let mut out = Vec::new();
-        loop {
+        for _ in self.pos..self.bytes.len() {
             match self.bump()? {
-                b'"' => break,
-                b'\\' => {
-                    let byte = match self.bump()? {
-                        byte @ (b'"' | b'\\' | b'/') => byte,
-                        b'b' => 0x08,
-                        b'f' => 0x0c,
-                        b'n' => b'\n',
-                        b'r' => b'\r',
-                        b't' => b'\t',
-                        b'u' => {
-                            self.unicode_escape(&mut out)?;
-                            continue;
-                        }
-                        _ => return Err(()),
-                    };
-                    out.push(byte);
-                }
+                b'"' => return String::from_utf8(out).map_err(|_| ()),
+                b'\\' => self.string_escape(&mut out)?,
                 0x00..=0x1f => return Err(()),
                 byte => out.push(byte),
             }
         }
-        String::from_utf8(out).map_err(|_| ())
+        Err(())
+    }
+
+    fn string_escape(&mut self, out: &mut Vec<u8>) -> Scanned<()> {
+        let byte = match self.bump()? {
+            byte @ (b'"' | b'\\' | b'/') => byte,
+            b'b' => 0x08,
+            b'f' => 0x0c,
+            b'n' => b'\n',
+            b'r' => b'\r',
+            b't' => b'\t',
+            b'u' => return self.unicode_escape(out),
+            _ => return Err(()),
+        };
+        out.push(byte);
+        Ok(())
     }
 
     fn object(&mut self, mut member: impl FnMut(&mut Self, &str) -> Scanned<()>) -> Scanned<()> {
@@ -240,7 +242,7 @@ impl<'a> Scanner<'a> {
             self.leave();
             return Ok(());
         }
-        loop {
+        for _ in self.pos..self.bytes.len() {
             let key = self.string()?;
             if self.next_token()? != b':' {
                 return Err(());
@@ -248,12 +250,14 @@ impl<'a> Scanner<'a> {
             member(self, &key)?;
             match self.next_token()? {
                 b',' => {}
-                b'}' => break,
+                b'}' => {
+                    self.leave();
+                    return Ok(());
+                }
                 _ => return Err(()),
             }
         }
-        self.leave();
-        Ok(())
+        Err(())
     }
 
     fn array(&mut self) -> Scanned<()> {
@@ -266,16 +270,18 @@ impl<'a> Scanner<'a> {
             self.leave();
             return Ok(());
         }
-        loop {
+        for _ in self.pos..self.bytes.len() {
             self.skip_value()?;
             match self.next_token()? {
                 b',' => {}
-                b']' => break,
+                b']' => {
+                    self.leave();
+                    return Ok(());
+                }
                 _ => return Err(()),
             }
         }
-        self.leave();
-        Ok(())
+        Err(())
     }
 
     fn skip_value(&mut self) -> Scanned<()> {

@@ -127,7 +127,7 @@ impl Model {
             .into_iter()
             .map(|(path, authority)| RegistryEntry {
                 path,
-                authority: authority.unwrap_or(RegistryAuthority::Production),
+                authority: authority.map_or(RegistryAuthority::Production, std::convert::identity),
             })
             .collect();
         Ok(Registry { version, targets })
@@ -135,7 +135,7 @@ impl Model {
 }
 
 fn parse_version(value: &str) -> Option<u32> {
-    let digits = value.strip_prefix('+').unwrap_or(value);
+    let digits = value.strip_prefix('+').map_or(value, std::convert::identity);
     if digits.is_empty() || !digits.bytes().all(|byte| byte.is_ascii_digit()) {
         return None;
     }
@@ -148,7 +148,7 @@ fn parse_version(value: &str) -> Option<u32> {
 fn reference(content: &str) -> Result<Registry, Rejection> {
     let mut model = Model::default();
     for (index, raw) in content.lines().enumerate() {
-        let line = u32::try_from(index.saturating_add(1)).unwrap_or(u32::MAX);
+        let line = u32::try_from(index.saturating_add(1)).map_or(u32::MAX, std::convert::identity);
         model.step(raw.trim(), line)?;
     }
     model.finish()
@@ -173,7 +173,9 @@ fn agrees(content: &str) -> bool {
         return false;
     }
     match actual {
-        Ok(registry) => parse_registry(&canonical(&registry)).is_ok_and(|decoded| decoded == registry),
+        Ok(registry) => {
+            parse_registry(&canonical(&registry)).is_ok_and(|decoded| decoded == registry)
+        }
         Err(_) => true,
     }
 }

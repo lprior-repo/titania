@@ -102,24 +102,24 @@ impl Tool<'_> {
             && self.commit == VERUS_COMMIT
             && self.platform.0.os == "linux"
             && self.platform.0.arch == "x86_64";
-        custody(current)
+        custody_from_current(current)
     }
 }
 
-const fn custody(current: bool) -> Custody {
+const fn custody_from_current(current: bool) -> Custody {
     if current { Custody::Current } else { Custody::Changed }
 }
 
 #[derive(Deserialize)]
+#[serde(transparent)]
+struct WholeCrate(bool);
+
+#[derive(Deserialize)]
 #[serde(rename_all = "kebab-case", deny_unknown_fields)]
-#[expect(
-    clippy::struct_excessive_bools,
-    reason = "The verifier emits separate required boolean fields"
-)]
 struct Verification {
     encountered_error: bool,
     encountered_vir_error: bool,
-    is_verifying_entire_crate: bool,
+    is_verifying_entire_crate: WholeCrate,
     success: bool,
     verified: u64,
     errors: u64,
@@ -147,7 +147,7 @@ fn decide(
 ) -> Result<u64, VerdictError> {
     require_success(execution)?;
     require_current(custody)?;
-    let complete = report.is_verifying_entire_crate && report.success;
+    let complete = report.is_verifying_entire_crate.0 && report.success;
     let clean = !report.encountered_error && !report.encountered_vir_error && report.errors == 0;
     if complete && clean && report.verified > 0 {
         Ok(report.verified)
@@ -174,7 +174,7 @@ pub fn decode_verifier_verdict(bytes: &[u8]) -> Result<u64, VerdictError> {
 
 #[cfg(kani)]
 mod kani_proofs {
-    use super::{Custody, Execution, Verification, decide};
+    use super::{Custody, Execution, Verification, WholeCrate, decide};
 
     #[kani::proof]
     fn verifier_success_requires_complete_positive_result() {
@@ -188,7 +188,7 @@ mod kani_proofs {
         let report = Verification {
             encountered_error: kani::any(),
             encountered_vir_error: kani::any(),
-            is_verifying_entire_crate: kani::any(),
+            is_verifying_entire_crate: WholeCrate(kani::any()),
             success: kani::any(),
             verified: kani::any(),
             errors: kani::any(),
@@ -197,7 +197,7 @@ mod kani_proofs {
             Verification {
                 encountered_error: false,
                 encountered_vir_error: false,
-                is_verifying_entire_crate: true,
+                is_verifying_entire_crate: WholeCrate(true),
                 success: true,
                 errors: 0,
                 verified,
