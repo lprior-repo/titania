@@ -140,7 +140,7 @@ const fn valid_body_byte(byte: u8) -> bool {
 }
 
 #[kani::proof]
-#[kani::unwind(100)]
+#[kani::unwind(34)]
 fn kani_harness_id_valid_bounded() {
     let symbolic_bytes: [u8; KANI_ID_CONTRACT_BOUND] = kani::any();
     let symbolic_len: usize = kani::any();
@@ -450,7 +450,7 @@ fn diff_half_covers<const N: usize>(
     kani::cover!(any_expired_entry, "expired baseline entry is reachable");
 }
 #[kani::proof]
-#[kani::unwind(32)]
+#[kani::unwind(16)]
 fn kani_mutants_diff_first_half() {
     let (candidates, survivor_selected, baseline_selected, baseline_expired, entries, baseline) =
         diff_half_universe::<DIFF_HALF_BOUND>(1);
@@ -464,7 +464,7 @@ fn kani_mutants_diff_first_half() {
     );
 }
 #[kani::proof]
-#[kani::unwind(32)]
+#[kani::unwind(16)]
 fn kani_mutants_diff_second_half() {
     let (candidates, survivor_selected, baseline_selected, baseline_expired, entries, baseline) =
         diff_half_universe::<DIFF_HALF_BOUND>(1 + DIFF_HALF_BOUND as u32);
@@ -478,7 +478,7 @@ fn kani_mutants_diff_second_half() {
     );
 }
 #[kani::proof]
-#[kani::unwind(32)]
+#[kani::unwind(16)]
 fn kani_mutants_diff_all_active_fixed() {
     let candidates: [MutantId; KANI_DIFF_CANDIDATE_BOUND] =
         core::array::from_fn(|index| build_kani_diff_candidate(1 + index as u32));
@@ -498,7 +498,7 @@ fn kani_mutants_diff_all_active_fixed() {
     kani::cover!(survivors.iter().all(|selected| *selected), "all-selected is reachable");
 }
 #[kani::proof]
-#[kani::unwind(32)]
+#[kani::unwind(16)]
 fn kani_mutants_diff_mixed_boundary_fixed() {
     let candidates: [MutantId; KANI_DIFF_CANDIDATE_BOUND] =
         core::array::from_fn(|index| build_kani_diff_candidate(1 + index as u32));
@@ -539,7 +539,7 @@ fn bounded_wire_string() -> String {
     }
 }
 #[kani::proof]
-#[kani::unwind(12)]
+#[kani::unwind(32)]
 fn outcome_wire_serialise_bounded() {
     let variant: u8 = kani::any();
     kani::assume(variant < 4);
