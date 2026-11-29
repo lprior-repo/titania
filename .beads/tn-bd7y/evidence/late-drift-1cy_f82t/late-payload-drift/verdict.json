@@ -1,0 +1,4 @@
+{
+  "verdict": "deny",
+  "reason": "production proof digest pin mismatch: version.json"
+}

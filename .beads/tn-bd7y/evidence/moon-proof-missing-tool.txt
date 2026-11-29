@@ -1,0 +1,15 @@
++ printf '%s\n' v1-spec.md
++ env -u TITANIA_VERUS_ROOT moon ci --stdin --downstream none --summary minimal :verus
++ exec -a moon -- /home/lewis/.local/share/mise/installs/npm-moonrepo-cli/2.2.4/bin/moon ci --stdin --downstream none --summary minimal :verus
+▮▮▮▮ installing rust nightly-2026-04-27
+▮▮▮▮ titania:fetch-locked (f425c95d)
+▮▮▮▮ titania:fetch-locked (32ms, f425c95d)
+▮▮▮▮ titania:verus (c450d320)
+titania:verus | Production proof denied: configure TITANIA_VERUS_ROOT with the pinned official Verus distribution
+▮▮▮▮ titania:verus (53ms, c450d320)
+
+ STATS 
+
+Tasks: 5 completed, 1 failed, 2 skipped
+ Time: 242ms
+

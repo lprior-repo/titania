@@ -1,0 +1,4 @@
+{
+  "verdict": "deny",
+  "reason": "workspace or verifier inputs changed during the attempt"
+}

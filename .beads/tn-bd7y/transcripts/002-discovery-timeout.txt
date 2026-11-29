@@ -1,0 +1,1 @@
+Claude named-agent dispatch timed out after 90s; result file 0 bytes. OMP adapter rejects explore (unknown agent).

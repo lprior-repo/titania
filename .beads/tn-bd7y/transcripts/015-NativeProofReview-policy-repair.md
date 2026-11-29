@@ -1,0 +1,8 @@
+**State 6 scoped re-review: APPROVED.** No technical blocker found in the policy repairs. Confidence: 0.99.
+
+- **R2 remains implementation-bound.** Only the Kani assertion changed in `receipt/schema.rs`; the executable predicate and native verifier annotations are unchanged. The current source digest matches the release pin and authenticated Moon attempt. Repaired Verus reported **3 verified**; Flux reported **2 checked, 0 trusted, 0 ignored**. The earlier wrong-body failures remain applicable to the unchanged executable body and annotations. The trust scan found no prohibited markers.
+- **Kani parity holds.** R1 checks the same selector for the exact path and single-byte ASCII substitutions under both roles (**3/3 covers**, unwind 39). R2 still checks every `u32` (**2/2 covers**). R4’s transparent `WholeCrate(bool)` preserves the required wire Boolean and feeds the same acceptance predicate; both the decision and count assertions passed (**4/4 covers**). That proof is limited to the typed decision, not subprocess handling or input custody.
+- **Both fuzz targets preserve their checks.** The registry defaults and canonical round trip are equivalent. The verdict scanner’s iteration bound removes no valid path: each continued iteration consumes at least one byte. The hash-matched runs exited 0 after **2,215,817 registry** and **775,477 verdict** executions; these are bounded smoke results, not exhaustive parser proofs.
+- Final scoped AST-grep and Dylint were clean. The proof policy replay recorded an authenticated Moon CI pass, release denial after successful aggregation with an invalid registry, and release success with valid inputs.
+
+No files changed or checks rerun. This approval does not cover the unrelated canonical landing failures.

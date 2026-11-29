@@ -1,0 +1,6 @@
+titania:gate-release | Production proof denied: unsupported proof registry version: 2
+Error: task_runner::run_failed
+
+  × Task titania:gate-release failed to run.
+  ╰─▶ Process cargo failed: exit code 1
+

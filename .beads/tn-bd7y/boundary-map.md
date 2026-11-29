@@ -1,0 +1,3 @@
+# Boundaries
+
+Core: existing required-registry selector and typed full-crate verifier-result predicate. Kani checks their finite acceptance/rejection conditions; fuzz the actual registry and verifier-result decoders. The shell owns snapshotting, operating-system file-size cap, process-group creation/termination/reaping through the existing command runner, durable evidence, and Moon dispatch. Logs are direct child-file descriptors rather than a new reader/queue/cancellation protocol; Loom does not model external process-group operations. No new unsafe code. The trusted worker OS and installed Rustup/sysroot, official pinned Verus payload, and reviewed source pins are the trust boundary; no receipt is authority.

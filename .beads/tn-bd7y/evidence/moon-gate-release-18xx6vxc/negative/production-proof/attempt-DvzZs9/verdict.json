@@ -1,0 +1,4 @@
+{
+  "verdict": "deny",
+  "reason": "unsupported proof registry version: 2"
+}

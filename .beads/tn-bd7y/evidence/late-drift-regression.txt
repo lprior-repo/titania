@@ -1,0 +1,70 @@
++ cargo fmt --all -- --check
++ python3 scripts/dev/comment_free.py --check
++ cargo clippy --frozen -p titania-lanes -p titania-check --lib --bins -- -D warnings
+    Checking titania-lanes v1.0.0 (/home/lewis/src/titania-phase1-proof-gate/crates/titania-lanes)
+    Checking titania-check v1.0.0 (/home/lewis/src/titania-phase1-proof-gate/crates/titania-check)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.97s
++ cargo test --frozen -p titania-lanes --lib production_proof::worker::tests
+   Compiling titania-lanes v1.0.0 (/home/lewis/src/titania-phase1-proof-gate/crates/titania-lanes)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.83s
+     Running unittests src/lib.rs (target/debug/deps/titania_lanes-4812b96b69eeb6a4)
+
+running 3 tests
+test production_proof::worker::tests::output_cap_denies_even_when_the_child_exits_zero ... ok
+test production_proof::worker::tests::timeout_reaps_group_and_preserves_both_partial_streams ... ok
+test production_proof::worker::tests::positive_frame_cannot_override_failed_or_timed_out_execution ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 235 filtered out; finished in 1.00s
+
++ cargo test --frozen -p titania-check --test production_proof_cli
+   Compiling titania-check v1.0.0 (/home/lewis/src/titania-phase1-proof-gate/crates/titania-check)
+   Compiling titania-lanes v1.0.0 (/home/lewis/src/titania-phase1-proof-gate/crates/titania-lanes)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.67s
+     Running tests/production_proof_cli.rs (target/debug/deps/production_proof_cli-ce3fff87cd3c23ce)
+
+running 25 tests
+test shared_writable_checkout_parent_denies_before_recording ... ok
+test evidence_production_proof_file_denies_without_record ... ok
+test evidence_out_symlink_denies_without_redirection ... ok
+test lock_drift_denies_durably ... ok
+test evidence_out_file_denies_without_record ... ok
+test registry_missing_denies_durably ... ok
+test registry_symlink_denies_durably ... ok
+test registry_malformed_denies_durably ... ok
+test registry_escaping_and_nested_paths_deny_durably ... ok
+test registry_empty_denies_durably ... ok
+test registry_non_utf8_denies_durably ... ok
+test registry_unsupported_version_denies_durably ... ok
+test proof_source_ancestor_symlink_denies_durably ... ok
+test registry_near_match_paths_deny_durably ... ok
+test proof_candidate_symlink_denies_durably ... ok
+test module_redirection_denies_durably ... ok
+test tool_root_relative_denies_durably ... ok
+test proof_input_drift_denies_durably ... ok
+test tool_root_unset_denies_durably ... ok
+test tool_payloads_missing_deny_durably ... ok
+test stale_receipt_does_not_authorize ... ok
+test registry_wrong_role_denies_durably ... ok
+test tool_payload_drift_denies_durably ... ok
+test registry_non_clean_inventory_denies_durably ... ok
+test moon_gate_release_denies_after_passing_aggregation ... ok
+
+test result: ok. 25 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.34s
+
++ python3 .beads/tn-bd7y/verify-late-drift.py /home/lewis/src/titania-phase1-proof-gate /home/lewis/src/titania-phase1-proof-gate/target/debug/titania-check /home/lewis/.local/share/verus/0.2026.05.05.d03e906/verus-x86-linux /cache/cargo-shared/bin/rustup
+/home/lewis/src/titania-phase1-proof-gate/.beads/tn-bd7y/evidence/late-drift-w2r1gzwd
+initial-authentic-pass: CLI=0, native=3 verified, verdict={'verdict': 'pass', 'verified': 3, 'inputs_sha256': '5cdb428e13a437b773921dd007d46a6b39692f4bf3f82e3733cb07f138a738d9'}
+Traceback (most recent call last):
+  File "/home/lewis/src/titania-phase1-proof-gate/.beads/tn-bd7y/verify-late-drift.py", line 151, in <module>
+    main()
+    ~~~~^^
+  File "/home/lewis/src/titania-phase1-proof-gate/.beads/tn-bd7y/verify-late-drift.py", line 147, in main
+    witness(repo, cli, source_tool, rustup, Path(dirname), dest)
+    ~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/lewis/src/titania-phase1-proof-gate/.beads/tn-bd7y/verify-late-drift.py", line 127, in witness
+    run_attempt(cli, root, env, f'late-{name}-drift', dest, reason)
+    ~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/lewis/src/titania-phase1-proof-gate/.beads/tn-bd7y/verify-late-drift.py", line 90, in run_attempt
+    assert result.returncode == 1 and decision == dict(verdict='deny', reason=expected)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError

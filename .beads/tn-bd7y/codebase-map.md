@@ -1,0 +1,8 @@
+# tn-bd7y scoped discovery
+
+- Moon `.moon/tasks/all.yml:186` executes an uncached registry inventory test and Verus targets; `gate-release` at 390 has no proof dependency. `crates/titania-check/src/moon.rs:104` adds only the build task for release.
+- Direct CLI `crates/titania-check/src/aggregate.rs:129` reads artifact outcomes and calls legacy assembly. `crates/titania-aggregate/src/report_assembly.rs:46` can reject required skipped lanes but knows no proof lane presently. Execute proof at the actual Phase 1 shipping boundary; avoid assuming one Moon edge covers direct CLI paths.
+- `proof_registry/workspace.rs:36` audits sources; `registry.rs:5` pins required receipt-schema inventory. The registry does not presently distinguish shipping from support production entries in parsed data.
+- `trust_binding/scan.rs:55,109` uses substring path and text reference counts; `decide.rs:34-58` promotes source linkage on supplied fresh zero-exit evidence. Do not use this promotion alone for release. Match production target exactly and require real verifier execution on its body.
+- `verification/verus/receipt_schema.rs:8` assumes the production predicate, which compares a u32 to the version constant in `crates/titania-core/src/receipt/schema.rs:4`; serde uses it via `serde_support.rs:51`. KHI source linkage and formal smoke are not shipping obligations.
+- Carry fresh evidence identity over registry, proof source, production inputs, policy, verifier identity, and command. Preserve raw execution evidence; reject unavailable, timeout, zero verified, trusted/weak, malformed, changed-input, and stale evidence. Reuse existing proof registry, process timeout handling, and CLI/Moon tests. No external workflows or global repo repairs.

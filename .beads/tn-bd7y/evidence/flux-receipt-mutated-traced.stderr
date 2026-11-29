@@ -1,0 +1,22 @@
++ pwd
++ sha256sum verification/flux/receipt_schema.rs crates/titania-core/src/receipt/schema.rs
++ [[ flux = flux ]]
+++ command -v flux
++ sha256sum /home/lewis/.cargo/bin/flux
++ rustc --version
++ flux --cfg flux --crate-type=lib verification/flux/receipt_schema.rs
+error[E0999]: refinement type error
+  --> verification/flux/../../crates/titania-core/src/receipt/schema.rs:16:5
+   |
+16 |     schema_version != RECEIPT_ENVELOPE_SCHEMA_VERSION
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ a postcondition cannot be proved
+   |
+note: this is the condition that cannot be proved
+  --> verification/flux/../../crates/titania-core/src/receipt/schema.rs:14:71
+   |
+14 | #[cfg_attr(flux, flux_rs::attrs::spec(fn(schema_version: u32) -> bool[schema_version == 2]))]
+   |                                                                       ^^^^^^^^^^^^^^^^^^^
+
+error: aborting due to 1 previous error
+
+Error: process exited unsuccessfully: exit status: 1

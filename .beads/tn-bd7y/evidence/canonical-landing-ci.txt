@@ -1,0 +1,2340 @@
++ moon ci --base 1db147e2b82764c1105cd2f9288aec605596cd36 --head 52663b8d34 --summary minimal
+▮▮▮▮ installing rust nightly-2026-04-27
+▮▮▮▮ titania:vet (5df1d550)
+              titania:audit |     Fetching advisory database from `https://github.com/RustSec/advisory-db.git`
+       titania:fetch-locked |     Blocking waiting for file lock on package cache
+       titania:fetch-locked |     Blocking waiting for file lock on package cache
+▮▮▮▮ titania:fmt (0c7349d9)
+▮▮▮▮ titania:deny (da57c2fe)
+▮▮▮▮ titania:audit (c8bc990e)
+▮▮▮▮ titania:geiger (75efc504)
+▮▮▮▮ titania:fetch-locked (f425c95d)
+▮▮▮▮ titania:comment-free (04ac0d66)
+▮▮▮▮ titania:fetch-locked (70ms, f425c95d)
+▮▮▮▮ titania:lint-src (dd717c66)
+             titania:geiger | Failed to match (ignoring source) package: registry+https://github.com/rust-lang/crates.io-index#serde_spanned@1.1.1 
+              titania:audit |       Loaded 1571 security advisories (from /cache/cargo-shared/advisory-db)
+             titania:geiger | Failed to match (ignoring source) package: registry+https://github.com/rust-lang/crates.io-index#serde_spanned@1.1.1 
+              titania:audit |     Updating crates.io index
+              titania:audit |     Scanning Cargo.lock for vulnerabilities (122 crate dependencies)
+             titania:geiger | Failed to match (ignoring source) package: registry+https://github.com/rust-lang/crates.io-index#serde_spanned@1.1.1 
+             titania:geiger | Failed to match (ignoring source) package: registry+https://github.com/rust-lang/crates.io-index#serde_spanned@1.1.1 
+             titania:geiger | Failed to match (ignoring source) package: registry+https://github.com/rust-lang/crates.io-index#serde_spanned@1.1.1 
+             titania:geiger | Failed to match (ignoring source) package: registry+https://github.com/rust-lang/crates.io-index#serde_spanned@1.1.1 
+             titania:geiger | Failed to match (ignoring source) package: registry+https://github.com/rust-lang/crates.io-index#serde_spanned@1.1.1 
+             titania:geiger | Failed to match (ignoring source) package: registry+https://github.com/rust-lang/crates.io-index#serde_spanned@1.1.1 
+             titania:geiger | Failed to match (ignoring source) package: registry+https://github.com/rust-lang/crates.io-index#serde_spanned@1.1.1 
+             titania:geiger | Failed to match (ignoring source) package: registry+https://github.com/rust-lang/crates.io-index#serde_spanned@1.1.1 
+             titania:geiger | Failed to match (ignoring source) package: registry+https://github.com/rust-lang/crates.io-index#serde_spanned@1.1.1 
+             titania:geiger | Failed to match (ignoring source) package: registry+https://github.com/rust-lang/crates.io-index#serde_spanned@1.1.1 
+             titania:geiger | Failed to match (ignoring source) package: registry+https://github.com/rust-lang/crates.io-index#serde_spanned@1.1.1 
+             titania:geiger | Failed to match (ignoring source) package: registry+https://github.com/rust-lang/crates.io-index#serde_spanned@1.1.1 
+             titania:geiger | Failed to match (ignoring source) package: registry+https://github.com/rust-lang/crates.io-index#serde_spanned@1.1.1 
+             titania:geiger | Failed to match (ignoring source) package: registry+https://github.com/rust-lang/crates.io-index#serde_spanned@1.1.1 
+             titania:geiger | Failed to match (ignoring source) package: registry+https://github.com/rust-lang/crates.io-index#serde_spanned@1.1.1 
+             titania:geiger | Failed to match (ignoring source) package: registry+https://github.com/rust-lang/crates.io-index#log@0.4.33 
+             titania:geiger | Failed to match (ignoring source) package: registry+https://github.com/rust-lang/crates.io-index#log@0.4.33 
+             titania:geiger | Failed to match (ignoring source) package: registry+https://github.com/rust-lang/crates.io-index#log@0.4.33 
+             titania:geiger | Failed to match (ignoring source) package: registry+https://github.com/rust-lang/crates.io-index#zerocopy-derive@0.8.52 
+             titania:geiger | Failed to match (ignoring source) package: registry+https://github.com/rust-lang/crates.io-index#zerocopy-derive@0.8.52 
+             titania:geiger | Failed to match (ignoring source) package: registry+https://github.com/rust-lang/crates.io-index#zerocopy-derive@0.8.52 
+             titania:geiger | Failed to match (ignoring source) package: registry+https://github.com/rust-lang/crates.io-index#zerocopy-derive@0.8.52 
+             titania:geiger | Failed to match (ignoring source) package: registry+https://github.com/rust-lang/crates.io-index#zerocopy-derive@0.8.52 
+             titania:geiger | Failed to match (ignoring source) package: registry+https://github.com/rust-lang/crates.io-index#zerocopy-derive@0.8.52 
+             titania:geiger | Failed to match (ignoring source) package: registry+https://github.com/rust-lang/crates.io-index#zerocopy-derive@0.8.52 
+             titania:geiger | Failed to match (ignoring source) package: registry+https://github.com/rust-lang/crates.io-index#zerocopy-derive@0.8.52 
+             titania:geiger | Failed to match (ignoring source) package: registry+https://github.com/rust-lang/crates.io-index#zerocopy-derive@0.8.52 
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+▮▮▮▮ titania:fmt (499ms, 0c7349d9)
+▮▮▮▮ titania:comment-free (463ms, 04ac0d66)
+▮▮▮▮ titania:titania-panic-scan (f9290e74)
+              titania:audit | Crate:     rustix
+              titania:audit | Version:   1.1.4
+              titania:audit | Warning:   unsound
+              titania:audit | Title:     xattr functions mark unwritten bytes as initialized when given a zero-length buffer
+              titania:audit | Date:      2026-10-27
+              titania:audit | ID:        RUSTSEC-2026-0486
+              titania:audit | URL:       https://rustsec.org/advisories/RUSTSEC-2026-0486
+              titania:audit | Dependency tree:
+              titania:audit | rustix 1.1.4
+              titania:audit | ├── titania-lanes 1.0.0
+              titania:audit | │   └── titania-check 1.0.0
+              titania:audit | └── tempfile 3.27.0
+              titania:audit |     ├── titania-lanes 1.0.0
+              titania:audit |     ├── titania-core 1.0.0
+              titania:audit |     │   ├── titania-policy 1.0.0
+              titania:audit |     │   │   ├── titania-lanes 1.0.0
+              titania:audit |     │   │   └── titania-check 1.0.0
+              titania:audit |     │   ├── titania-output 1.0.0
+              titania:audit |     │   │   └── titania-check 1.0.0
+              titania:audit |     │   ├── titania-lanes 1.0.0
+              titania:audit |     │   ├── titania-check 1.0.0
+              titania:audit |     │   └── titania-aggregate 1.0.0
+              titania:audit |     │       └── titania-check 1.0.0
+              titania:audit |     ├── titania-check 1.0.0
+              titania:audit |     ├── titania-aggregate 1.0.0
+              titania:audit |     ├── rusty-fork 0.3.1
+              titania:audit |     │   └── proptest 1.11.0
+              titania:audit |     │       ├── titania-lanes 1.0.0
+              titania:audit |     │       ├── titania-dylint 1.0.0
+              titania:audit |     │       └── titania-core 1.0.0
+              titania:audit |     └── proptest 1.11.0
+
+▮▮▮▮ titania:titania-compile (424e9ae3)
+             titania:geiger |     Scanning done
+           titania:lint-src |     Blocking waiting for file lock on package cache
+             titania:geiger |     Scanning done
+              titania:audit | warning: 1 allowed warning found
+             titania:geiger |     Scanning done
+              titania:build |     Blocking waiting for file lock on package cache
+              titania:check |     Blocking waiting for file lock on package cache
+             titania:geiger |     Scanning done
+               titania:deny | error[unsound]: xattr functions mark unwritten bytes as initialized when given a zero-length buffer
+               titania:deny |    ┌─ /home/lewis/src/titania-phase1-proof-gate/Cargo.lock:66:1
+               titania:deny |    │
+               titania:deny | 66 │ rustix 1.1.4 registry+https://github.com/rust-lang/crates.io-index
+               titania:deny |    │ ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ unsound advisory detected
+               titania:deny |    │
+               titania:deny |    ├ ID: RUSTSEC-2026-0486
+               titania:deny |    ├ Advisory: https://rustsec.org/advisories/RUSTSEC-2026-0486
+               titania:deny |    ├ The extended-attribute functions in `rustix::fs` (`getxattr`, `lgetxattr`, `fgetxattr`, `listxattr`, `llistxattr` and `flistxattr`) write into a `Buffer` and then mark as many bytes initialized as the system call reported. When the buffer has zero length, the operating system treats the call as a size query: it writes nothing and returns the size of the attribute value or of the name list. rustix still marked that many bytes as initialized.
+               titania:deny |      
+               titania:deny |      Passing a `Vec` whose length equals its capacity through `spare_capacity` gives such a zero-length buffer, and rustix then set the vector's length past its capacity over memory that was never written. This is undefined behavior reachable from safe code. With an empty `&mut [MaybeUninit<u8>]` the call panics instead.
+               titania:deny |      
+               titania:deny |      From 1.1.6 these functions return an empty result for a zero-length buffer, and new `getxattr_query`, `lgetxattr_query`, `fgetxattr_query`, `listxattr_query`, `llistxattr_query` and `flistxattr_query` functions return the size. The 0.38 series did not have the `Buffer` API and is not affected.
+               titania:deny |    ├ Announcement: https://github.com/bytecodealliance/rustix/commit/8e6aaa6713d2bb64b1fdd8c472e3a32a10a76d70
+               titania:deny |    ├ Solution: Upgrade to >=1.1.6 (try `cargo update -p rustix`)
+               titania:deny |    ├ rustix v1.1.4
+               titania:deny |      ├── tempfile v3.27.0
+               titania:deny |      │   ├── proptest v1.11.0
+               titania:deny |      │   │   ├── (dev) titania-core v1.0.0
+               titania:deny |      │   │   │   ├── titania-aggregate v1.0.0
+               titania:deny |      │   │   │   │   └── titania-check v1.0.0
+               titania:deny |      │   │   │   ├── titania-check v1.0.0 (*)
+               titania:deny |      │   │   │   ├── titania-lanes v1.0.0
+               titania:deny |      │   │   │   │   └── titania-check v1.0.0 (*)
+               titania:deny |      │   │   │   ├── titania-output v1.0.0
+               titania:deny |      │   │   │   │   └── titania-check v1.0.0 (*)
+               titania:deny |      │   │   │   └── titania-policy v1.0.0
+               titania:deny |      │   │   │       ├── titania-check v1.0.0 (*)
+               titania:deny |      │   │   │       └── titania-lanes v1.0.0 (*)
+               titania:deny |      │   │   ├── (dev) titania-dylint v1.0.0
+               titania:deny |      │   │   └── (dev) titania-lanes v1.0.0 (*)
+               titania:deny |      │   ├── rusty-fork v0.3.1
+               titania:deny |      │   │   └── proptest v1.11.0 (*)
+               titania:deny |      │   ├── (dev) titania-aggregate v1.0.0 (*)
+               titania:deny |      │   ├── (dev) titania-check v1.0.0 (*)
+               titania:deny |      │   ├── (dev) titania-core v1.0.0 (*)
+               titania:deny |      │   └── (dev) titania-lanes v1.0.0 (*)
+               titania:deny |      └── titania-lanes v1.0.0 (*)
+▮▮▮▮ titania:audit (635ms, c8bc990e)
+▮▮▮▮ titania:titania-ast-grep (cd5117c5)
+▮▮▮▮ titania:titania-fmt (79ab3dc2)
+▮▮▮▮ titania:build (f93f5db5)
+▮▮▮▮ titania:verus (4db514e6)
+▮▮▮▮ titania:check (a3246a09)
+▮▮▮▮ titania:titania-dylint (3f38f741)
+▮▮▮▮ titania:setup-hermetic (40e8b9a9)
+▮▮▮▮ titania:test (eb0c4857)
+▮▮▮▮ titania:clippy-all (afb2a938)
+▮▮▮▮ titania:titania-deny (cd70fcd0)
+               titania:deny | advisories FAILED, bans ok, licenses ok, sources ok
+
+               titania:test |     Blocking waiting for file lock on package cache
+▮▮▮▮ titania:deny (722ms, da57c2fe)
+           titania:lint-src |     Blocking waiting for file lock on package cache
+         titania:clippy-all |     Blocking waiting for file lock on package cache
+             titania:geiger |     Scanning done
+              titania:build |     Blocking waiting for file lock on package cache
+             titania:geiger |     Scanning done
+              titania:check |     Blocking waiting for file lock on package cache
+             titania:geiger |     Scanning done
+               titania:test |     Blocking waiting for file lock on package cache
+           titania:lint-src |     Blocking waiting for file lock on package cache
+         titania:clippy-all |     Blocking waiting for file lock on package cache
+              titania:build |     Blocking waiting for file lock on package cache
+              titania:check |     Blocking waiting for file lock on package cache
+             titania:geiger |     Scanning done
+               titania:test |     Blocking waiting for file lock on package cache
+           titania:lint-src |     Blocking waiting for file lock on package cache
+             titania:geiger |     Scanning done
+         titania:clippy-all |     Blocking waiting for file lock on package cache
+              titania:build |     Blocking waiting for file lock on package cache
+              titania:check |     Blocking waiting for file lock on package cache
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+               titania:test |     Blocking waiting for file lock on package cache
+           titania:lint-src |     Blocking waiting for file lock on build directory
+         titania:clippy-all |     Blocking waiting for file lock on build directory
+               titania:test |     Blocking waiting for file lock on build directory
+              titania:check |     Blocking waiting for file lock on build directory
+           titania:lint-src |    Compiling serde_core v1.0.228
+           titania:lint-src |    Compiling serde_json v1.0.150
+           titania:lint-src |     Checking log v0.4.33
+           titania:lint-src |    Compiling winnow v1.0.3
+           titania:lint-src |    Compiling toml_writer v1.1.1+spec-1.1.0
+           titania:lint-src |     Checking regex-automata v0.4.14
+           titania:lint-src |    Compiling dylint_internal v6.0.1
+           titania:lint-src |    Compiling paste v1.0.15
+           titania:lint-src |     Checking once_cell v1.21.4
+           titania:lint-src |     Checking semver v1.0.28
+           titania:lint-src |     Checking anyhow v1.0.103
+           titania:lint-src |     Checking toml v1.1.2+spec-1.1.0
+           titania:lint-src |     Checking cargo-platform v0.3.0
+             titania:geiger |     Scanning done
+              titania:build |    Compiling zmij v1.0.21
+              titania:build |    Compiling serde_core v1.0.228
+              titania:build |    Compiling proc-macro2 v1.0.106
+              titania:build |    Compiling memchr v2.8.2
+              titania:build |    Compiling unicode-ident v1.0.24
+              titania:build |    Compiling quote v1.0.46
+              titania:build |    Compiling find-msvc-tools v0.1.9
+              titania:build |    Compiling shlex v2.0.1
+              titania:build |    Compiling serde v1.0.228
+              titania:build |    Compiling thiserror v2.0.18
+              titania:build |    Compiling winnow v1.0.3
+              titania:build |    Compiling regex-syntax v0.8.11
+              titania:build |    Compiling camino v1.2.4
+              titania:build |    Compiling serde_json v1.0.150
+              titania:build |    Compiling itoa v1.0.18
+              titania:build |    Compiling equivalent v1.0.2
+              titania:build |    Compiling toml_writer v1.1.1+spec-1.1.0
+              titania:build |    Compiling hashbrown v0.17.1
+              titania:build |    Compiling tree-sitter-language v0.1.7
+              titania:build |    Compiling cfg-if v1.0.4
+▮▮▮▮ titania:titania-panic-scan (436ms, f9290e74)
+              titania:build |    Compiling log v0.4.33
+              titania:build |    Compiling crossbeam-utils v0.8.21
+              titania:build |    Compiling tinyvec_macros v0.1.1
+              titania:build |    Compiling arrayvec v0.7.8
+              titania:build |    Compiling libc v0.2.186
+              titania:build |    Compiling cpufeatures v0.3.0
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+              titania:build |    Compiling arrayref v0.3.9
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+              titania:build |    Compiling aho-corasick v1.1.4
+              titania:build |    Compiling constant_time_eq v0.4.2
+              titania:build |    Compiling crossbeam-epoch v0.9.20
+              titania:build |    Compiling bstr v1.12.3
+              titania:build |    Compiling rustix v1.1.4
+              titania:build |    Compiling streaming-iterator v0.1.9
+             titania:geiger |     Scanning done
+              titania:build |    Compiling bit-vec v0.9.1
+              titania:build |    Compiling anyhow v1.0.103
+              titania:build |    Compiling indexmap v2.14.0
+              titania:build |    Compiling getrandom v0.4.3
+              titania:build |    Compiling same-file v1.0.6
+              titania:build |    Compiling cc v1.2.65
+              titania:build |    Compiling dylint_internal v6.0.1
+              titania:build |    Compiling bitflags v2.13.0
+              titania:build |    Compiling rustversion v1.0.22
+             titania:geiger |     Scanning done
+              titania:build |    Compiling tinyvec v1.11.0
+              titania:build |    Compiling toml_parser v1.1.2+spec-1.1.0
+              titania:build |    Compiling paste v1.0.15
+              titania:build |    Compiling linux-raw-sys v0.12.1
+             titania:geiger |     Scanning done
+              titania:build |    Compiling once_cell v1.21.4
+           titania:lint-src |    Compiling toml_parser v1.1.2+spec-1.1.0
+             titania:geiger |     Scanning done
+              titania:build |    Compiling fastrand v2.4.1
+              titania:build |    Compiling smallvec v1.15.2
+           titania:lint-src |     Checking tempfile v3.27.0
+             titania:geiger |     Scanning done
+              titania:build |    Compiling serde_spanned v1.1.1
+              titania:build |    Compiling toml_datetime v1.1.1+spec-1.1.0
+              titania:build |    Compiling semver v1.0.28
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+              titania:build |    Compiling regex-automata v0.4.14
+              titania:build |    Compiling bit-set v0.10.0
+             titania:geiger |     Scanning done
+              titania:build |    Compiling walkdir v2.5.0
+              titania:build |    Compiling wait-timeout v0.2.1
+              titania:build |    Compiling blake3 v1.8.5
+              titania:build |    Compiling tree-sitter-rust v0.24.2
+             titania:geiger |     Scanning done
+              titania:build |    Compiling unicode-normalization v0.1.25
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+              titania:build |    Compiling toml_edit v0.25.12+spec-1.1.0
+              titania:build |    Compiling toml v1.1.2+spec-1.1.0
+           titania:lint-src |     Checking titania-core v1.0.0 (/home/lewis/src/titania-phase1-proof-gate/crates/titania-core)
+           titania:lint-src |     Checking cargo_metadata v0.23.1
+              titania:build |    Compiling crossbeam-deque v0.8.6
+                titania:vet | Vetting Failed!
+
+                titania:vet | 8 unvetted dependencies:
+                titania:vet |   bitflags:2.13.0 missing ["safe-to-deploy"]
+                titania:vet |   fastrand:2.4.1 missing ["safe-to-deploy"]
+                titania:vet |   getrandom:0.4.3 missing ["safe-to-deploy"]
+                titania:vet |   linux-raw-sys:0.12.1 missing ["safe-to-deploy"]
+                titania:vet |   once_cell:1.21.4 missing ["safe-to-deploy"]
+                titania:vet |   r-efi:6.0.0 missing ["safe-to-deploy"]
+                titania:vet |   rustix:1.1.4 missing ["safe-to-deploy"]
+                titania:vet |   tempfile:3.27.0 missing ["safe-to-deploy"]
+
+                titania:vet | recommended audits for safe-to-deploy:
+                titania:vet |     Command                                    Publisher                     Used By                              Audit Size
+                titania:vet |     cargo vet diff fastrand 2.3.0 2.4.1        taiki-e                       tempfile                             7 files changed, 346 insertions(+), 46 deletions(-)
+                titania:vet |       NOTE: this project trusts Taiki Endo (taiki-e) - consider cargo vet trust fastrand taiki-e
+                titania:vet |     cargo vet diff bitflags 2.11.1 2.13.0      KodrAus                       rustix and proptest                  12 files changed, 589 insertions(+), 92 deletions(-)
+                titania:vet |     cargo vet inspect tempfile 3.3.0           Stebalien                     proptest, rusty-fork, and 4 others   4059 lines
+                titania:vet |     cargo vet inspect getrandom 0.4.1          github:rust-random/getrandom  tempfile                             4565 lines
+                titania:vet |       NOTE: cargo vet import isrg would reduce this to a 2241-line diff
+                titania:vet |     cargo vet inspect once_cell 1.21.4         matklad                       tempfile, tracing-log, and 2 others  4738 lines
+                titania:vet |       NOTE: cargo vet import isrg would reduce this to a 3974-line diff
+                titania:vet |     cargo vet inspect r-efi 6.0.0              dvdhrm                        getrandom                            9953 lines
+                titania:vet |     cargo vet diff rustix 0.37.13 1.1.4        sunfishcode                   tempfile and titania-lanes           363 files changed, 45358 insertions(+), 24730 deletions(-)
+                titania:vet |       NOTE: mozilla and bytecode-alliance trust Dan Gohman (sunfishcode) - consider cargo vet trust rustix or cargo vet trust --all sunfishcode
+                titania:vet |     cargo vet diff linux-raw-sys 0.3.3 0.12.1  sunfishcode                   rustix                               465 files changed, 433309 insertions(+), 98073 deletions(-)
+                titania:vet |       NOTE: mozilla and bytecode-alliance trust Dan Gohman (sunfishcode) - consider cargo vet trust linux-raw-sys or cargo vet trust --all sunfishcode
+
+                titania:vet | estimated audit backlog: 625858 lines
+
+                titania:vet | Use |cargo vet certify| to record the audits.
+             titania:geiger |     Scanning done
+▮▮▮▮ titania:vet (2s 948ms, 5df1d550)
+             titania:geiger |     Scanning done
+              titania:build |    Compiling syn v2.0.118
+              titania:build |    Compiling regex v1.12.4
+              titania:build |    Compiling globset v0.4.18
+              titania:build |    Compiling tree-sitter v0.26.10
+              titania:build |    Compiling titania-check v1.0.0 (/home/lewis/src/titania-phase1-proof-gate/crates/titania-check)
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+              titania:build |    Compiling dylint_linting v6.0.1
+             titania:geiger |     Scanning done
+              titania:build |    Compiling ignore v0.4.27
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+              titania:build |    Compiling thiserror-impl v2.0.18
+              titania:build |    Compiling serde_derive v1.0.228
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+           titania:lint-src |     Checking regex v1.12.4
+           titania:lint-src |     Checking globset v0.4.18
+           titania:lint-src |    Compiling serde_spanned v1.1.1
+           titania:lint-src |    Compiling toml_datetime v1.1.1+spec-1.1.0
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+           titania:lint-src |     Checking ignore v0.4.27
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+              titania:build |    Compiling ast-grep-core v0.44.1
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+           titania:lint-src |    Compiling tree-sitter v0.26.10
+           titania:lint-src |    Compiling titania-check v1.0.0 (/home/lewis/src/titania-phase1-proof-gate/crates/titania-check)
+             titania:geiger |     Scanning done
+           titania:lint-src |    Compiling dylint_linting v6.0.1
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+           titania:lint-src |     Checking titania-dylint v1.0.0 (/home/lewis/src/titania-phase1-proof-gate/crates/titania-dylint)
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+           titania:lint-src |     Checking ast-grep-core v0.44.1
+             titania:geiger |     Scanning done
+           titania:lint-src |     Checking titania-policy v1.0.0 (/home/lewis/src/titania-phase1-proof-gate/crates/titania-policy)
+           titania:lint-src |     Checking titania-output v1.0.0 (/home/lewis/src/titania-phase1-proof-gate/crates/titania-output)
+           titania:lint-src |     Checking titania-aggregate v1.0.0 (/home/lewis/src/titania-phase1-proof-gate/crates/titania-aggregate)
+             titania:geiger |     Scanning done
+              titania:build |    Compiling titania-core v1.0.0 (/home/lewis/src/titania-phase1-proof-gate/crates/titania-core)
+              titania:build |    Compiling cargo-platform v0.3.0
+              titania:build |    Compiling ast-grep-language v0.44.1
+             titania:geiger |     Scanning done
+              titania:build |    Compiling cargo_metadata v0.23.1
+           titania:lint-src |     Checking ast-grep-language v0.44.1
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+              titania:build |    Compiling tempfile v3.27.0
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+              titania:build |    Compiling titania-dylint v1.0.0 (/home/lewis/src/titania-phase1-proof-gate/crates/titania-dylint)
+             titania:geiger |     Scanning done
+           titania:lint-src |     Checking titania-lanes v1.0.0 (/home/lewis/src/titania-phase1-proof-gate/crates/titania-lanes)
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+              titania:build |    Compiling titania-policy v1.0.0 (/home/lewis/src/titania-phase1-proof-gate/crates/titania-policy)
+              titania:build |    Compiling titania-output v1.0.0 (/home/lewis/src/titania-phase1-proof-gate/crates/titania-output)
+              titania:build |    Compiling titania-aggregate v1.0.0 (/home/lewis/src/titania-phase1-proof-gate/crates/titania-aggregate)
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+
+             titania:geiger | Symbols:
+             titania:geiger |     :) = All entry point .rs files declare #![forbid(unsafe_code)].
+             titania:geiger |     ?  = This crate may use unsafe code.
+
+             titania:geiger | :) titania-aggregate 1.0.0
+             titania:geiger | :) ├── titania-core 1.0.0
+             titania:geiger | ? │   ├── blake3 1.8.5
+             titania:geiger | ? │   │   ├── arrayref 0.3.9
+             titania:geiger | ? │   │   ├── arrayvec 0.7.8
+             titania:geiger | ? │   │   │   └── serde 1.0.228
+             titania:geiger | ? │   │   │       ├── serde_core 1.0.228
+             titania:geiger | ? │   │   │       └── serde_derive 1.0.228
+             titania:geiger | ? │   │   │           ├── proc-macro2 1.0.106
+             titania:geiger | ? │   │   │           │   └── unicode-ident 1.0.24
+             titania:geiger | ? │   │   │           ├── quote 1.0.46
+             titania:geiger | ? │   │   │           │   └── proc-macro2 1.0.106
+             titania:geiger | ? │   │   │           └── syn 2.0.118
+             titania:geiger | ? │   │   │               ├── proc-macro2 1.0.106
+             titania:geiger | ? │   │   │               ├── quote 1.0.46
+             titania:geiger | ? │   │   │               └── unicode-ident 1.0.24
+             titania:geiger | ? │   │   ├── cfg-if 1.0.4
+             titania:geiger | ? │   │   ├── constant_time_eq 0.4.2
+             titania:geiger | ? │   │   ├── cpufeatures 0.3.0
+             titania:geiger | ? │   │   └── serde 1.0.228
+             titania:geiger | ? │   ├── camino 1.2.4
+             titania:geiger | ? │   │   ├── proptest 1.11.0
+             titania:geiger | ? │   │   │   ├── bit-set 0.8.0
+             titania:geiger | ? │   │   │   │   ├── bit-vec 0.8.0
+             titania:geiger | ? │   │   │   │   │   └── serde 1.0.228
+             titania:geiger | ? │   │   │   │   └── serde 1.0.228
+             titania:geiger | ? │   │   │   ├── bit-vec 0.8.0
+             titania:geiger | ? │   │   │   ├── bitflags 2.13.0
+             titania:geiger | ? │   │   │   │   └── serde_core 1.0.228
+             titania:geiger | ? │   │   │   ├── num-traits 0.2.19
+             titania:geiger | ? │   │   │   ├── rand 0.9.4
+             titania:geiger | :) │   │   │   │   ├── rand_chacha 0.9.0
+             titania:geiger | ? │   │   │   │   │   ├── ppv-lite86 0.2.21
+             titania:geiger | ? │   │   │   │   │   │   └── zerocopy 0.8.52
+             titania:geiger | ? │   │   │   │   │   ├── rand_core 0.9.5
+             titania:geiger | ? │   │   │   │   │   │   ├── getrandom 0.3.4
+             titania:geiger | ? │   │   │   │   │   │   │   ├── cfg-if 1.0.4
+             titania:geiger | ? │   │   │   │   │   │   │   └── libc 0.2.186
+             titania:geiger | ? │   │   │   │   │   │   └── serde 1.0.228
+             titania:geiger | ? │   │   │   │   │   └── serde 1.0.228
+             titania:geiger | ? │   │   │   │   ├── rand_core 0.9.5
+             titania:geiger | ? │   │   │   │   └── serde 1.0.228
+             titania:geiger | :) │   │   │   ├── rand_chacha 0.9.0
+             titania:geiger | :) │   │   │   ├── rand_xorshift 0.4.0
+             titania:geiger | ? │   │   │   │   ├── rand_core 0.9.5
+             titania:geiger | ? │   │   │   │   └── serde 1.0.228
+             titania:geiger | :) │   │   │   ├── regex-syntax 0.8.11
+             titania:geiger | ? │   │   │   ├── rusty-fork 0.3.1
+             titania:geiger | ? │   │   │   │   ├── fnv 1.0.7
+             titania:geiger | ? │   │   │   │   ├── quick-error 1.2.3
+             titania:geiger | ? │   │   │   │   ├── tempfile 3.27.0
+             titania:geiger | :) │   │   │   │   │   ├── fastrand 2.4.1
+             titania:geiger | ? │   │   │   │   │   ├── getrandom 0.4.3
+             titania:geiger | ? │   │   │   │   │   │   ├── cfg-if 1.0.4
+             titania:geiger | ? │   │   │   │   │   │   └── libc 0.2.186
+             titania:geiger | ? │   │   │   │   │   ├── once_cell 1.21.4
+             titania:geiger | ? │   │   │   │   │   └── rustix 1.1.4
+             titania:geiger | ? │   │   │   │   │       ├── bitflags 2.13.0
+             titania:geiger | ? │   │   │   │   │       ├── errno 0.3.14
+             titania:geiger | ? │   │   │   │   │       │   └── libc 0.2.186
+             titania:geiger | ? │   │   │   │   │       ├── libc 0.2.186
+             titania:geiger | ? │   │   │   │   │       └── linux-raw-sys 0.12.1
+             titania:geiger | ? │   │   │   │   └── wait-timeout 0.2.1
+             titania:geiger | ? │   │   │   │       └── libc 0.2.186
+             titania:geiger | ? │   │   │   ├── tempfile 3.27.0
+             titania:geiger | ? │   │   │   └── unarray 0.1.4
+             titania:geiger | ? │   │   └── serde_core 1.0.228
+             titania:geiger | ? │   ├── serde 1.0.228
+             titania:geiger | ? │   ├── serde_json 1.0.150
+             titania:geiger | ? │   │   ├── indexmap 2.14.0
+             titania:geiger | ? │   │   │   ├── equivalent 1.0.2
+             titania:geiger | ? │   │   │   ├── hashbrown 0.17.1
+             titania:geiger | ? │   │   │   │   ├── equivalent 1.0.2
+             titania:geiger | ? │   │   │   │   └── serde_core 1.0.228
+             titania:geiger | ? │   │   │   └── serde_core 1.0.228
+             titania:geiger | ? │   │   ├── itoa 1.0.18
+             titania:geiger | ? │   │   ├── memchr 2.8.2
+             titania:geiger | ? │   │   ├── serde_core 1.0.228
+             titania:geiger | ? │   │   └── zmij 1.0.21
+             titania:geiger | ? │   ├── thiserror 2.0.18
+             titania:geiger | ? │   │   └── thiserror-impl 2.0.18
+             titania:geiger | ? │   │       ├── proc-macro2 1.0.106
+             titania:geiger | ? │   │       ├── quote 1.0.46
+             titania:geiger | ? │   │       └── syn 2.0.118
+             titania:geiger | ? │   ├── toml_edit 0.25.12+spec-1.1.0
+             titania:geiger | ? │   │   ├── indexmap 2.14.0
+             titania:geiger | ? │   │   ├── serde_core 1.0.228
+             titania:geiger | :) │   │   ├── toml_datetime 1.1.1+spec-1.1.0
+             titania:geiger | ? │   │   │   └── serde_core 1.0.228
+             titania:geiger | ? │   │   ├── toml_parser 1.1.2+spec-1.1.0
+             titania:geiger | ? │   │   │   └── winnow 1.0.3
+             titania:geiger | ? │   │   │       └── memchr 2.8.2
+             titania:geiger | :) │   │   ├── toml_writer 1.1.1+spec-1.1.0
+             titania:geiger | ? │   │   └── winnow 1.0.3
+             titania:geiger | ? │   └── unicode-normalization 0.1.25
+             titania:geiger | :) │       └── tinyvec 1.11.0
+             titania:geiger | ? │           ├── serde_core 1.0.228
+             titania:geiger | :) │           └── tinyvec_macros 0.1.1
+             titania:geiger | ? ├── serde 1.0.228
+             titania:geiger | ? ├── serde_json 1.0.150
+             titania:geiger | ? └── thiserror 2.0.18
+             titania:geiger |     Scanning done
+              titania:build |    Compiling titania-lanes v1.0.0 (/home/lewis/src/titania-phase1-proof-gate/crates/titania-lanes)
+   titania:titania-ast-grep | 11 finding(s)
+             titania:geiger | Failed to match (ignoring source) package: registry+https://github.com/rust-lang/crates.io-index#zerocopy-derive@0.8.52 
+             titania:geiger | Failed to match (ignoring source) package: registry+https://github.com/rust-lang/crates.io-index#zerocopy-derive@0.8.52 
+             titania:geiger | Failed to match (ignoring source) package: registry+https://github.com/rust-lang/crates.io-index#zerocopy-derive@0.8.52 
+             titania:geiger | Failed to match (ignoring source) package: registry+https://github.com/rust-lang/crates.io-index#zerocopy-derive@0.8.52 
+             titania:geiger | Failed to match (ignoring source) package: registry+https://github.com/rust-lang/crates.io-index#zerocopy-derive@0.8.52 
+             titania:geiger | Failed to match (ignoring source) package: registry+https://github.com/rust-lang/crates.io-index#zerocopy-derive@0.8.52 
+             titania:geiger | Failed to match (ignoring source) package: registry+https://github.com/rust-lang/crates.io-index#zerocopy-derive@0.8.52 
+▮▮▮▮ titania:titania-ast-grep (6s 639ms, cd5117c5)
+             titania:geiger | Failed to match (ignoring source) package: registry+https://github.com/rust-lang/crates.io-index#zerocopy-derive@0.8.52 
+             titania:geiger | Failed to match (ignoring source) package: registry+https://github.com/rust-lang/crates.io-index#zerocopy-derive@0.8.52 
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+           titania:lint-src |     Finished `dev` profile [unoptimized + debuginfo] target(s) in 7.76s
+         titania:clippy-all |    Compiling titania-check v1.0.0 (/home/lewis/src/titania-phase1-proof-gate/crates/titania-check)
+         titania:clippy-all |     Checking titania-core v1.0.0 (/home/lewis/src/titania-phase1-proof-gate/crates/titania-core)
+         titania:clippy-all |     Checking titania-dylint v1.0.0 (/home/lewis/src/titania-phase1-proof-gate/crates/titania-dylint)
+▮▮▮▮ titania:lint-src (8s 175ms, dd717c66)
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+         titania:clippy-all |     Checking titania-policy v1.0.0 (/home/lewis/src/titania-phase1-proof-gate/crates/titania-policy)
+         titania:clippy-all |     Checking titania-aggregate v1.0.0 (/home/lewis/src/titania-phase1-proof-gate/crates/titania-aggregate)
+         titania:clippy-all |     Checking titania-output v1.0.0 (/home/lewis/src/titania-phase1-proof-gate/crates/titania-output)
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+         titania:clippy-all |     Checking titania-lanes v1.0.0 (/home/lewis/src/titania-phase1-proof-gate/crates/titania-lanes)
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+    titania:titania-compile | gate failure: cargo-check exited Exited { code: 101 }
+▮▮▮▮ titania:titania-compile (10s 489ms, 424e9ae3)
+▮▮▮▮ titania:titania-build (skipped)
+▮▮▮▮ titania:titania-clippy (skipped)
+▮▮▮▮ titania:titania-test (skipped)
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+         titania:clippy-all |     Finished `dev` profile [unoptimized + debuginfo] target(s) in 11.67s
+             titania:geiger |     Scanning done
+▮▮▮▮ titania:clippy-all (11s 706ms, afb2a938)
+▮▮▮▮ titania:setup-hermetic (11s 740ms, 40e8b9a9)
+             titania:geiger |     Scanning done
+               titania:test |    Compiling serde_json v1.0.150
+               titania:test |    Compiling semver v1.0.28
+               titania:test |    Compiling toml v1.1.2+spec-1.1.0
+               titania:test |    Compiling cargo-platform v0.3.0
+▮▮▮▮ titania:titania-policy-scan (65dfef9e)
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+▮▮▮▮ titania:titania-fmt (12s 114ms, 79ab3dc2)
+       titania:titania-deny | 1 finding(s)
+             titania:geiger |     Scanning done
+▮▮▮▮ titania:titania-deny (12s 61ms, cd70fcd0)
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+               titania:test |    Compiling titania-core v1.0.0 (/home/lewis/src/titania-phase1-proof-gate/crates/titania-core)
+               titania:test |    Compiling cargo_metadata v0.23.1
+             titania:geiger |     Scanning done
+               titania:test |    Compiling tree-sitter v0.26.10
+               titania:test |    Compiling titania-check v1.0.0 (/home/lewis/src/titania-phase1-proof-gate/crates/titania-check)
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+              titania:verus | Production proof passed (3 verified); evidence: /home/lewis/src/titania-phase1-proof-gate/.titania/out/production-proof/attempt-0aXwJZ
+             titania:geiger |     Scanning done
+               titania:test |    Compiling dylint_linting v6.0.1
+▮▮▮▮ titania:verus (12s 639ms, 4db514e6)
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+               titania:test |    Compiling ast-grep-core v0.44.1
+             titania:geiger |     Scanning done
+               titania:test |    Compiling dylint_internal v6.0.1
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+               titania:test |    Compiling ast-grep-language v0.44.1
+             titania:geiger |     Scanning done
+               titania:test |    Compiling titania-dylint v1.0.0 (/home/lewis/src/titania-phase1-proof-gate/crates/titania-dylint)
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+               titania:test |    Compiling titania-policy v1.0.0 (/home/lewis/src/titania-phase1-proof-gate/crates/titania-policy)
+               titania:test |    Compiling titania-aggregate v1.0.0 (/home/lewis/src/titania-phase1-proof-gate/crates/titania-aggregate)
+               titania:test |    Compiling titania-output v1.0.0 (/home/lewis/src/titania-phase1-proof-gate/crates/titania-output)
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+               titania:test |    Compiling titania-lanes v1.0.0 (/home/lewis/src/titania-phase1-proof-gate/crates/titania-lanes)
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+
+             titania:geiger | Symbols:
+             titania:geiger |     :) = All entry point .rs files declare #![forbid(unsafe_code)].
+             titania:geiger |     ?  = This crate may use unsafe code.
+
+             titania:geiger | :) titania-check 1.0.0
+             titania:geiger | :) ├── titania-aggregate 1.0.0
+             titania:geiger | :) │   ├── titania-core 1.0.0
+             titania:geiger | ? │   │   ├── blake3 1.8.5
+             titania:geiger | ? │   │   │   ├── arrayref 0.3.9
+             titania:geiger | ? │   │   │   ├── arrayvec 0.7.8
+             titania:geiger | ? │   │   │   │   └── serde 1.0.228
+             titania:geiger | ? │   │   │   │       ├── serde_core 1.0.228
+             titania:geiger | ? │   │   │   │       └── serde_derive 1.0.228
+             titania:geiger | ? │   │   │   │           ├── proc-macro2 1.0.106
+             titania:geiger | ? │   │   │   │           │   └── unicode-ident 1.0.24
+             titania:geiger | ? │   │   │   │           ├── quote 1.0.46
+             titania:geiger | ? │   │   │   │           │   └── proc-macro2 1.0.106
+             titania:geiger | ? │   │   │   │           └── syn 2.0.118
+             titania:geiger | ? │   │   │   │               ├── proc-macro2 1.0.106
+             titania:geiger | ? │   │   │   │               ├── quote 1.0.46
+             titania:geiger | ? │   │   │   │               └── unicode-ident 1.0.24
+             titania:geiger | ? │   │   │   ├── cfg-if 1.0.4
+             titania:geiger | ? │   │   │   ├── constant_time_eq 0.4.2
+             titania:geiger | ? │   │   │   ├── cpufeatures 0.3.0
+             titania:geiger | ? │   │   │   └── serde 1.0.228
+             titania:geiger | ? │   │   ├── camino 1.2.4
+             titania:geiger | ? │   │   │   ├── proptest 1.11.0
+             titania:geiger | ? │   │   │   │   ├── bit-set 0.8.0
+             titania:geiger | ? │   │   │   │   │   ├── bit-vec 0.8.0
+             titania:geiger | ? │   │   │   │   │   │   └── serde 1.0.228
+             titania:geiger | ? │   │   │   │   │   └── serde 1.0.228
+             titania:geiger | ? │   │   │   │   ├── bit-vec 0.8.0
+             titania:geiger | ? │   │   │   │   ├── bitflags 2.13.0
+             titania:geiger | ? │   │   │   │   │   └── serde_core 1.0.228
+             titania:geiger | ? │   │   │   │   ├── num-traits 0.2.19
+             titania:geiger | ? │   │   │   │   ├── rand 0.9.4
+             titania:geiger | :) │   │   │   │   │   ├── rand_chacha 0.9.0
+             titania:geiger | ? │   │   │   │   │   │   ├── ppv-lite86 0.2.21
+             titania:geiger | ? │   │   │   │   │   │   │   └── zerocopy 0.8.52
+             titania:geiger | ? │   │   │   │   │   │   ├── rand_core 0.9.5
+             titania:geiger | ? │   │   │   │   │   │   │   ├── getrandom 0.3.4
+             titania:geiger | ? │   │   │   │   │   │   │   │   ├── cfg-if 1.0.4
+             titania:geiger | ? │   │   │   │   │   │   │   │   └── libc 0.2.186
+             titania:geiger | ? │   │   │   │   │   │   │   └── serde 1.0.228
+             titania:geiger | ? │   │   │   │   │   │   └── serde 1.0.228
+             titania:geiger | ? │   │   │   │   │   ├── rand_core 0.9.5
+             titania:geiger | ? │   │   │   │   │   └── serde 1.0.228
+             titania:geiger | :) │   │   │   │   ├── rand_chacha 0.9.0
+             titania:geiger | :) │   │   │   │   ├── rand_xorshift 0.4.0
+             titania:geiger | ? │   │   │   │   │   ├── rand_core 0.9.5
+             titania:geiger | ? │   │   │   │   │   └── serde 1.0.228
+             titania:geiger | :) │   │   │   │   ├── regex-syntax 0.8.11
+             titania:geiger | ? │   │   │   │   ├── rusty-fork 0.3.1
+             titania:geiger | ? │   │   │   │   │   ├── fnv 1.0.7
+             titania:geiger | ? │   │   │   │   │   ├── quick-error 1.2.3
+             titania:geiger | ? │   │   │   │   │   ├── tempfile 3.27.0
+             titania:geiger | :) │   │   │   │   │   │   ├── fastrand 2.4.1
+             titania:geiger | ? │   │   │   │   │   │   ├── getrandom 0.4.3
+             titania:geiger | ? │   │   │   │   │   │   │   ├── cfg-if 1.0.4
+             titania:geiger | ? │   │   │   │   │   │   │   └── libc 0.2.186
+             titania:geiger | ? │   │   │   │   │   │   ├── once_cell 1.21.4
+             titania:geiger | ? │   │   │   │   │   │   └── rustix 1.1.4
+             titania:geiger | ? │   │   │   │   │   │       ├── bitflags 2.13.0
+             titania:geiger | ? │   │   │   │   │   │       ├── errno 0.3.14
+             titania:geiger | ? │   │   │   │   │   │       │   └── libc 0.2.186
+             titania:geiger | ? │   │   │   │   │   │       ├── libc 0.2.186
+             titania:geiger | ? │   │   │   │   │   │       └── linux-raw-sys 0.12.1
+             titania:geiger | ? │   │   │   │   │   └── wait-timeout 0.2.1
+             titania:geiger | ? │   │   │   │   │       └── libc 0.2.186
+             titania:geiger | ? │   │   │   │   ├── tempfile 3.27.0
+             titania:geiger | ? │   │   │   │   └── unarray 0.1.4
+             titania:geiger | ? │   │   │   └── serde_core 1.0.228
+             titania:geiger | ? │   │   ├── serde 1.0.228
+             titania:geiger | ? │   │   ├── serde_json 1.0.150
+             titania:geiger | ? │   │   │   ├── indexmap 2.14.0
+             titania:geiger | ? │   │   │   │   ├── equivalent 1.0.2
+             titania:geiger | ? │   │   │   │   ├── hashbrown 0.17.1
+             titania:geiger | ? │   │   │   │   │   ├── equivalent 1.0.2
+             titania:geiger | ? │   │   │   │   │   └── serde_core 1.0.228
+             titania:geiger | ? │   │   │   │   └── serde_core 1.0.228
+             titania:geiger | ? │   │   │   ├── itoa 1.0.18
+             titania:geiger | ? │   │   │   ├── memchr 2.8.2
+             titania:geiger | ? │   │   │   │   └── log 0.4.33
+             titania:geiger | ? │   │   │   │       └── serde_core 1.0.228
+             titania:geiger | ? │   │   │   ├── serde_core 1.0.228
+             titania:geiger | ? │   │   │   └── zmij 1.0.21
+             titania:geiger | ? │   │   ├── thiserror 2.0.18
+             titania:geiger | ? │   │   │   └── thiserror-impl 2.0.18
+             titania:geiger | ? │   │   │       ├── proc-macro2 1.0.106
+             titania:geiger | ? │   │   │       ├── quote 1.0.46
+             titania:geiger | ? │   │   │       └── syn 2.0.118
+             titania:geiger | ? │   │   ├── toml_edit 0.25.12+spec-1.1.0
+             titania:geiger | ? │   │   │   ├── indexmap 2.14.0
+             titania:geiger | ? │   │   │   ├── serde_core 1.0.228
+             titania:geiger | :) │   │   │   ├── serde_spanned 1.1.1
+             titania:geiger | ? │   │   │   │   └── serde_core 1.0.228
+             titania:geiger | :) │   │   │   ├── toml_datetime 1.1.1+spec-1.1.0
+             titania:geiger | ? │   │   │   │   └── serde_core 1.0.228
+             titania:geiger | ? │   │   │   ├── toml_parser 1.1.2+spec-1.1.0
+             titania:geiger | ? │   │   │   │   └── winnow 1.0.3
+             titania:geiger | ? │   │   │   │       └── memchr 2.8.2
+             titania:geiger | :) │   │   │   ├── toml_writer 1.1.1+spec-1.1.0
+             titania:geiger | ? │   │   │   └── winnow 1.0.3
+             titania:geiger | ? │   │   └── unicode-normalization 0.1.25
+             titania:geiger | :) │   │       └── tinyvec 1.11.0
+             titania:geiger | ? │   │           ├── serde_core 1.0.228
+             titania:geiger | :) │   │           └── tinyvec_macros 0.1.1
+             titania:geiger | ? │   ├── serde 1.0.228
+             titania:geiger | ? │   ├── serde_json 1.0.150
+             titania:geiger | ? │   └── thiserror 2.0.18
+             titania:geiger | :) ├── titania-core 1.0.0
+             titania:geiger | :) ├── titania-lanes 1.0.0
+             titania:geiger | :) │   ├── titania-core 1.0.0
+             titania:geiger | :) │   ├── titania-policy 1.0.0
+             titania:geiger | :) │   │   ├── titania-core 1.0.0
+             titania:geiger | ? │   │   ├── serde 1.0.228
+             titania:geiger | ? │   │   └── toml_edit 0.25.12+spec-1.1.0
+             titania:geiger | ? │   ├── ast-grep-core 0.44.1
+             titania:geiger | ? │   │   ├── bit-set 0.10.0
+             titania:geiger | ? │   │   │   ├── bit-vec 0.9.1
+             titania:geiger | ? │   │   │   │   └── serde 1.0.228
+             titania:geiger | ? │   │   │   └── serde 1.0.228
+             titania:geiger | ? │   │   ├── regex 1.12.4
+             titania:geiger | ? │   │   │   ├── aho-corasick 1.1.4
+             titania:geiger | ? │   │   │   │   ├── log 0.4.33
+             titania:geiger | ? │   │   │   │   └── memchr 2.8.2
+             titania:geiger | ? │   │   │   ├── memchr 2.8.2
+             titania:geiger | ? │   │   │   ├── regex-automata 0.4.14
+             titania:geiger | ? │   │   │   │   ├── aho-corasick 1.1.4
+             titania:geiger | ? │   │   │   │   ├── log 0.4.33
+             titania:geiger | ? │   │   │   │   ├── memchr 2.8.2
+             titania:geiger | :) │   │   │   │   └── regex-syntax 0.8.11
+             titania:geiger | :) │   │   │   └── regex-syntax 0.8.11
+             titania:geiger | ? │   │   ├── thiserror 2.0.18
+             titania:geiger | ? │   │   └── tree-sitter 0.26.10
+             titania:geiger | :) │   │       ├── regex-syntax 0.8.11
+             titania:geiger | ? │   │       ├── regex 1.12.4
+             titania:geiger | ? │   │       ├── streaming-iterator 0.1.9
+             titania:geiger | ? │   │       └── tree-sitter-language 0.1.7
+             titania:geiger | ? │   ├── ast-grep-language 0.44.1
+             titania:geiger | ? │   │   ├── ast-grep-core 0.44.1
+             titania:geiger | ? │   │   ├── ignore 0.4.27
+             titania:geiger | ? │   │   │   ├── crossbeam-deque 0.8.6
+             titania:geiger | ? │   │   │   │   ├── crossbeam-epoch 0.9.20
+             titania:geiger | ? │   │   │   │   │   └── crossbeam-utils 0.8.21
+             titania:geiger | ? │   │   │   │   └── crossbeam-utils 0.8.21
+             titania:geiger | ? │   │   │   ├── globset 0.4.18
+             titania:geiger | ? │   │   │   │   ├── aho-corasick 1.1.4
+             titania:geiger | ? │   │   │   │   ├── bstr 1.12.3
+             titania:geiger | ? │   │   │   │   │   ├── memchr 2.8.2
+             titania:geiger | ? │   │   │   │   │   ├── regex-automata 0.4.14
+             titania:geiger | ? │   │   │   │   │   └── serde_core 1.0.228
+             titania:geiger | ? │   │   │   │   ├── log 0.4.33
+             titania:geiger | ? │   │   │   │   ├── regex-automata 0.4.14
+             titania:geiger | :) │   │   │   │   ├── regex-syntax 0.8.11
+             titania:geiger | ? │   │   │   │   └── serde 1.0.228
+             titania:geiger | ? │   │   │   ├── log 0.4.33
+             titania:geiger | ? │   │   │   ├── memchr 2.8.2
+             titania:geiger | ? │   │   │   ├── regex-automata 0.4.14
+             titania:geiger | ? │   │   │   ├── same-file 1.0.6
+             titania:geiger | ? │   │   │   └── walkdir 2.5.0
+             titania:geiger | ? │   │   │       └── same-file 1.0.6
+             titania:geiger | ? │   │   ├── serde 1.0.228
+             titania:geiger | ? │   │   ├── tree-sitter-rust 0.24.2
+             titania:geiger | ? │   │   │   └── tree-sitter-language 0.1.7
+             titania:geiger | ? │   │   └── tree-sitter 0.26.10
+             titania:geiger | ? │   ├── camino 1.2.4
+             titania:geiger | ? │   ├── rustix 1.1.4
+             titania:geiger | ? │   ├── serde 1.0.228
+             titania:geiger | ? │   ├── serde_json 1.0.150
+             titania:geiger | ? │   ├── smallvec 1.15.2
+             titania:geiger | ? │   │   └── serde 1.0.228
+             titania:geiger | ? │   ├── tempfile 3.27.0
+             titania:geiger | ? │   ├── thiserror 2.0.18
+             titania:geiger | ? │   ├── toml_edit 0.25.12+spec-1.1.0
+             titania:geiger | ? │   └── wait-timeout 0.2.1
+             titania:geiger | :) ├── titania-output 1.0.0
+             titania:geiger | :) │   ├── titania-core 1.0.0
+             titania:geiger | ? │   └── thiserror 2.0.18
+             titania:geiger | :) ├── titania-policy 1.0.0
+             titania:geiger | ? ├── serde 1.0.228
+             titania:geiger | ? ├── serde_json 1.0.150
+             titania:geiger | ? ├── toml_edit 0.25.12+spec-1.1.0
+             titania:geiger | ? └── wait-timeout 0.2.1
+             titania:geiger |     Scanning done
+             titania:geiger | Failed to match (ignoring source) package: registry+https://github.com/rust-lang/crates.io-index#serde_spanned@1.1.1 
+             titania:geiger | Failed to match (ignoring source) package: registry+https://github.com/rust-lang/crates.io-index#serde_spanned@1.1.1 
+             titania:geiger | Failed to match (ignoring source) package: registry+https://github.com/rust-lang/crates.io-index#serde_spanned@1.1.1 
+             titania:geiger | Failed to match (ignoring source) package: registry+https://github.com/rust-lang/crates.io-index#serde_spanned@1.1.1 
+             titania:geiger | Failed to match (ignoring source) package: registry+https://github.com/rust-lang/crates.io-index#serde_spanned@1.1.1 
+             titania:geiger | Failed to match (ignoring source) package: registry+https://github.com/rust-lang/crates.io-index#serde_spanned@1.1.1 
+             titania:geiger | Failed to match (ignoring source) package: registry+https://github.com/rust-lang/crates.io-index#serde_spanned@1.1.1 
+             titania:geiger | Failed to match (ignoring source) package: registry+https://github.com/rust-lang/crates.io-index#serde_spanned@1.1.1 
+             titania:geiger | Failed to match (ignoring source) package: registry+https://github.com/rust-lang/crates.io-index#serde_spanned@1.1.1 
+             titania:geiger | Failed to match (ignoring source) package: registry+https://github.com/rust-lang/crates.io-index#serde_spanned@1.1.1 
+             titania:geiger | Failed to match (ignoring source) package: registry+https://github.com/rust-lang/crates.io-index#serde_spanned@1.1.1 
+             titania:geiger | Failed to match (ignoring source) package: registry+https://github.com/rust-lang/crates.io-index#serde_spanned@1.1.1 
+             titania:geiger | Failed to match (ignoring source) package: registry+https://github.com/rust-lang/crates.io-index#serde_spanned@1.1.1 
+             titania:geiger | Failed to match (ignoring source) package: registry+https://github.com/rust-lang/crates.io-index#serde_spanned@1.1.1 
+             titania:geiger | Failed to match (ignoring source) package: registry+https://github.com/rust-lang/crates.io-index#serde_spanned@1.1.1 
+             titania:geiger | Failed to match (ignoring source) package: registry+https://github.com/rust-lang/crates.io-index#serde_spanned@1.1.1 
+             titania:geiger | Failed to match (ignoring source) package: registry+https://github.com/rust-lang/crates.io-index#serde_spanned@1.1.1 
+             titania:geiger | Failed to match (ignoring source) package: registry+https://github.com/rust-lang/crates.io-index#log@0.4.33 
+             titania:geiger | Failed to match (ignoring source) package: registry+https://github.com/rust-lang/crates.io-index#log@0.4.33 
+             titania:geiger | Failed to match (ignoring source) package: registry+https://github.com/rust-lang/crates.io-index#log@0.4.33 
+             titania:geiger | Failed to match (ignoring source) package: registry+https://github.com/rust-lang/crates.io-index#zerocopy-derive@0.8.52 
+             titania:geiger | Failed to match (ignoring source) package: registry+https://github.com/rust-lang/crates.io-index#zerocopy-derive@0.8.52 
+             titania:geiger | Failed to match (ignoring source) package: registry+https://github.com/rust-lang/crates.io-index#zerocopy-derive@0.8.52 
+             titania:geiger | Failed to match (ignoring source) package: registry+https://github.com/rust-lang/crates.io-index#zerocopy-derive@0.8.52 
+             titania:geiger | Failed to match (ignoring source) package: registry+https://github.com/rust-lang/crates.io-index#zerocopy-derive@0.8.52 
+             titania:geiger | Failed to match (ignoring source) package: registry+https://github.com/rust-lang/crates.io-index#zerocopy-derive@0.8.52 
+             titania:geiger | Failed to match (ignoring source) package: registry+https://github.com/rust-lang/crates.io-index#zerocopy-derive@0.8.52 
+             titania:geiger | Failed to match (ignoring source) package: registry+https://github.com/rust-lang/crates.io-index#zerocopy-derive@0.8.52 
+             titania:geiger | Failed to match (ignoring source) package: registry+https://github.com/rust-lang/crates.io-index#zerocopy-derive@0.8.52 
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+               titania:test |     Finished `test` profile [unoptimized + debuginfo] target(s) in 19.74s
+
+               titania:test | running 2 tests
+               titania:test | test artifact_reader::tests::classify_and_record_rejects_duplicate_lane_identity ... ok
+               titania:test | test artifact_reader::tests::classify_and_record_surfaces_non_not_found_read_errors ... ok
+
+               titania:test | test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+
+               titania:test | running 24 tests
+               titania:test | test empty_target_root_returns_failed_outcomes ... ok
+               titania:test | test compile_failure_turns_missing_clippy_into_prior_compilation_skip ... ok
+               titania:test | test clean_compile_keeps_missing_clippy_as_infra_failure ... ok
+               titania:test | test malformed_json_returns_input_error ... ok
+               titania:test | test compile_findings_turn_present_clippy_into_prior_compilation_skip ... ok
+               titania:test | test compile_failure_preserves_recorded_clippy_findings ... ok
+               titania:test | test compile_findings_preserve_recorded_clippy_findings ... ok
+               titania:test | test compile_failure_skips_clippy_test_build_regardless_of_their_artifacts ... ok
+               titania:test | test lane_mismatch_returns_input_error ... ok
+               titania:test | test dylint_specific_missing_file_becomes_failed_outcome ... ok
+               titania:test | test missing_first_lane_returns_failed_outcome ... ok
+               titania:test | test missing_middle_lane_returns_failed_outcome ... ok
+               titania:test | test scoped_lane_set_excludes_out_of_scope_lane ... ok
+               titania:test | test enumeration_is_deterministic_with_sorted_extra_file ... ok
+               titania:test | test unexpected_unknown_stem_returns_input_error ... ok
+               titania:test | test non_json_files_in_scope_dir_are_ignored ... ok
+               titania:test | test unexpected_uppercase_stem_is_rejected ... ok
+               titania:test | test missing_compile_keeps_missing_clippy_as_infra_failure ... ok
+               titania:test | test unexpected_out_of_scope_lane_returns_input_error ... ok
+               titania:test | test read_all_edit_lanes_in_order ... ok
+               titania:test | test skipped_lane_parsed_correctly ... ok
+               titania:test | test subdirectory_under_scope_dir_is_ignored ... ok
+               titania:test | test read_all_prepush_lanes_in_order ... ok
+               titania:test | test read_all_release_lanes_in_order ... ok
+
+               titania:test | test result: ok. 24 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+
+               titania:test | running 12 tests
+               titania:test | test legacy_assemble_report_still_passes_with_skip ... ok
+               titania:test | test all_required_all_clean_passes ... ok
+               titania:test | test missing_required_lane_yields_error_not_pass ... ok
+               titania:test | test legacy_obligation_set_still_passes_with_skip ... ok
+               titania:test | test informational_findings_on_required_still_pass ... ok
+               titania:test | test required_prior_compilation_skip_adds_no_gate_failure ... ok
+               titania:test | test required_skip_not_applicable_rejects ... ok
+               titania:test | test optional_skip_still_passes ... ok
+               titania:test | test requiring_rejects_unknown_and_duplicate_lanes ... ok
+               titania:test | test required_timeout_failure_rejects ... ok
+               titania:test | test required_skip_tool_unavailable_rejects ... ok
+               titania:test | test required_skip_plus_reject_finding_yields_mixed ... ok
+
+               titania:test | test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+
+               titania:test | running 8 tests
+               titania:test | test receipt_builder_cargo_lock_digest_alters_quality_receipt ... ok
+               titania:test | test receipt_builder_preserves_lane_receipts ... ok
+               titania:test | test receipt_builder_policy_digest_alters_quality_receipt ... ok
+               titania:test | test receipt_builder_evidence_digest_computed_from_parsed_evidence ... ok
+               titania:test | test receipt_builder_different_evidence_produces_different_digests ... ok
+               titania:test | test receipt_builder_same_evidence_produces_same_digest ... ok
+               titania:test | test receipt_builder_toolchain_digest_alters_quality_receipt ... ok
+               titania:test | test receipt_builder_source_digest_alters_quality_receipt ... ok
+
+               titania:test | test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+
+               titania:test | running 18 tests
+               titania:test | test all_scope_lanes_clean_yields_pass ... ok
+               titania:test | test code_findings_yield_reject_codonly ... ok
+               titania:test | test both_findings_and_failures_yield_reject_mixed ... ok
+               titania:test | test duplicate_lane_in_outcomes_is_rejected_with_identity_mismatch ... ok
+               titania:test | test empty_outcomes_with_input_diagnostics_yield_input_error ... ok
+               titania:test | test duplicate_lane_in_receipt_is_rejected_with_identity_mismatch ... ok
+               titania:test | test empty_outcomes_return_error_not_pass ... ok
+               titania:test | test empty_outcomes_with_policy_diagnostics_yield_policy_error ... ok
+               titania:test | test gate_failures_yield_reject_gateonly ... ok
+               titania:test | test input_diagnostics_yield_input_error_not_reject ... ok
+               titania:test | test informational_findings_do_not_reject ... ok
+               titania:test | test policy_diagnostics_precede_findings_in_report ... ok
+               titania:test | test policy_diagnostics_yield_policy_error_not_reject ... ok
+               titania:test | test reordered_valid_lanes_in_outcomes_is_rejected_with_identity_mismatch ... ok
+               titania:test | test reordered_valid_lanes_in_receipt_is_rejected_with_identity_mismatch ... ok
+               titania:test | test skipped_lanes_do_not_prevent_pass ... ok
+               titania:test | test wrong_lane_in_outcomes_is_rejected_with_identity_mismatch ... ok
+               titania:test | test wrong_lane_in_receipt_is_rejected_with_identity_mismatch ... ok
+               titania:test |      Running unittests src/lib.rs (target/debug/deps/titania_aggregate-57b25ade75b2e04e)
+               titania:test |      Running tests/artifact_reader.rs (target/debug/deps/artifact_reader-087a70a5e79693c1)
+             titania:geiger |     Scanning done
+               titania:test |      Running tests/obligations.rs (target/debug/deps/obligations-7896d702e0ff0b2d)
+               titania:test |      Running tests/receipt_builder.rs (target/debug/deps/receipt_builder-0026e0348ca98d14)
+               titania:test |      Running tests/report_assembly.rs (target/debug/deps/report_assembly-c7100b87743b9523)
+               titania:test |      Running unittests src/main.rs (target/debug/deps/titania_check-c18904d0632710eb)
+               titania:test |      Running tests/aggregate_cli.rs (target/debug/deps/aggregate_cli-c556f43bab28702c)
+              titania:check |     Checking bit-vec v0.8.0
+              titania:check |     Checking fnv v1.0.7
+              titania:check |     Checking quick-error v1.2.3
+
+               titania:test | test result: ok. 18 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+
+               titania:test | running 0 tests
+
+               titania:test | test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+
+               titania:test | running 3 tests
+               titania:test | test check_clears_stale_outputs_before_aggregating_moon_results ... ok
+               titania:test | test aggregate_cli_records_missing_lane_output_as_infra_failure_report ... ok
+               titania:test | test aggregate_cli_reads_edit_lane_outputs_and_emits_report_json ... ok
+
+               titania:test | test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+
+               titania:test | running 56 tests
+              titania:check |     Checking unarray v0.1.4
+               titania:test |      Running tests/cli_dispatch.rs (target/debug/deps/cli_dispatch-4278d6de00f26b27)
+              titania:check |     Checking zerocopy v0.8.52
+              titania:check |     Checking tracing-core v0.1.36
+              titania:check |     Checking lazy_static v1.5.0
+              titania:check |     Checking pin-project-lite v0.2.17
+              titania:check |     Checking getrandom v0.3.4
+              titania:check |     Checking matchers v0.2.0
+              titania:check |     Checking thread_local v1.1.10
+              titania:check |     Checking nu-ansi-term v0.50.3
+              titania:check |     Checking num-traits v0.2.19
+              titania:check |     Checking scoped-tls v1.0.1
+              titania:check |    Compiling titania-check v1.0.0 (/home/lewis/src/titania-phase1-proof-gate/crates/titania-check)
+              titania:check |     Checking titania-core v1.0.0 (/home/lewis/src/titania-phase1-proof-gate/crates/titania-core)
+               titania:test | test aggregate_missing_scope_lists_accepted_spellings ... ok
+               titania:test | test cli_args_unknown_scope_rejected ... ok
+               titania:test | test check_with_missing_moon_binary_yields_input_error ... ok
+               titania:test | test exit_codes_clippy_explain_rule ... ok
+               titania:test | test h1_aggregate_empty_workspace_exits_1_not_0 ... ok
+               titania:test | test cli_args_out_path ... ok
+               titania:test | test exit_codes_unknown_subcommand_rejected ... ok
+               titania:test | test check_scope_edit_does_not_inject_env_without_hermetic_dirs ... ok
+               titania:test | test exit_codes_run_lane_invalid_lane ... ok
+               titania:test | test check_scope_edit_injects_hermetic_env_to_moon_subprocess ... ok
+               titania:test | test dispatch_explain_known_rule ... ok
+               titania:test | test exit_codes_reject_report_exits_1 ... ok
+               titania:test | test dispatch_unknown_lane_lists_accepted_spellings ... ok
+               titania:test | test cli_args_scope_release ... ok
+               titania:test | test dispatch_aggregate_subcommand_reads_empty_workspace ... ok
+               titania:test | test cli_args_emit_json_flag ... ok
+               titania:test | test dispatch_run_lane_policy_scan_expired_exception_writes_release_findings ... ok
+               titania:test | test h1_run_lane_missing_lane_exits_3 ... ok
+               titania:test | test help_long_flag_prints_usage_and_exits_zero ... ok
+               titania:test | test help_after_check_subcommand_prints_usage_and_exits_zero ... ok
+               titania:test | test help_after_aggregate_subcommand_short_circuits_scope_requirement ... ok
+               titania:test | test run_lane_rejects_extra_cap_lints_args ... ok
+               titania:test | test m8_emit_invalid_value_rejected ... ok
+               titania:test | test help_short_flag_prints_usage_and_exits_zero ... ok
+               titania:test | test help_bare_subcommand_prints_usage_and_exits_zero ... ok
+              titania:check |     Checking generator v0.8.9
+              titania:check |     Checking titania-dylint v1.0.0 (/home/lewis/src/titania-phase1-proof-gate/crates/titania-dylint)
+             titania:geiger |     Scanning done
+               titania:test | test dispatch_default_check_aggregates_empty_workspace ... ok
+               titania:test | test setup_hermetic_rejects_extra_arguments ... ok
+               titania:test | test run_lane_policy_scan_clean_with_hermetic_env ... ok
+               titania:test | test setup_hermetic_creates_symlinks_and_prints_exports ... ok
+               titania:test | test cli_args_default_scope_edit ... ok
+               titania:test | test exit_codes_scope_prepush_emit_json ... ok
+               titania:test | test m8_emit_human_rejected ... ok
+               titania:test | test setup_hermetic_is_idempotent ... ok
+               titania:test | test setup_hermetic_refuses_real_directory_at_link_path ... ok
+               titania:test | test cli_args_scope_prepush ... ok
+               titania:test | test check_scope_edit_preserves_already_correct_env ... ok
+               titania:test | test exit_codes_scope_emit_out_combination ... ok
+               titania:test | test exit_codes_scope_release_emit_json_out ... ok
+               titania:test | test m7_check_subcommand_default_scope ... ok
+               titania:test | test m8_emit_format_changes_output ... ok
+               titania:test | test m8_out_path_writes_report_to_file ... ok
+               titania:test | test m8_emit_json_produces_valid_json ... ok
+               titania:test | test m7_check_subcommand_dispatches_to_aggregate ... ok
+               titania:test | test m8_out_with_emit_json_writes_json_file ... ok
+               titania:test | test h1_check_and_aggregate_exit_codes_match ... ok
+               titania:test | test check_invokes_moon_aggregate_does_not ... ok
+             titania:geiger |     Scanning done
+              titania:check |     Checking rusty-fork v0.3.1
+               titania:test | test h1_lane_failure_maps_to_internal_error ... ok
+               titania:test | test dispatch_run_lane_fmt_writes_typed_clean_artifact ... ok
+               titania:test | test h1_run_lane_clean_fmt_exits_0 ... ok
+              titania:check |     Checking sharded-slab v0.1.7
+              titania:check |     Checking bit-set v0.8.0
+              titania:check |     Checking rand_core v0.9.5
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+              titania:check |     Checking tracing-log v0.2.0
+              titania:check |     Checking tracing v0.1.44
+               titania:test | test dispatch_run_lane_test_successful_cargo_output_writes_clean_artifact ... ok
+               titania:test | test dispatch_run_lane_test_nonzero_cargo_output_writes_tool_failure_artifact ... ok
+               titania:test | test dispatch_run_lane_clippy_executes_on_clean_project ... ok
+               titania:test | test dispatch_doctor_emits_human_table ... ok
+               titania:test | test exit_codes_doctor_emits_json ... ok
+               titania:test | test cli_args_dispatch_missing_implementation_exit_codes ... ok
+             titania:geiger |     Scanning done
+              titania:check |     Checking rand v0.9.4
+              titania:check |     Checking rand_xorshift v0.4.0
+             titania:geiger |     Scanning done
+               titania:test |      Running tests/compile_failure_skip.rs (target/debug/deps/compile_failure_skip-527a8e1361787dc1)
+               titania:test | test h1_run_lane_clean_clippy_exits_0 ... ok
+
+               titania:test | test result: ok. 56 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.42s
+
+
+               titania:test | running 3 tests
+             titania:geiger |     Scanning done
+              titania:check |     Checking tracing-subscriber v0.3.23
+             titania:geiger |     Scanning done
+
+             titania:geiger | Symbols:
+             titania:geiger |     :) = All entry point .rs files declare #![forbid(unsafe_code)].
+             titania:geiger |     ?  = This crate may use unsafe code.
+
+             titania:geiger | :) titania-core 1.0.0
+             titania:geiger | ? ├── blake3 1.8.5
+             titania:geiger | ? │   ├── arrayref 0.3.9
+             titania:geiger | ? │   ├── arrayvec 0.7.8
+             titania:geiger | ? │   │   └── serde 1.0.228
+             titania:geiger | ? │   │       ├── serde_core 1.0.228
+             titania:geiger | ? │   │       └── serde_derive 1.0.228
+             titania:geiger | ? │   │           ├── proc-macro2 1.0.106
+             titania:geiger | ? │   │           │   └── unicode-ident 1.0.24
+             titania:geiger | ? │   │           ├── quote 1.0.46
+             titania:geiger | ? │   │           │   └── proc-macro2 1.0.106
+             titania:geiger | ? │   │           └── syn 2.0.118
+             titania:geiger | ? │   │               ├── proc-macro2 1.0.106
+             titania:geiger | ? │   │               ├── quote 1.0.46
+             titania:geiger | ? │   │               └── unicode-ident 1.0.24
+             titania:geiger | ? │   ├── cfg-if 1.0.4
+             titania:geiger | ? │   ├── constant_time_eq 0.4.2
+             titania:geiger | ? │   ├── cpufeatures 0.3.0
+             titania:geiger | ? │   └── serde 1.0.228
+             titania:geiger | ? ├── camino 1.2.4
+             titania:geiger | ? │   ├── proptest 1.11.0
+             titania:geiger | ? │   │   ├── bit-set 0.8.0
+             titania:geiger | ? │   │   │   ├── bit-vec 0.8.0
+             titania:geiger | ? │   │   │   │   └── serde 1.0.228
+             titania:geiger | ? │   │   │   └── serde 1.0.228
+             titania:geiger | ? │   │   ├── bit-vec 0.8.0
+             titania:geiger | ? │   │   ├── bitflags 2.13.0
+             titania:geiger | ? │   │   │   └── serde_core 1.0.228
+             titania:geiger | ? │   │   ├── num-traits 0.2.19
+             titania:geiger | ? │   │   ├── rand 0.9.4
+             titania:geiger | :) │   │   │   ├── rand_chacha 0.9.0
+             titania:geiger | ? │   │   │   │   ├── ppv-lite86 0.2.21
+             titania:geiger | ? │   │   │   │   │   └── zerocopy 0.8.52
+             titania:geiger | ? │   │   │   │   ├── rand_core 0.9.5
+             titania:geiger | ? │   │   │   │   │   ├── getrandom 0.3.4
+             titania:geiger | ? │   │   │   │   │   │   ├── cfg-if 1.0.4
+             titania:geiger | ? │   │   │   │   │   │   └── libc 0.2.186
+             titania:geiger | ? │   │   │   │   │   └── serde 1.0.228
+             titania:geiger | ? │   │   │   │   └── serde 1.0.228
+             titania:geiger | ? │   │   │   ├── rand_core 0.9.5
+             titania:geiger | ? │   │   │   └── serde 1.0.228
+             titania:geiger | :) │   │   ├── rand_chacha 0.9.0
+             titania:geiger | :) │   │   ├── rand_xorshift 0.4.0
+             titania:geiger | ? │   │   │   ├── rand_core 0.9.5
+             titania:geiger | ? │   │   │   └── serde 1.0.228
+             titania:geiger | :) │   │   ├── regex-syntax 0.8.11
+             titania:geiger | ? │   │   ├── rusty-fork 0.3.1
+             titania:geiger | ? │   │   │   ├── fnv 1.0.7
+             titania:geiger | ? │   │   │   ├── quick-error 1.2.3
+             titania:geiger | ? │   │   │   ├── tempfile 3.27.0
+             titania:geiger | :) │   │   │   │   ├── fastrand 2.4.1
+             titania:geiger | ? │   │   │   │   ├── getrandom 0.4.3
+             titania:geiger | ? │   │   │   │   │   ├── cfg-if 1.0.4
+             titania:geiger | ? │   │   │   │   │   └── libc 0.2.186
+             titania:geiger | ? │   │   │   │   ├── once_cell 1.21.4
+             titania:geiger | ? │   │   │   │   └── rustix 1.1.4
+             titania:geiger | ? │   │   │   │       ├── bitflags 2.13.0
+             titania:geiger | ? │   │   │   │       ├── errno 0.3.14
+             titania:geiger | ? │   │   │   │       │   └── libc 0.2.186
+             titania:geiger | ? │   │   │   │       ├── libc 0.2.186
+             titania:geiger | ? │   │   │   │       └── linux-raw-sys 0.12.1
+             titania:geiger | ? │   │   │   └── wait-timeout 0.2.1
+             titania:geiger | ? │   │   │       └── libc 0.2.186
+             titania:geiger | ? │   │   ├── tempfile 3.27.0
+             titania:geiger | ? │   │   └── unarray 0.1.4
+             titania:geiger | ? │   └── serde_core 1.0.228
+             titania:geiger | ? ├── serde 1.0.228
+             titania:geiger | ? ├── serde_json 1.0.150
+             titania:geiger | ? │   ├── indexmap 2.14.0
+             titania:geiger | ? │   │   ├── equivalent 1.0.2
+             titania:geiger | ? │   │   ├── hashbrown 0.17.1
+             titania:geiger | ? │   │   │   ├── equivalent 1.0.2
+             titania:geiger | ? │   │   │   └── serde_core 1.0.228
+             titania:geiger | ? │   │   └── serde_core 1.0.228
+             titania:geiger | ? │   ├── itoa 1.0.18
+             titania:geiger | ? │   ├── memchr 2.8.2
+             titania:geiger | ? │   ├── serde_core 1.0.228
+             titania:geiger | ? │   └── zmij 1.0.21
+             titania:geiger | ? ├── thiserror 2.0.18
+             titania:geiger | ? │   └── thiserror-impl 2.0.18
+             titania:geiger | ? │       ├── proc-macro2 1.0.106
+             titania:geiger | ? │       ├── quote 1.0.46
+             titania:geiger | ? │       └── syn 2.0.118
+             titania:geiger | ? ├── toml_edit 0.25.12+spec-1.1.0
+             titania:geiger | ? │   ├── indexmap 2.14.0
+             titania:geiger | ? │   ├── serde_core 1.0.228
+             titania:geiger | :) │   ├── toml_datetime 1.1.1+spec-1.1.0
+             titania:geiger | ? │   │   └── serde_core 1.0.228
+             titania:geiger | ? │   ├── toml_parser 1.1.2+spec-1.1.0
+             titania:geiger | ? │   │   └── winnow 1.0.3
+             titania:geiger | ? │   │       └── memchr 2.8.2
+             titania:geiger | :) │   ├── toml_writer 1.1.1+spec-1.1.0
+             titania:geiger | ? │   └── winnow 1.0.3
+             titania:geiger | ? └── unicode-normalization 0.1.25
+             titania:geiger | :)     └── tinyvec 1.11.0
+             titania:geiger | ?         ├── serde_core 1.0.228
+             titania:geiger | :)         └── tinyvec_macros 0.1.1
+             titania:geiger |     Scanning done
+             titania:geiger | Failed to match (ignoring source) package: registry+https://github.com/rust-lang/crates.io-index#zerocopy-derive@0.8.52 
+             titania:geiger | Failed to match (ignoring source) package: registry+https://github.com/rust-lang/crates.io-index#zerocopy-derive@0.8.52 
+             titania:geiger | Failed to match (ignoring source) package: registry+https://github.com/rust-lang/crates.io-index#zerocopy-derive@0.8.52 
+             titania:geiger | Failed to match (ignoring source) package: registry+https://github.com/rust-lang/crates.io-index#zerocopy-derive@0.8.52 
+             titania:geiger | Failed to match (ignoring source) package: registry+https://github.com/rust-lang/crates.io-index#zerocopy-derive@0.8.52 
+             titania:geiger | Failed to match (ignoring source) package: registry+https://github.com/rust-lang/crates.io-index#zerocopy-derive@0.8.52 
+             titania:geiger | Failed to match (ignoring source) package: registry+https://github.com/rust-lang/crates.io-index#zerocopy-derive@0.8.52 
+             titania:geiger | Failed to match (ignoring source) package: registry+https://github.com/rust-lang/crates.io-index#zerocopy-derive@0.8.52 
+             titania:geiger | Failed to match (ignoring source) package: registry+https://github.com/rust-lang/crates.io-index#zerocopy-derive@0.8.52 
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+               titania:test | test edit_scope_preserves_clippy_findings_on_compile_failure ... ok
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+              titania:check |     Checking loom v0.7.2
+             titania:geiger |     Scanning done
+               titania:test | test prepush_scope_preserves_clippy_findings_and_skips_test_on_compile_failure ... ok
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+               titania:test |      Running tests/doctor.rs (target/debug/deps/doctor-fdae62c48659bfd5)
+               titania:test | test release_scope_preserves_clippy_findings_and_skips_test_and_build_on_compile_failure ... ok
+
+               titania:test | test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.15s
+
+
+               titania:test | running 17 tests
+               titania:test | test doctor_unknown_scope_remains_input_error ... ok
+               titania:test | test doctor_empty_path_reports_missing_required_tools_exit_3 ... ok
+               titania:test | test doctor_empty_path_prepush_release_require_cargo_deny ... ok
+               titania:test | test doctor_abi_mismatch_yields_missing_required_library ... ok
+               titania:test | test doctor_abi_probe_no_nm_dependency ... ok
+               titania:test | test doctor_metadata_mode_reports_library_built_on_demand ... ok
+               titania:test | test doctor_abi_mismatch_when_library_stamp_differs_from_active_rustc ... ok
+               titania:test | test doctor_prebuilt_lib_available_regardless_of_dylint_link ... ok
+               titania:test | test doctor_no_metadata_and_no_lib_reports_abi_unknown ... ok
+               titania:test | test doctor_abi_verified_when_library_stamp_matches_active_rustc ... ok
+               titania:test | test doctor_dylint_link_absent_no_prebuilt_lib_reports_missing ... ok
+             titania:geiger |     Scanning done
+              titania:check |     Checking titania-policy v1.0.0 (/home/lewis/src/titania-phase1-proof-gate/crates/titania-policy)
+              titania:check |     Checking titania-aggregate v1.0.0 (/home/lewis/src/titania-phase1-proof-gate/crates/titania-aggregate)
+              titania:check |     Checking titania-output v1.0.0 (/home/lewis/src/titania-phase1-proof-gate/crates/titania-output)
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+               titania:test | test doctor_human_output_contains_contract_columns_and_rows ... ok
+               titania:test | test doctor_human_required_labels_match_v1_spec_edit_scope ... ok
+               titania:test | test doctor_json_edit_scope_contains_required_tool_matrix ... ok
+               titania:test | test doctor_json_ast_grep_is_embedded_without_path_or_version ... ok
+             titania:geiger |     Scanning done
+              titania:check |     Checking titania-lanes v1.0.0 (/home/lewis/src/titania-phase1-proof-gate/crates/titania-lanes)
+             titania:geiger |     Scanning done
+               titania:test | test doctor_human_cargo_deny_required_label_flips_outside_edit ... ok
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+               titania:test | test doctor_json_cargo_deny_required_only_for_prepush_and_release ... ok
+
+               titania:test | test result: ok. 17 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.43s
+
+
+               titania:test | running 7 tests
+               titania:test | test default_check_command_rejects_emit_human ... ok
+               titania:test | test aggregate_rejects_emit_human ... ok
+               titania:test | test check_rejects_emit_human ... ok
+             titania:geiger |     Scanning done
+               titania:test |      Running tests/emit_restriction.rs (target/debug/deps/emit_restriction-2cdc6011fc1bff63)
+             titania:geiger |     Scanning done
+               titania:test | test aggregate_default_emits_json_without_explicit_flag ... ok
+               titania:test | test check_default_emits_json_without_explicit_flag ... ok
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+               titania:test | test doctor_accepts_explicit_emit_json ... ok
+               titania:test | test doctor_retains_emit_human_default ... ok
+
+               titania:test | test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.18s
+
+
+               titania:test | running 10 tests
+               titania:test | test explain_dynamic_clippy_rule_is_explainable ... ok
+               titania:test | test explain_lowercase_rule_id_is_unknown_rule ... ok
+               titania:test | test explain_known_rule_prints_metadata_on_stdout ... ok
+               titania:test | test explain_unknown_rule_stderr_is_spec_message ... ok
+               titania:test | test explain_wildcard_import_omits_repair_content ... ok
+               titania:test | test explain_lowercase_rule_id_rejects_lowercase_characters ... ok
+               titania:test | test explain_known_rule_exits_zero ... ok
+               titania:test | test explain_unknown_rule_exits_three ... ok
+               titania:test | test explain_known_rule_prints_examples ... ok
+               titania:test | test explain_catalog_covers_non_clippy_lane_edge_ids ... ok
+
+               titania:test | test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+
+
+               titania:test | running 17 tests
+               titania:test |      Running tests/explain.rs (target/debug/deps/explain-ddd4a128fa71f708)
+             titania:geiger |     Scanning done
+               titania:test |      Running tests/killer_demo.rs (target/debug/deps/killer_demo-e97725b9e429c716)
+             titania:geiger |     Scanning done
+               titania:test | test mixed_report_separates_code_findings_from_gate_failures ... ok
+               titania:test | test report_reject_gate_only ... ok
+               titania:test | test report_reject_mixed ... ok
+               titania:test | test check_drives_moon_stub_and_aggregates_after ... ok
+               titania:test | test missing_cargo_toml_produces_reject_report ... ok
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+               titania:test | test repaired_fixture_per_lane_contains_all_edit_lanes ... ok
+               titania:test | test repaired_fixture_receipt_has_schema_version_one ... ok
+               titania:test | test bad_fixture_findings_have_correct_repair_hints ... ok
+               titania:test | test repaired_fixture_passes_with_receipt ... ok
+               titania:test | test bad_fixture_rejects_with_code_findings ... ok
+               titania:test | test bad_fixture_has_func_loops_for_finding ... ok
+               titania:test | test bad_fixture_reject_kind_is_code_only ... ok
+               titania:test | test bounded_for_with_question_passes ... ok
+               titania:test | test repaired_fixture_per_lane_has_seven_entries ... ok
+               titania:test | test bad_fixture_gate_failures_empty ... ok
+               titania:test | test repaired_fixture_receipt_contains_all_digests ... ok
+               titania:test | test bad_fixture_has_clippy_unwrap_used_finding ... ok
+
+               titania:test | test result: ok. 17 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.65s
+             titania:geiger |     Scanning done
+               titania:test |      Running tests/policy_error_cli.rs (target/debug/deps/policy_error_cli-d83a2008242ce102)
+             titania:geiger |     Scanning done
+
+
+               titania:test | running 6 tests
+               titania:test | test aggregate_with_malformed_policy_emits_policy_error_and_exit_two ... ok
+               titania:test | test aggregate_with_expired_exception_emits_policy_error_with_expired_code ... ok
+               titania:test | test aggregate_with_path_spoofed_date_still_rejects_expired_exception ... ok
+               titania:test | test aggregate_with_malformed_exceptions_emits_policy_error_and_exit_two ... ok
+               titania:test | test aggregate_with_valid_policy_still_passes ... ok
+               titania:test | test check_with_malformed_policy_emits_policy_error_and_exit_two ... ok
+
+               titania:test | test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+
+
+               titania:test | running 25 tests
+               titania:test | test shared_writable_checkout_parent_denies_before_recording ... ok
+               titania:test | test evidence_out_file_denies_without_record ... ok
+               titania:test | test registry_empty_denies_durably ... ok
+               titania:test | test evidence_production_proof_file_denies_without_record ... ok
+               titania:test | test lock_drift_denies_durably ... ok
+               titania:test | test evidence_out_symlink_denies_without_redirection ... ok
+               titania:test | test registry_symlink_denies_durably ... ok
+               titania:test | test registry_missing_denies_durably ... ok
+               titania:test | test registry_unsupported_version_denies_durably ... ok
+               titania:test | test registry_malformed_denies_durably ... ok
+               titania:test | test registry_non_utf8_denies_durably ... ok
+               titania:test | test registry_escaping_and_nested_paths_deny_durably ... ok
+               titania:test | test registry_near_match_paths_deny_durably ... ok
+               titania:test | test proof_source_ancestor_symlink_denies_durably ... ok
+               titania:test | test proof_candidate_symlink_denies_durably ... ok
+               titania:test | test tool_root_relative_denies_durably ... ok
+               titania:test | test proof_input_drift_denies_durably ... ok
+               titania:test | test module_redirection_denies_durably ... ok
+               titania:test | test tool_root_unset_denies_durably ... ok
+               titania:test | test tool_payloads_missing_deny_durably ... ok
+               titania:test | test tool_payload_drift_denies_durably ... ok
+               titania:test |      Running tests/production_proof_cli.rs (target/debug/deps/production_proof_cli-dcaea38ea4f6a20f)
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+               titania:test | test registry_wrong_role_denies_durably ... ok
+               titania:test | test stale_receipt_does_not_authorize ... ok
+               titania:test | test registry_non_clean_inventory_denies_durably ... ok
+             titania:geiger |     Scanning done
+              titania:check |     Checking ppv-lite86 v0.2.21
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+              titania:check |     Checking rand_chacha v0.9.0
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+              titania:check |     Checking proptest v1.11.0
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+               titania:test | test moon_gate_release_denies_after_passing_aggregation ... ok
+
+               titania:test | test result: ok. 25 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.93s
+
+               titania:test |      Running tests/template_prepush.rs (target/debug/deps/template_prepush-35af1ef67cc62570)
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+
+               titania:test | running 2 tests
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+     titania:titania-dylint | 1 finding(s)
+▮▮▮▮ titania:titania-dylint (24s 697ms, 3f38f741)
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+              titania:check |     Finished `dev` profile [unoptimized + debuginfo] target(s) in 25.79s
+▮▮▮▮ titania:check (25s 822ms, a3246a09)
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+▮▮▮▮ titania:titania-policy-scan (13s 963ms, 65dfef9e)
+▮▮▮▮ titania:gate-edit (skipped)
+▮▮▮▮ titania:gate-prepush (skipped)
+▮▮▮▮ titania:gate-release (skipped)
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+              titania:build |     Finished `release` profile [optimized] target(s) in 27.94s
+             titania:geiger |     Scanning done
+▮▮▮▮ titania:build (27s 970ms, f93f5db5)
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+
+             titania:geiger | Symbols:
+             titania:geiger |     :) = All entry point .rs files declare #![forbid(unsafe_code)].
+             titania:geiger |     ?  = This crate may use unsafe code.
+
+             titania:geiger | :) titania-lanes 1.0.0
+             titania:geiger | :) ├── titania-core 1.0.0
+             titania:geiger | ? │   ├── blake3 1.8.5
+             titania:geiger | ? │   │   ├── arrayref 0.3.9
+             titania:geiger | ? │   │   ├── arrayvec 0.7.8
+             titania:geiger | ? │   │   │   └── serde 1.0.228
+             titania:geiger | ? │   │   │       ├── serde_core 1.0.228
+             titania:geiger | ? │   │   │       └── serde_derive 1.0.228
+             titania:geiger | ? │   │   │           ├── proc-macro2 1.0.106
+             titania:geiger | ? │   │   │           │   └── unicode-ident 1.0.24
+             titania:geiger | ? │   │   │           ├── quote 1.0.46
+             titania:geiger | ? │   │   │           │   └── proc-macro2 1.0.106
+             titania:geiger | ? │   │   │           └── syn 2.0.118
+             titania:geiger | ? │   │   │               ├── proc-macro2 1.0.106
+             titania:geiger | ? │   │   │               ├── quote 1.0.46
+             titania:geiger | ? │   │   │               └── unicode-ident 1.0.24
+             titania:geiger | ? │   │   ├── cfg-if 1.0.4
+             titania:geiger | ? │   │   ├── constant_time_eq 0.4.2
+             titania:geiger | ? │   │   ├── cpufeatures 0.3.0
+             titania:geiger | ? │   │   └── serde 1.0.228
+             titania:geiger | ? │   ├── camino 1.2.4
+             titania:geiger | ? │   │   ├── proptest 1.11.0
+             titania:geiger | ? │   │   │   ├── bit-set 0.8.0
+             titania:geiger | ? │   │   │   │   ├── bit-vec 0.8.0
+             titania:geiger | ? │   │   │   │   │   └── serde 1.0.228
+             titania:geiger | ? │   │   │   │   └── serde 1.0.228
+             titania:geiger | ? │   │   │   ├── bit-vec 0.8.0
+             titania:geiger | ? │   │   │   ├── bitflags 2.13.0
+             titania:geiger | ? │   │   │   │   └── serde_core 1.0.228
+             titania:geiger | ? │   │   │   ├── num-traits 0.2.19
+             titania:geiger | ? │   │   │   ├── rand 0.9.4
+             titania:geiger | :) │   │   │   │   ├── rand_chacha 0.9.0
+             titania:geiger | ? │   │   │   │   │   ├── ppv-lite86 0.2.21
+             titania:geiger | ? │   │   │   │   │   │   └── zerocopy 0.8.52
+             titania:geiger | ? │   │   │   │   │   ├── rand_core 0.9.5
+             titania:geiger | ? │   │   │   │   │   │   ├── getrandom 0.3.4
+             titania:geiger | ? │   │   │   │   │   │   │   ├── cfg-if 1.0.4
+             titania:geiger | ? │   │   │   │   │   │   │   └── libc 0.2.186
+             titania:geiger | ? │   │   │   │   │   │   └── serde 1.0.228
+             titania:geiger | ? │   │   │   │   │   └── serde 1.0.228
+             titania:geiger | ? │   │   │   │   ├── rand_core 0.9.5
+             titania:geiger | ? │   │   │   │   └── serde 1.0.228
+             titania:geiger | :) │   │   │   ├── rand_chacha 0.9.0
+             titania:geiger | :) │   │   │   ├── rand_xorshift 0.4.0
+             titania:geiger | ? │   │   │   │   ├── rand_core 0.9.5
+             titania:geiger | ? │   │   │   │   └── serde 1.0.228
+             titania:geiger | :) │   │   │   ├── regex-syntax 0.8.11
+             titania:geiger | ? │   │   │   ├── rusty-fork 0.3.1
+             titania:geiger | ? │   │   │   │   ├── fnv 1.0.7
+             titania:geiger | ? │   │   │   │   ├── quick-error 1.2.3
+             titania:geiger | ? │   │   │   │   ├── tempfile 3.27.0
+             titania:geiger | :) │   │   │   │   │   ├── fastrand 2.4.1
+             titania:geiger | ? │   │   │   │   │   ├── getrandom 0.4.3
+             titania:geiger | ? │   │   │   │   │   │   ├── cfg-if 1.0.4
+             titania:geiger | ? │   │   │   │   │   │   └── libc 0.2.186
+             titania:geiger | ? │   │   │   │   │   ├── once_cell 1.21.4
+             titania:geiger | ? │   │   │   │   │   └── rustix 1.1.4
+             titania:geiger | ? │   │   │   │   │       ├── bitflags 2.13.0
+             titania:geiger | ? │   │   │   │   │       ├── errno 0.3.14
+             titania:geiger | ? │   │   │   │   │       │   └── libc 0.2.186
+             titania:geiger | ? │   │   │   │   │       ├── libc 0.2.186
+             titania:geiger | ? │   │   │   │   │       └── linux-raw-sys 0.12.1
+             titania:geiger | ? │   │   │   │   └── wait-timeout 0.2.1
+             titania:geiger | ? │   │   │   │       └── libc 0.2.186
+             titania:geiger | ? │   │   │   ├── tempfile 3.27.0
+             titania:geiger | ? │   │   │   └── unarray 0.1.4
+             titania:geiger | ? │   │   └── serde_core 1.0.228
+             titania:geiger | ? │   ├── serde 1.0.228
+             titania:geiger | ? │   ├── serde_json 1.0.150
+             titania:geiger | ? │   │   ├── indexmap 2.14.0
+             titania:geiger | ? │   │   │   ├── equivalent 1.0.2
+             titania:geiger | ? │   │   │   ├── hashbrown 0.17.1
+             titania:geiger | ? │   │   │   │   ├── equivalent 1.0.2
+             titania:geiger | ? │   │   │   │   └── serde_core 1.0.228
+             titania:geiger | ? │   │   │   └── serde_core 1.0.228
+             titania:geiger | ? │   │   ├── itoa 1.0.18
+             titania:geiger | ? │   │   ├── memchr 2.8.2
+             titania:geiger | ? │   │   │   └── log 0.4.33
+             titania:geiger | ? │   │   │       └── serde_core 1.0.228
+             titania:geiger | ? │   │   ├── serde_core 1.0.228
+             titania:geiger | ? │   │   └── zmij 1.0.21
+             titania:geiger | ? │   ├── thiserror 2.0.18
+             titania:geiger | ? │   │   └── thiserror-impl 2.0.18
+             titania:geiger | ? │   │       ├── proc-macro2 1.0.106
+             titania:geiger | ? │   │       ├── quote 1.0.46
+             titania:geiger | ? │   │       └── syn 2.0.118
+             titania:geiger | ? │   ├── toml_edit 0.25.12+spec-1.1.0
+             titania:geiger | ? │   │   ├── indexmap 2.14.0
+             titania:geiger | ? │   │   ├── serde_core 1.0.228
+             titania:geiger | :) │   │   ├── serde_spanned 1.1.1
+             titania:geiger | ? │   │   │   └── serde_core 1.0.228
+             titania:geiger | :) │   │   ├── toml_datetime 1.1.1+spec-1.1.0
+             titania:geiger | ? │   │   │   └── serde_core 1.0.228
+             titania:geiger | ? │   │   ├── toml_parser 1.1.2+spec-1.1.0
+             titania:geiger | ? │   │   │   └── winnow 1.0.3
+             titania:geiger | ? │   │   │       └── memchr 2.8.2
+             titania:geiger | :) │   │   ├── toml_writer 1.1.1+spec-1.1.0
+             titania:geiger | ? │   │   └── winnow 1.0.3
+             titania:geiger | ? │   └── unicode-normalization 0.1.25
+             titania:geiger | :) │       └── tinyvec 1.11.0
+             titania:geiger | ? │           ├── serde_core 1.0.228
+             titania:geiger | :) │           └── tinyvec_macros 0.1.1
+             titania:geiger | :) ├── titania-policy 1.0.0
+             titania:geiger | :) │   ├── titania-core 1.0.0
+             titania:geiger | ? │   ├── serde 1.0.228
+             titania:geiger | ? │   └── toml_edit 0.25.12+spec-1.1.0
+             titania:geiger | ? ├── ast-grep-core 0.44.1
+             titania:geiger | ? │   ├── bit-set 0.10.0
+             titania:geiger | ? │   │   ├── bit-vec 0.9.1
+             titania:geiger | ? │   │   │   └── serde 1.0.228
+             titania:geiger | ? │   │   └── serde 1.0.228
+             titania:geiger | ? │   ├── regex 1.12.4
+             titania:geiger | ? │   │   ├── aho-corasick 1.1.4
+             titania:geiger | ? │   │   │   ├── log 0.4.33
+             titania:geiger | ? │   │   │   └── memchr 2.8.2
+             titania:geiger | ? │   │   ├── memchr 2.8.2
+             titania:geiger | ? │   │   ├── regex-automata 0.4.14
+             titania:geiger | ? │   │   │   ├── aho-corasick 1.1.4
+             titania:geiger | ? │   │   │   ├── log 0.4.33
+             titania:geiger | ? │   │   │   ├── memchr 2.8.2
+             titania:geiger | :) │   │   │   └── regex-syntax 0.8.11
+             titania:geiger | :) │   │   └── regex-syntax 0.8.11
+             titania:geiger | ? │   ├── thiserror 2.0.18
+             titania:geiger | ? │   └── tree-sitter 0.26.10
+             titania:geiger | :) │       ├── regex-syntax 0.8.11
+             titania:geiger | ? │       ├── regex 1.12.4
+             titania:geiger | ? │       ├── streaming-iterator 0.1.9
+             titania:geiger | ? │       └── tree-sitter-language 0.1.7
+             titania:geiger | ? ├── ast-grep-language 0.44.1
+             titania:geiger | ? │   ├── ast-grep-core 0.44.1
+             titania:geiger | ? │   ├── ignore 0.4.27
+             titania:geiger | ? │   │   ├── crossbeam-deque 0.8.6
+             titania:geiger | ? │   │   │   ├── crossbeam-epoch 0.9.20
+             titania:geiger | ? │   │   │   │   └── crossbeam-utils 0.8.21
+             titania:geiger | ? │   │   │   └── crossbeam-utils 0.8.21
+             titania:geiger | ? │   │   ├── globset 0.4.18
+             titania:geiger | ? │   │   │   ├── aho-corasick 1.1.4
+             titania:geiger | ? │   │   │   ├── bstr 1.12.3
+             titania:geiger | ? │   │   │   │   ├── memchr 2.8.2
+             titania:geiger | ? │   │   │   │   ├── regex-automata 0.4.14
+             titania:geiger | ? │   │   │   │   └── serde_core 1.0.228
+             titania:geiger | ? │   │   │   ├── log 0.4.33
+             titania:geiger | ? │   │   │   ├── regex-automata 0.4.14
+             titania:geiger | :) │   │   │   ├── regex-syntax 0.8.11
+             titania:geiger | ? │   │   │   └── serde 1.0.228
+             titania:geiger | ? │   │   ├── log 0.4.33
+             titania:geiger | ? │   │   ├── memchr 2.8.2
+             titania:geiger | ? │   │   ├── regex-automata 0.4.14
+             titania:geiger | ? │   │   ├── same-file 1.0.6
+             titania:geiger | ? │   │   └── walkdir 2.5.0
+             titania:geiger | ? │   │       └── same-file 1.0.6
+             titania:geiger | ? │   ├── serde 1.0.228
+             titania:geiger | ? │   ├── tree-sitter-rust 0.24.2
+             titania:geiger | ? │   │   └── tree-sitter-language 0.1.7
+             titania:geiger | ? │   └── tree-sitter 0.26.10
+             titania:geiger | ? ├── camino 1.2.4
+             titania:geiger | ? ├── rustix 1.1.4
+             titania:geiger | ? ├── serde 1.0.228
+             titania:geiger | ? ├── serde_json 1.0.150
+             titania:geiger | ? ├── smallvec 1.15.2
+             titania:geiger | ? │   └── serde 1.0.228
+             titania:geiger | ? ├── tempfile 3.27.0
+             titania:geiger | ? ├── thiserror 2.0.18
+             titania:geiger | ? ├── toml_edit 0.25.12+spec-1.1.0
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger | ? └── wait-timeout 0.2.1
+             titania:geiger | Failed to match (ignoring source) package: registry+https://github.com/rust-lang/crates.io-index#serde_spanned@1.1.1 
+             titania:geiger | Failed to match (ignoring source) package: registry+https://github.com/rust-lang/crates.io-index#serde_spanned@1.1.1 
+             titania:geiger | Failed to match (ignoring source) package: registry+https://github.com/rust-lang/crates.io-index#serde_spanned@1.1.1 
+             titania:geiger | Failed to match (ignoring source) package: registry+https://github.com/rust-lang/crates.io-index#serde_spanned@1.1.1 
+             titania:geiger | Failed to match (ignoring source) package: registry+https://github.com/rust-lang/crates.io-index#serde_spanned@1.1.1 
+             titania:geiger | Failed to match (ignoring source) package: registry+https://github.com/rust-lang/crates.io-index#serde_spanned@1.1.1 
+             titania:geiger | Failed to match (ignoring source) package: registry+https://github.com/rust-lang/crates.io-index#serde_spanned@1.1.1 
+             titania:geiger | Failed to match (ignoring source) package: registry+https://github.com/rust-lang/crates.io-index#serde_spanned@1.1.1 
+             titania:geiger | Failed to match (ignoring source) package: registry+https://github.com/rust-lang/crates.io-index#serde_spanned@1.1.1 
+             titania:geiger | Failed to match (ignoring source) package: registry+https://github.com/rust-lang/crates.io-index#serde_spanned@1.1.1 
+             titania:geiger | Failed to match (ignoring source) package: registry+https://github.com/rust-lang/crates.io-index#serde_spanned@1.1.1 
+             titania:geiger | Failed to match (ignoring source) package: registry+https://github.com/rust-lang/crates.io-index#serde_spanned@1.1.1 
+             titania:geiger | Failed to match (ignoring source) package: registry+https://github.com/rust-lang/crates.io-index#serde_spanned@1.1.1 
+             titania:geiger | Failed to match (ignoring source) package: registry+https://github.com/rust-lang/crates.io-index#serde_spanned@1.1.1 
+             titania:geiger | Failed to match (ignoring source) package: registry+https://github.com/rust-lang/crates.io-index#serde_spanned@1.1.1 
+             titania:geiger | Failed to match (ignoring source) package: registry+https://github.com/rust-lang/crates.io-index#serde_spanned@1.1.1 
+             titania:geiger | Failed to match (ignoring source) package: registry+https://github.com/rust-lang/crates.io-index#serde_spanned@1.1.1 
+             titania:geiger | Failed to match (ignoring source) package: registry+https://github.com/rust-lang/crates.io-index#log@0.4.33 
+             titania:geiger | Failed to match (ignoring source) package: registry+https://github.com/rust-lang/crates.io-index#log@0.4.33 
+             titania:geiger | Failed to match (ignoring source) package: registry+https://github.com/rust-lang/crates.io-index#log@0.4.33 
+             titania:geiger | Failed to match (ignoring source) package: registry+https://github.com/rust-lang/crates.io-index#zerocopy-derive@0.8.52 
+             titania:geiger | Failed to match (ignoring source) package: registry+https://github.com/rust-lang/crates.io-index#zerocopy-derive@0.8.52 
+             titania:geiger | Failed to match (ignoring source) package: registry+https://github.com/rust-lang/crates.io-index#zerocopy-derive@0.8.52 
+             titania:geiger | Failed to match (ignoring source) package: registry+https://github.com/rust-lang/crates.io-index#zerocopy-derive@0.8.52 
+             titania:geiger | Failed to match (ignoring source) package: registry+https://github.com/rust-lang/crates.io-index#zerocopy-derive@0.8.52 
+             titania:geiger | Failed to match (ignoring source) package: registry+https://github.com/rust-lang/crates.io-index#zerocopy-derive@0.8.52 
+             titania:geiger | Failed to match (ignoring source) package: registry+https://github.com/rust-lang/crates.io-index#zerocopy-derive@0.8.52 
+             titania:geiger | Failed to match (ignoring source) package: registry+https://github.com/rust-lang/crates.io-index#zerocopy-derive@0.8.52 
+             titania:geiger | Failed to match (ignoring source) package: registry+https://github.com/rust-lang/crates.io-index#zerocopy-derive@0.8.52 
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+▮▮▮▮ titania:geiger (running for 30s)
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+▮▮▮▮ titania:test (running for 30s)
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+
+             titania:geiger | Symbols:
+             titania:geiger |     :) = All entry point .rs files declare #![forbid(unsafe_code)].
+             titania:geiger |     ?  = This crate may use unsafe code.
+
+             titania:geiger | :) titania-output 1.0.0
+             titania:geiger | :) ├── titania-core 1.0.0
+             titania:geiger | ? │   ├── blake3 1.8.5
+             titania:geiger | ? │   │   ├── arrayref 0.3.9
+             titania:geiger | ? │   │   ├── arrayvec 0.7.8
+             titania:geiger | ? │   │   │   └── serde 1.0.228
+             titania:geiger | ? │   │   │       ├── serde_core 1.0.228
+             titania:geiger | ? │   │   │       └── serde_derive 1.0.228
+             titania:geiger | ? │   │   │           ├── proc-macro2 1.0.106
+             titania:geiger | ? │   │   │           │   └── unicode-ident 1.0.24
+             titania:geiger | ? │   │   │           ├── quote 1.0.46
+             titania:geiger | ? │   │   │           │   └── proc-macro2 1.0.106
+             titania:geiger | ? │   │   │           └── syn 2.0.118
+             titania:geiger | ? │   │   │               ├── proc-macro2 1.0.106
+             titania:geiger | ? │   │   │               ├── quote 1.0.46
+             titania:geiger | ? │   │   │               └── unicode-ident 1.0.24
+             titania:geiger | ? │   │   ├── cfg-if 1.0.4
+             titania:geiger | ? │   │   ├── constant_time_eq 0.4.2
+             titania:geiger | ? │   │   ├── cpufeatures 0.3.0
+             titania:geiger | ? │   │   └── serde 1.0.228
+             titania:geiger | ? │   ├── camino 1.2.4
+             titania:geiger | ? │   │   ├── proptest 1.11.0
+             titania:geiger | ? │   │   │   ├── bit-set 0.8.0
+             titania:geiger | ? │   │   │   │   ├── bit-vec 0.8.0
+             titania:geiger | ? │   │   │   │   │   └── serde 1.0.228
+             titania:geiger | ? │   │   │   │   └── serde 1.0.228
+             titania:geiger | ? │   │   │   ├── bit-vec 0.8.0
+             titania:geiger | ? │   │   │   ├── bitflags 2.13.0
+             titania:geiger | ? │   │   │   │   └── serde_core 1.0.228
+             titania:geiger | ? │   │   │   ├── num-traits 0.2.19
+             titania:geiger | ? │   │   │   ├── rand 0.9.4
+             titania:geiger | :) │   │   │   │   ├── rand_chacha 0.9.0
+             titania:geiger | ? │   │   │   │   │   ├── ppv-lite86 0.2.21
+             titania:geiger | ? │   │   │   │   │   │   └── zerocopy 0.8.52
+             titania:geiger | ? │   │   │   │   │   ├── rand_core 0.9.5
+             titania:geiger | ? │   │   │   │   │   │   ├── getrandom 0.3.4
+             titania:geiger | ? │   │   │   │   │   │   │   ├── cfg-if 1.0.4
+             titania:geiger | ? │   │   │   │   │   │   │   └── libc 0.2.186
+             titania:geiger | ? │   │   │   │   │   │   └── serde 1.0.228
+             titania:geiger | ? │   │   │   │   │   └── serde 1.0.228
+             titania:geiger | ? │   │   │   │   ├── rand_core 0.9.5
+             titania:geiger | ? │   │   │   │   └── serde 1.0.228
+             titania:geiger | :) │   │   │   ├── rand_chacha 0.9.0
+             titania:geiger | :) │   │   │   ├── rand_xorshift 0.4.0
+             titania:geiger | ? │   │   │   │   ├── rand_core 0.9.5
+             titania:geiger | ? │   │   │   │   └── serde 1.0.228
+             titania:geiger | :) │   │   │   ├── regex-syntax 0.8.11
+             titania:geiger | ? │   │   │   ├── rusty-fork 0.3.1
+             titania:geiger | ? │   │   │   │   ├── fnv 1.0.7
+             titania:geiger | ? │   │   │   │   ├── quick-error 1.2.3
+             titania:geiger | ? │   │   │   │   ├── tempfile 3.27.0
+             titania:geiger | :) │   │   │   │   │   ├── fastrand 2.4.1
+             titania:geiger | ? │   │   │   │   │   ├── getrandom 0.4.3
+             titania:geiger | ? │   │   │   │   │   │   ├── cfg-if 1.0.4
+             titania:geiger | ? │   │   │   │   │   │   └── libc 0.2.186
+             titania:geiger | ? │   │   │   │   │   ├── once_cell 1.21.4
+             titania:geiger | ? │   │   │   │   │   └── rustix 1.1.4
+             titania:geiger | ? │   │   │   │   │       ├── bitflags 2.13.0
+             titania:geiger | ? │   │   │   │   │       ├── errno 0.3.14
+             titania:geiger | ? │   │   │   │   │       │   └── libc 0.2.186
+             titania:geiger | ? │   │   │   │   │       ├── libc 0.2.186
+             titania:geiger | ? │   │   │   │   │       └── linux-raw-sys 0.12.1
+             titania:geiger | ? │   │   │   │   └── wait-timeout 0.2.1
+             titania:geiger | ? │   │   │   │       └── libc 0.2.186
+             titania:geiger | ? │   │   │   ├── tempfile 3.27.0
+             titania:geiger | ? │   │   │   └── unarray 0.1.4
+             titania:geiger | ? │   │   └── serde_core 1.0.228
+             titania:geiger | ? │   ├── serde 1.0.228
+             titania:geiger | ? │   ├── serde_json 1.0.150
+             titania:geiger | ? │   │   ├── indexmap 2.14.0
+             titania:geiger | ? │   │   │   ├── equivalent 1.0.2
+             titania:geiger | ? │   │   │   ├── hashbrown 0.17.1
+             titania:geiger | ? │   │   │   │   ├── equivalent 1.0.2
+             titania:geiger | ? │   │   │   │   └── serde_core 1.0.228
+             titania:geiger | ? │   │   │   └── serde_core 1.0.228
+             titania:geiger | ? │   │   ├── itoa 1.0.18
+             titania:geiger | ? │   │   ├── memchr 2.8.2
+             titania:geiger | ? │   │   ├── serde_core 1.0.228
+             titania:geiger | ? │   │   └── zmij 1.0.21
+             titania:geiger | ? │   ├── thiserror 2.0.18
+             titania:geiger | ? │   │   └── thiserror-impl 2.0.18
+             titania:geiger | ? │   │       ├── proc-macro2 1.0.106
+             titania:geiger | ? │   │       ├── quote 1.0.46
+             titania:geiger | ? │   │       └── syn 2.0.118
+             titania:geiger | ? │   ├── toml_edit 0.25.12+spec-1.1.0
+             titania:geiger | ? │   │   ├── indexmap 2.14.0
+             titania:geiger | ? │   │   ├── serde_core 1.0.228
+             titania:geiger | :) │   │   ├── toml_datetime 1.1.1+spec-1.1.0
+             titania:geiger | ? │   │   │   └── serde_core 1.0.228
+             titania:geiger | ? │   │   ├── toml_parser 1.1.2+spec-1.1.0
+             titania:geiger | ? │   │   │   └── winnow 1.0.3
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger | Failed to match (ignoring source) package: registry+https://github.com/rust-lang/crates.io-index#log@0.4.33 
+             titania:geiger | Failed to match (ignoring source) package: registry+https://github.com/rust-lang/crates.io-index#log@0.4.33 
+             titania:geiger | Failed to match (ignoring source) package: registry+https://github.com/rust-lang/crates.io-index#log@0.4.33 
+             titania:geiger | Failed to match (ignoring source) package: registry+https://github.com/rust-lang/crates.io-index#zerocopy-derive@0.8.52 
+             titania:geiger | Failed to match (ignoring source) package: registry+https://github.com/rust-lang/crates.io-index#zerocopy-derive@0.8.52 
+             titania:geiger | Failed to match (ignoring source) package: registry+https://github.com/rust-lang/crates.io-index#zerocopy-derive@0.8.52 
+             titania:geiger | Failed to match (ignoring source) package: registry+https://github.com/rust-lang/crates.io-index#zerocopy-derive@0.8.52 
+             titania:geiger | Failed to match (ignoring source) package: registry+https://github.com/rust-lang/crates.io-index#zerocopy-derive@0.8.52 
+             titania:geiger | ? │   │   │       └── memchr 2.8.2
+             titania:geiger | :) │   │   ├── toml_writer 1.1.1+spec-1.1.0
+             titania:geiger | ? │   │   └── winnow 1.0.3
+             titania:geiger | ? │   └── unicode-normalization 0.1.25
+             titania:geiger | :) │       └── tinyvec 1.11.0
+             titania:geiger | ? │           ├── serde_core 1.0.228
+             titania:geiger | :) │           └── tinyvec_macros 0.1.1
+             titania:geiger | ? └── thiserror 2.0.18
+             titania:geiger | Failed to match (ignoring source) package: registry+https://github.com/rust-lang/crates.io-index#zerocopy-derive@0.8.52 
+             titania:geiger | Failed to match (ignoring source) package: registry+https://github.com/rust-lang/crates.io-index#zerocopy-derive@0.8.52 
+             titania:geiger | Failed to match (ignoring source) package: registry+https://github.com/rust-lang/crates.io-index#zerocopy-derive@0.8.52 
+             titania:geiger | Failed to match (ignoring source) package: registry+https://github.com/rust-lang/crates.io-index#zerocopy-derive@0.8.52 
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+
+             titania:geiger | Symbols:
+             titania:geiger |     :) = All entry point .rs files declare #![forbid(unsafe_code)].
+             titania:geiger |     ?  = This crate may use unsafe code.
+
+             titania:geiger | :) titania-policy 1.0.0
+             titania:geiger | :) ├── titania-core 1.0.0
+             titania:geiger | ? │   ├── blake3 1.8.5
+             titania:geiger | ? │   │   ├── arrayref 0.3.9
+             titania:geiger | ? │   │   ├── arrayvec 0.7.8
+             titania:geiger | ? │   │   │   └── serde 1.0.228
+             titania:geiger | ? │   │   │       ├── serde_core 1.0.228
+             titania:geiger | ? │   │   │       └── serde_derive 1.0.228
+             titania:geiger | ? │   │   │           ├── proc-macro2 1.0.106
+             titania:geiger | ? │   │   │           │   └── unicode-ident 1.0.24
+             titania:geiger | ? │   │   │           ├── quote 1.0.46
+             titania:geiger | ? │   │   │           │   └── proc-macro2 1.0.106
+             titania:geiger | ? │   │   │           └── syn 2.0.118
+             titania:geiger | ? │   │   │               ├── proc-macro2 1.0.106
+             titania:geiger | ? │   │   │               ├── quote 1.0.46
+             titania:geiger | ? │   │   │               └── unicode-ident 1.0.24
+             titania:geiger | ? │   │   ├── cfg-if 1.0.4
+             titania:geiger | ? │   │   ├── constant_time_eq 0.4.2
+             titania:geiger | ? │   │   ├── cpufeatures 0.3.0
+             titania:geiger | ? │   │   └── serde 1.0.228
+             titania:geiger | ? │   ├── camino 1.2.4
+             titania:geiger | ? │   │   ├── proptest 1.11.0
+             titania:geiger | ? │   │   │   ├── bit-set 0.8.0
+             titania:geiger | ? │   │   │   │   ├── bit-vec 0.8.0
+             titania:geiger | ? │   │   │   │   │   └── serde 1.0.228
+             titania:geiger | ? │   │   │   │   └── serde 1.0.228
+             titania:geiger | ? │   │   │   ├── bit-vec 0.8.0
+             titania:geiger | ? │   │   │   ├── bitflags 2.13.0
+             titania:geiger | ? │   │   │   │   └── serde_core 1.0.228
+             titania:geiger | ? │   │   │   ├── num-traits 0.2.19
+             titania:geiger | ? │   │   │   ├── rand 0.9.4
+             titania:geiger | :) │   │   │   │   ├── rand_chacha 0.9.0
+             titania:geiger | ? │   │   │   │   │   ├── ppv-lite86 0.2.21
+             titania:geiger | ? │   │   │   │   │   │   └── zerocopy 0.8.52
+             titania:geiger | ? │   │   │   │   │   ├── rand_core 0.9.5
+             titania:geiger | ? │   │   │   │   │   │   ├── getrandom 0.3.4
+             titania:geiger | ? │   │   │   │   │   │   │   ├── cfg-if 1.0.4
+             titania:geiger | ? │   │   │   │   │   │   │   └── libc 0.2.186
+             titania:geiger | ? │   │   │   │   │   │   └── serde 1.0.228
+             titania:geiger | ? │   │   │   │   │   └── serde 1.0.228
+             titania:geiger | ? │   │   │   │   ├── rand_core 0.9.5
+             titania:geiger | ? │   │   │   │   └── serde 1.0.228
+             titania:geiger | :) │   │   │   ├── rand_chacha 0.9.0
+             titania:geiger | :) │   │   │   ├── rand_xorshift 0.4.0
+             titania:geiger | ? │   │   │   │   ├── rand_core 0.9.5
+             titania:geiger | ? │   │   │   │   └── serde 1.0.228
+             titania:geiger | :) │   │   │   ├── regex-syntax 0.8.11
+             titania:geiger | ? │   │   │   ├── rusty-fork 0.3.1
+             titania:geiger | ? │   │   │   │   ├── fnv 1.0.7
+             titania:geiger | ? │   │   │   │   ├── quick-error 1.2.3
+             titania:geiger | ? │   │   │   │   ├── tempfile 3.27.0
+             titania:geiger | :) │   │   │   │   │   ├── fastrand 2.4.1
+             titania:geiger | ? │   │   │   │   │   ├── getrandom 0.4.3
+             titania:geiger | ? │   │   │   │   │   │   ├── cfg-if 1.0.4
+             titania:geiger | ? │   │   │   │   │   │   └── libc 0.2.186
+             titania:geiger | ? │   │   │   │   │   ├── once_cell 1.21.4
+             titania:geiger | ? │   │   │   │   │   └── rustix 1.1.4
+             titania:geiger | ? │   │   │   │   │       ├── bitflags 2.13.0
+             titania:geiger | ? │   │   │   │   │       ├── errno 0.3.14
+             titania:geiger | ? │   │   │   │   │       │   └── libc 0.2.186
+             titania:geiger | ? │   │   │   │   │       ├── libc 0.2.186
+             titania:geiger | ? │   │   │   │   │       └── linux-raw-sys 0.12.1
+             titania:geiger | ? │   │   │   │   └── wait-timeout 0.2.1
+             titania:geiger | ? │   │   │   │       └── libc 0.2.186
+             titania:geiger | ? │   │   │   ├── tempfile 3.27.0
+             titania:geiger | ? │   │   │   └── unarray 0.1.4
+             titania:geiger | ? │   │   └── serde_core 1.0.228
+             titania:geiger | ? │   ├── serde 1.0.228
+             titania:geiger | ? │   ├── serde_json 1.0.150
+             titania:geiger | ? │   │   ├── indexmap 2.14.0
+             titania:geiger | ? │   │   │   ├── equivalent 1.0.2
+             titania:geiger | ? │   │   │   ├── hashbrown 0.17.1
+             titania:geiger | ? │   │   │   │   ├── equivalent 1.0.2
+             titania:geiger | ? │   │   │   │   └── serde_core 1.0.228
+             titania:geiger | ? │   │   │   └── serde_core 1.0.228
+             titania:geiger | ? │   │   ├── itoa 1.0.18
+             titania:geiger | ? │   │   ├── memchr 2.8.2
+             titania:geiger | ? │   │   ├── serde_core 1.0.228
+             titania:geiger | ? │   │   └── zmij 1.0.21
+             titania:geiger | ? │   ├── thiserror 2.0.18
+             titania:geiger | ? │   │   └── thiserror-impl 2.0.18
+             titania:geiger | ? │   │       ├── proc-macro2 1.0.106
+             titania:geiger | ? │   │       ├── quote 1.0.46
+             titania:geiger | ? │   │       └── syn 2.0.118
+             titania:geiger | ? │   ├── toml_edit 0.25.12+spec-1.1.0
+             titania:geiger | ? │   │   ├── indexmap 2.14.0
+             titania:geiger | ? │   │   ├── serde_core 1.0.228
+             titania:geiger | :) │   │   ├── serde_spanned 1.1.1
+             titania:geiger | ? │   │   │   └── serde_core 1.0.228
+             titania:geiger | :) │   │   ├── toml_datetime 1.1.1+spec-1.1.0
+             titania:geiger | ? │   │   │   └── serde_core 1.0.228
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger |     Scanning done
+             titania:geiger | ? │   │   ├── toml_parser 1.1.2+spec-1.1.0
+             titania:geiger | ? │   │   │   └── winnow 1.0.3
+             titania:geiger | ? │   │   │       └── memchr 2.8.2
+             titania:geiger | :) │   │   ├── toml_writer 1.1.1+spec-1.1.0
+             titania:geiger | ? │   │   └── winnow 1.0.3
+             titania:geiger | ? │   └── unicode-normalization 0.1.25
+             titania:geiger | :) │       └── tinyvec 1.11.0
+             titania:geiger | ? │           ├── serde_core 1.0.228
+             titania:geiger | :) │           └── tinyvec_macros 0.1.1
+             titania:geiger | ? ├── serde 1.0.228
+             titania:geiger | ? └── toml_edit 0.25.12+spec-1.1.0
+▮▮▮▮ titania:geiger (36s 164ms, 75efc504)
+               titania:test | test template_moon_gate_prepush_generated_workspace_smoke ... ok
+▮▮▮▮ titania:test (running for 60s)
+               titania:test | test template_prepush_generated_workspace_smoke ... FAILED
+
+               titania:test | failures:
+
+               titania:test | ---- template_prepush_generated_workspace_smoke stdout ----
+
+               titania:test | thread 'template_prepush_generated_workspace_smoke' (138780) panicked at crates/titania-check/tests/template_prepush.rs:354:5:
+               titania:test | titania-check prepush on generated template must pass (timed_out=false):
+               titania:test | stderr: titania:titania-policy-scan | 2 finding(s)
+               titania:test | Error: task_runner::run_failed
+
+               titania:test |   × Task titania:titania-policy-scan failed to run.
+               titania:test |   ╰─▶ Process titania-check failed: exit code 1
+
+
+               titania:test | stdout: {"variant":"Reject","code_findings":[{"lane":"PolicyScan","rule_id":"BYPASS_ENV_CARGO_HOME","location":"Workspace","message":"CARGO_HOME must equal controlled path /home/lewis/.cache/titania-check-tests/titania-prepush-QCuROQ/tn-rld-4-smoke-1795941730332844747/.titania/hermetic/cargo-home (got /cache/cargo-shared)","repair":{"RequiresHumanReview":{"note":"Rejects runtime CARGO_HOME bypasses."}},"effect":"Reject"},{"lane":"PolicyScan","rule_id":"BYPASS_ENV_RUSTUP_HOME","location":"Workspace","message":"RUSTUP_HOME must equal controlled path /home/lewis/.cache/titania-check-tests/titania-prepush-QCuROQ/tn-rld-4-smoke-1795941730332844747/.titania/hermetic/rustup-home (got /home/lewis/.rustup)","repair":{"RequiresHumanReview":{"note":"Rejects runtime RUSTUP_HOME bypasses."}},"effect":"Reject"}],"gate_failures":[],"per_lane":[{"lane":"Fmt","outcome":{"Clean":{"evidence":{"command":{"executable":"cargo","argv":["cargo","fmt","--all","--check"]},"tool_version":"rustfmt 1.9.0-nightly (ca9a134e09 2026-04-26)","exit_status":{"Exited":{"code":0}},"parsed_result_digest":"af1349b9f5f9a1a6a0404dea36dcc9499bcb25c9adc112b7cc9a93cae41f3262"}}}},{"lane":"Compile","outcome":{"Clean":{"evidence":{"command":{"executable":"cargo","argv":["cargo","check","--workspace","--all-targets","--all-features","--frozen"]},"tool_version":"cargo 1.97.0-nightly (eb9b60f1f 2026-04-24)","exit_status":{"Exited":{"code":0}},"parsed_result_digest":"af1349b9f5f9a1a6a0404dea36dcc9499bcb25c9adc112b7cc9a93cae41f3262"}}}},{"lane":"Clippy","outcome":{"Clean":{"evidence":{"command":{"executable":"cargo","argv":["cargo","clippy","--workspace","--lib","--bins","--examples","--all-features","--frozen","--message-format=json","--","-D","warnings","-D","unsafe_code","-D","clippy::all","-D","clippy::cargo","-D","clippy::pedantic","-D","clippy::nursery","-D","clippy::unwrap_used","-D","clippy::expect_used","-D","clippy::unwrap_in_result","-D","clippy::panic","-D","clippy::panic_in_result_fn","-D","clippy::todo","-D","clippy::unimplemented","-D","clippy::unreachable","-D","clippy::dbg_macro","-D","clippy::print_stdout","-D","clippy::print_stderr","-D","clippy::indexing_slicing","-D","clippy::string_slice","-D","clippy::get_unwrap","-D","clippy::arithmetic_side_effects","-D","clippy::as_conversions","-D","clippy::integer_division","-D","clippy::integer_division_remainder_used","-D","clippy::let_underscore_must_use","-D","clippy::await_holding_lock","-D","clippy::future_not_send","-D","clippy::large_futures","-D","clippy::allow_attributes","-D","clippy::allow_attributes_without_reason","-D","clippy::disallowed_methods","-D","clippy::disallowed_macros","-D","clippy::disallowed_types","-D","clippy::disallowed_fields"]},"tool_version":"cargo 1.97.0-nightly (eb9b60f1f 2026-04-24)","exit_status":{"Exited":{"code":0}},"parsed_result_digest":"943546b84432e2eb2302527ff5b78052177b9256a21a5e7e82032acc5e2ea695"}}}},{"lane":"AstGrep","outcome":{"Clean":{"evidence":{"command":{"executable":"titania-check","argv":["titania-check","run-lane","ast-grep"]},"tool_version":"embedded-rules-v1","exit_status":{"Exited":{"code":0}},"parsed_result_digest":"27853e8c0af98495b30b48a747f0bc9cb12d7d074088446650c5cca774dfc71a"}}}},{"lane":"Dylint","outcome":{"Clean":{"evidence":{"command":{"executable":"titania-check","argv":["titania-check","run-lane","dylint"]},"tool_version":"cargo-dylint","exit_status":{"Exited":{"code":0}},"parsed_result_digest":"af1349b9f5f9a1a6a0404dea36dcc9499bcb25c9adc112b7cc9a93cae41f3262"}}}},{"lane":"PanicScan","outcome":{"Clean":{"evidence":{"command":{"executable":"titania-check","argv":["titania-check","run-lane","panic-scan"]},"tool_version":"panic-scan-retired-dylint-owned-v1","exit_status":{"Exited":{"code":0}},"parsed_result_digest":"a206957c693dcc398f47dafdd433fd2d2c574e2e4f7579df7fadda3a85b0c58a"}}}},{"lane":"PolicyScan","outcome":{"Findings":[{"lane":"PolicyScan","rule_id":"BYPASS_ENV_CARGO_HOME","location":"Workspace","message":"CARGO_HOME must equal controlled path /home/lewis/.cache/titania-check-tests/titania-prepush-QCuROQ/tn-rld-4-smoke-1795941730332844747/.titania/hermetic/cargo-home (got /cache/cargo-shared)","repair":{"RequiresHumanReview":{"note":"Rejects runtime CARGO_HOME bypasses."}},"effect":"Reject"},{"lane":"PolicyScan","rule_id":"BYPASS_ENV_RUSTUP_HOME","location":"Workspace","message":"RUSTUP_HOME must equal controlled path /home/lewis/.cache/titania-check-tests/titania-prepush-QCuROQ/tn-rld-4-smoke-1795941730332844747/.titania/hermetic/rustup-home (got /home/lewis/.rustup)","repair":{"RequiresHumanReview":{"note":"Rejects runtime RUSTUP_HOME bypasses."}},"effect":"Reject"}]}},{"lane":"Test","outcome":{"Clean":{"evidence":{"command":{"executable":"cargo","argv":["cargo","test","--workspace","--frozen","--","--test-threads=1"]},"tool_version":"cargo 1.97.0-nightly (eb9b60f1f 2026-04-24)","exit_status":{"Exited":{"code":0}},"parsed_result_digest":"0aa695ecbb94563868e8a227914b6fd80844839de128ee24be75cbe36a5ecd90"}}}},{"lane":"Deny","outcome":{"Clean":{"evidence":{"command":{"executable":"titania-check","argv":["titania-check","run-lane","deny"]},"tool_version":"cargo-deny-json","exit_status":{"Exited":{"code":0}},"parsed_result_digest":"e4be772eb3b05b969907af778b97b88188084eef22ef387939a323387caabbe6"}}}}]}
+
+               titania:test | note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+               titania:test | failures:
+               titania:test |     template_prepush_generated_workspace_smoke
+
+               titania:test | test result: FAILED. 1 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 42.97s
+
+               titania:test | error: test failed, to rerun pass `-p titania-check --test template_prepush`
+▮▮▮▮ titania:test (1m 6s 599ms, eb0c4857)
+▮▮▮▮ titania:ci (skipped)
+▮▮▮▮ titania:pre-push (skipped)
+
+ STATS 
+
+Tasks: 18 completed, 7 failed, 10 skipped
+ Time: 1m 7s 435ms
+

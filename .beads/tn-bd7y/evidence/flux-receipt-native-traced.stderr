@@ -1,0 +1,8 @@
++ pwd
++ sha256sum verification/flux/receipt_schema.rs crates/titania-core/src/receipt/schema.rs
++ [[ flux = flux ]]
+++ command -v flux
++ sha256sum /home/lewis/.cargo/bin/flux
++ rustc --version
++ flux --cfg flux --crate-type=lib verification/flux/receipt_schema.rs
+[1msummary.[0m 2 functions processed: 2 checked; 0 trusted; 0 ignored. 0 constraints solved. Finished in 128.15ms[0m

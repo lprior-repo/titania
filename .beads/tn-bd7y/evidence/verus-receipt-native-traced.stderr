@@ -1,0 +1,5 @@
++ pwd
++ sha256sum verification/verus/receipt_schema.rs crates/titania-core/src/receipt/schema.rs
++ [[ verus = flux ]]
++ sha256sum /home/lewis/.local/share/verus/0.2026.05.05.d03e906/verus-x86-linux/verus
++ /home/lewis/.local/share/verus/0.2026.05.05.d03e906/verus-x86-linux/verus --no-cheating --output-json verification/verus/receipt_schema.rs

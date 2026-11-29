@@ -1,0 +1,88 @@
++ cargo fmt --all -- --check
++ python3 scripts/dev/comment_free.py --check
++ cargo clippy --frozen -p titania-lanes -p titania-check --lib --bins -- -D warnings
+    Checking titania-lanes v1.0.0 (/home/lewis/src/titania-phase1-proof-gate/crates/titania-lanes)
+    Checking titania-check v1.0.0 (/home/lewis/src/titania-phase1-proof-gate/crates/titania-check)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 1.06s
++ cargo test --frozen -p titania-lanes --lib production_proof::worker::tests
+   Compiling titania-lanes v1.0.0 (/home/lewis/src/titania-phase1-proof-gate/crates/titania-lanes)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.63s
+     Running unittests src/lib.rs (target/debug/deps/titania_lanes-4812b96b69eeb6a4)
+
+running 3 tests
+test production_proof::worker::tests::output_cap_denies_even_when_the_child_exits_zero ... ok
+test production_proof::worker::tests::timeout_reaps_group_and_preserves_both_partial_streams ... ok
+test production_proof::worker::tests::positive_frame_cannot_override_failed_or_timed_out_execution ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 235 filtered out; finished in 1.00s
+
++ cargo test --frozen -p titania-lanes --test production_verdict -p titania-check --test production_proof_cli
+   Compiling titania-lanes v1.0.0 (/home/lewis/src/titania-phase1-proof-gate/crates/titania-lanes)
+   Compiling titania-check v1.0.0 (/home/lewis/src/titania-phase1-proof-gate/crates/titania-check)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 1.00s
+     Running tests/production_proof_cli.rs (target/debug/deps/production_proof_cli-fbb6c300088fcf5d)
+
+running 25 tests
+test evidence_out_file_denies_without_record ... ok
+test lock_drift_denies_durably ... ok
+test evidence_production_proof_file_denies_without_record ... ok
+test evidence_out_symlink_denies_without_redirection ... ok
+test shared_writable_checkout_parent_denies_before_recording ... ok
+test registry_empty_denies_durably ... ok
+test registry_malformed_denies_durably ... ok
+test registry_symlink_denies_durably ... ok
+test registry_near_match_paths_deny_durably ... ok
+test registry_missing_denies_durably ... ok
+test registry_non_utf8_denies_durably ... ok
+test registry_unsupported_version_denies_durably ... ok
+test registry_escaping_and_nested_paths_deny_durably ... ok
+test proof_source_ancestor_symlink_denies_durably ... ok
+test proof_candidate_symlink_denies_durably ... ok
+test proof_input_drift_denies_durably ... ok
+test registry_wrong_role_denies_durably ... ok
+test stale_receipt_does_not_authorize ... ok
+test tool_root_relative_denies_durably ... ok
+test module_redirection_denies_durably ... ok
+test tool_payloads_missing_deny_durably ... ok
+test tool_root_unset_denies_durably ... ok
+test tool_payload_drift_denies_durably ... ok
+test registry_non_clean_inventory_denies_durably ... ok
+test moon_gate_release_denies_after_passing_aggregation ... ok
+
+test result: ok. 25 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.04s
+
+     Running tests/production_verdict.rs (target/debug/deps/production_verdict-9f5a6148d064745f)
+
+running 4 tests
+test whole_crate_positive_result_retains_its_verified_count ... ok
+test duplicate_fields_partial_frames_and_extra_documents_are_denied ... ok
+test positional_arrays_never_substitute_for_a_verdict_object ... ok
+test incorrect_tool_identity_and_incomplete_results_are_denied ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
++ python3 .beads/tn-bd7y/verify-late-drift.py /home/lewis/src/titania-phase1-proof-gate /home/lewis/src/titania-phase1-proof-gate/target/debug/titania-check /home/lewis/.local/share/verus/0.2026.05.05.d03e906/verus-x86-linux /cache/cargo-shared/bin/rustup
+/home/lewis/src/titania-phase1-proof-gate/.beads/tn-bd7y/evidence/late-drift-1cy_f82t
+initial-authentic-pass: CLI=0, native=3 verified, verdict={'verdict': 'pass', 'verified': 3, 'inputs_sha256': 'c4c2e640b666ad452c06f437c5c262cb42474838caa2a420d7aa3e28c37e3c48'}
+late-policy-drift: CLI=1, native=3 verified, verdict={'verdict': 'deny', 'reason': 'workspace or verifier inputs changed during the attempt'}
+late-payload-drift: CLI=1, native=3 verified, verdict={'verdict': 'deny', 'reason': 'production proof digest pin mismatch: version.json'}
+late-rust-drift: CLI=1, native=3 verified, verdict={'verdict': 'deny', 'reason': 'workspace or verifier inputs changed during the attempt'}
+fresh-pass-after-restoring-inputs: CLI=0, native=3 verified, verdict={'verdict': 'pass', 'verified': 3, 'inputs_sha256': '37e9cdb5f967d88f7c358e76e6eb0eee965f5307ed0392863805616ecffc5e3c'}
++ printf '%s\n' v1-spec.md
++ moon ci --stdin --downstream none --summary minimal :verus
+▮▮▮▮ installing rust nightly-2026-04-27
+▮▮▮▮ titania:fetch-locked (f425c95d)
+▮▮▮▮ titania:fetch-locked (41ms, f425c95d)
+▮▮▮▮ titania:verus (4db514e6)
+titania:verus | Production proof passed (3 verified); evidence: /home/lewis/src/titania-phase1-proof-gate/.titania/out/production-proof/attempt-wr6jJb
+▮▮▮▮ titania:verus (1s 520ms, 4db514e6)
+
+ STATS 
+
+Tasks: 6 completed, 2 skipped
+ Time: 1s 659ms
+
++ python3 /tmp/tn-bd7y-moon-release-driver.py /home/lewis/src/titania-phase1-proof-gate /home/lewis/src/titania-phase1-proof-gate/target/debug/titania-check
+/home/lewis/src/titania-phase1-proof-gate/.beads/tn-bd7y/evidence/moon-gate-release-nstivytl
+negative: aggregate=0, scope=Release, lanes=10, moon=1, proof={'verdict': 'deny', 'reason': 'unsupported proof registry version: 2'}
+positive: aggregate=0, scope=Release, lanes=10, moon=0, proof={'verdict': 'pass', 'verified': 3, 'inputs_sha256': 'e4ccc5e933c539e2dbf202d03b1dbb54f081801860449f5e2da065848d0acff7'}

@@ -1,0 +1,52 @@
+{
+  "workspace": {
+    ".cargo/config.toml": "f2e994c7e338e5a57610ae4a9d16d4315b3da47ff88986a51982e926994bfaba",
+    ".moon/tasks/all.yml": "9bf0dba0bb45af1d9622607dc132681d4357472594726fff07dfc0d8992334a6",
+    ".titania/production-proof.lock": "30f6551ce0e698cc67de496fa87379cb39a96df61fc115b15473a2717fc5a186",
+    ".titania/profiles/strict-ai/exceptions.toml": "a23e5e3567a3febd1fee4c22b4faafc718d08fc79ef43e12efc13708d6819253",
+    ".titania/profiles/strict-ai/policy.toml": "d643c02e4b014fbb6e59481c0264ca75366f1ae4c7fd682192812d2093a76d87",
+    "Cargo.lock": "9997977b3e9233d06226540107949ede9f551749b50f937749faaaf062269957",
+    "Cargo.toml": "414d872cd0ed85ec99d70235fb96b0516b39443338efaa76bf5118ca5bfa94ee",
+    "contracts/proof_obligations.yaml": "3d8a9ed167547b65dbc7c66ecc3e4de04e2db48f1bf027dabb26a9437335e210",
+    "crates/titania-core/Cargo.toml": "02c4aefa76070fb49c865d47e00b580e5727c2f1f341656622e05ef02e5e8932",
+    "crates/titania-core/src/lib.rs": "10281d9f1bff0a4f0265b9d96079b4edabdfce8bd28b05c06f44026dacfa4c85",
+    "crates/titania-core/src/receipt/schema.rs": "f5b2f512c25b050ce5f003a3e84569137e12130e2aee28c64612ff38f87407c5",
+    "crates/titania-core/src/receipt/serde_support.rs": "8d94a0ad763357fd55055aa9892b26186161b0b7f64c7831c4578b0de9eea9fd",
+    "crates/titania-core/src/receipt.rs": "6b6e15b59cbf3d75db635fece46f6247da77403156e27c22c40a7f3926316ccf",
+    "rust-toolchain.toml": "3c860185a4d384675c48194f538c53e30e34787037a31b576a8b3d480d753a04",
+    "verification/verus/formal_setup_smoke.rs": "b22b6ed9249a29e369b6e571dc7f5f279a361911cb210300ab70aa45b02b1b6d",
+    "verification/verus/khi_kernel.rs": "05e333a4f69f6e5ac7577634921bdcd703c2439c24e89431a7506e0aaea13e6e",
+    "verification/verus/receipt_schema.rs": "4bd2ca0af072cbdc2fe14da61fefc830d0da841ec87a0b811fcc9c34960c1642"
+  },
+  "tool": {
+    "libverus_builtin.rlib": "6bb0d54d631cd98d5178802386fdccdd3655d3a6b850dd211f4c3863804903a2",
+    "libverus_builtin_macros.so": "8eab03917e8c82aa3f3c471ac72f86c0f42f35d8411bff435dc2f83179e7572b",
+    "libverus_state_machines_macros.so": "e869ec329f77cd8d441cc69f9233ddd338d233b96ccecf099e14b888ceb1883b",
+    "libvstd.rlib": "498cb1ef48e69843bc7a10a511f857223ba54e07ef198ebb72bc6c5743c1a281",
+    "rust_verify": "d059107e320398bf33590bfb92b1d3308ab125f1b3193e6e542d2caedf4f8a3b",
+    "version.json": "32d4e14479f7cb410e0e5b49d7d9ed379b9145f6ad220f92e8d61083ef630248",
+    "verus": "c5911ee43c7a92c49a48d2c8646c604d252a38c71c87bda88ad4d33eb9e7e0fc",
+    "verus-root": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "vstd.vir": "dcdbbe254ca4a2587d68377596cc4f6fba6e747824295fed8c8dba14e68df46d",
+    "z3": "260a93f9ad37363d880d251c79e3af07888ef3b2171eb8ec8d4d3808678a3e84"
+  },
+  "tool_root": "/tmp/tn-bd7y-late-drift-kc63vw04/verus",
+  "rust": {
+    "rustup": "/tmp/tn-bd7y-late-drift-kc63vw04/cargo/bin/rustup",
+    "rustup_digest": "3182cece979807c8e79016748986f97fbfd86a13ce7488f951f21b26ac68af05",
+    "sysroot": "/home/lewis/.rustup/toolchains/1.95.0-x86_64-unknown-linux-gnu",
+    "rustc": "/home/lewis/.rustup/toolchains/1.95.0-x86_64-unknown-linux-gnu/bin/rustc",
+    "version": "rustc 1.95.0 (59807616e 2026-04-14)\nbinary: rustc\ncommit-hash: 59807616e1fa2540724bfbac14d7976d7e4a3860\ncommit-date: 2026-04-14\nhost: x86_64-unknown-linux-gnu\nrelease: 1.95.0\nLLVM version: 22.1.2\n"
+  },
+  "runner_digest": "5edbb5934f45c67b660f7d5435678762a45557a5b86bb877fa14f78d33d24c17",
+  "invocation": {
+    "cwd": "/tmp/titania-proof-uQj2Tw/workspace",
+    "verus": "/tmp/titania-proof-uQj2Tw/verus/verus",
+    "args": [
+      "--no-cheating",
+      "--output-json",
+      "--crate-type=lib",
+      "verification/verus/receipt_schema.rs"
+    ]
+  }
+}

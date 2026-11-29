@@ -1,0 +1,1618 @@
++ systemd-run --user --scope --collect -p MemoryHigh=20G -p MemoryMax=24G -p MemorySwapMax=0 cargo kani -j 1 -p titania-lanes --harness verifier_success_requires_complete_positive_result --output-format=regular
+Running as unit: run-p3643965-i83301670.scope; invocation ID: a80f003d6bf147029a41174ef1c0e29a
+Kani Rust Verifier 0.68.0 (cargo plugin)
+CBMC 6.11.0
+warning: use of an unstable feature
+ --> <crate attribute>:1:12
+  |
+1 | #![feature(register_tool)]
+  |            ^^^^^^^^^^^^^
+  |
+  = note: requested on the command line with `--force-warn unstable-features`
+  = note: the `unstable_features` lint ignores `-D warnings`
+
+warning: use of an unstable feature
+ --> <crate attribute>:1:12
+  |
+1 | #![feature(register_tool)]
+  |            ^^^^^^^^^^^^^
+  |
+  = note: requested on the command line with `--force-warn unstable-features`
+  = note: the `unstable_features` lint ignores `-D warnings`
+
+   Compiling titania-lanes v1.0.0 (/home/lewis/src/titania-phase1-proof-gate/crates/titania-lanes)
+warning: use of an unstable feature
+ --> <crate attribute>:1:12
+  |
+1 | #![feature(register_tool)]
+  |            ^^^^^^^^^^^^^
+  |
+  = note: requested on the command line with `--force-warn unstable-features`
+  = note: the `unstable_features` lint ignores `-D warnings`
+
+warning: Found the following unsupported constructs:
+             - caller_location (1)
+             - foreign function (1)
+         
+         Verification will fail if one or more of these constructs is reachable.
+         See https://model-checking.github.io/kani/rust-feature-support.html for more details.
+
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 1.22s
+Checking harness production_proof::verdict::kani_proofs::verifier_success_requires_complete_positive_result...
+CBMC 6.11.0 (cbmc-6.11.0)
+CBMC version 6.11.0 (cbmc-6.11.0) 64-bit x86_64 linux
+Reading GOTO program from file /home/lewis/src/titania-phase1-proof-gate/target/kani/x86_64-unknown-linux-gnu/debug/build/titania-lanes/1138b193e01013b1/out/titania_lanes-1138b193e01013b1__RNvNtNtNtCscd9QqZSXEXt_13titania_lanes16production_proof7verdict11kani_proofs50verifier_success_requires_complete_positive_result.out
+Generating GOTO Program
+Adding CPROVER library (x86_64)
+Removal of function pointers and virtual functions
+Generic Property Instrumentation
+Running with 16 object bits, 48 offset bits (user-specified)
+Starting Bounded Model Checking
+aborting path on assume(false) at file crates/titania-lanes/src/production_proof/verdict.rs line 129 column 11 function production_proof::verdict::require_success thread 0
+aborting path on assume(false) at file /home/runner/.rustup/toolchains/nightly-2026-08-21-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/result.rs line 2177 column 15 function <std::result::Result<(), production_proof::verdict::VerdictError> as std::ops::Try>::branch thread 0
+aborting path on assume(false) at file crates/titania-lanes/src/production_proof/verdict.rs line 137 column 11 function production_proof::verdict::require_current thread 0
+aborting path on assume(false) at file /home/runner/.rustup/toolchains/nightly-2026-08-21-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/result.rs line 2177 column 15 function <std::result::Result<(), production_proof::verdict::VerdictError> as std::ops::Try>::branch thread 0
+aborting path on assume(false) at file crates/titania-lanes/src/lib.rs line 0 column 0 function production_proof::verdict::decide thread 0
+aborting path on assume(false) at file /home/runner/.rustup/toolchains/nightly-2026-08-21-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/result.rs line 594 column 5 function std::result::Result::<u64, production_proof::verdict::VerdictError>::is_ok thread 0
+aborting path on assume(false) at file crates/titania-lanes/src/production_proof/verdict.rs line 180 column 5 function production_proof::verdict::kani_proofs::verifier_success_requires_complete_positive_result thread 0
+aborting path on assume(false) at file /home/runner/.rustup/toolchains/nightly-2026-08-21-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/io/error/repr_bitpacked.rs line 284 column 13 function core::io::error::repr::decode_repr::<core::io::CustomOwner, {closure@<core::io::error::repr::Repr as std::ops::Drop>::drop::{closure#0}}> thread 0
+aborting path on assume(false) at file /home/runner/.rustup/toolchains/nightly-2026-08-21-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/option.rs line 1063 column 15 function std::option::Option::<std::io::ErrorKind>::unwrap_or_else::<{closure@core::io::error::repr::decode_repr<core::io::CustomOwner, {closure@<core::io::error::repr::Repr as std::ops::Drop>::drop::{closure#0}}>::{closure#0}}> thread 0
+aborting path on assume(false) at file /home/runner/.rustup/toolchains/nightly-2026-08-21-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/hint.rs line 111 column 14 function std::hint::unreachable_unchecked thread 0
+aborting path on assume(false) at file /home/runner/.rustup/toolchains/nightly-2026-08-21-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/io/error/repr_bitpacked.rs line 267 column 26 function core::io::error::repr::decode_repr::<core::io::CustomOwner, {closure@<core::io::error::repr::Repr as std::ops::Drop>::drop::{closure#0}}>::{closure#0} thread 0
+aborting path on assume(false) at  thread 0
+aborting path on assume(false) at file library/kani_core/src/models.rs line 23 column 13 function kani::rustc_intrinsics::size_of_val_raw::<str> thread 0
+aborting path on assume(false) at file library/kani/src/lib.rs line 57 column 1 function kani::rustc_intrinsics::size_of_val_raw::<str> thread 0
+Runtime Symex: 0.193279s
+size of program expression: 18901 steps
+slicing removed 16556 assignments
+Generated 339 VCC(s), 81 remaining after simplification
+Runtime Postprocess Equation: 0.00537463s
+Passing problem to propositional reduction
+converting SSA
+Runtime Convert SSA: 0.0212135s
+Running propositional reduction
+Post-processing
+Runtime Post-process: 0.00214147s
+Solving with CaDiCaL 3.0.0
+23344 variables, 61399 clauses
+SAT checker: instance is SATISFIABLE
+Runtime Solver: 0.00375251s
+Runtime decision procedure: 0.0255126s
+Running propositional reduction
+Solving with CaDiCaL 3.0.0
+23345 variables, 61400 clauses
+SAT checker: instance is SATISFIABLE
+Runtime Solver: 0.00146589s
+Runtime decision procedure: 0.00173267s
+Running propositional reduction
+Solving with CaDiCaL 3.0.0
+23346 variables, 61401 clauses
+SAT checker: instance is SATISFIABLE
+Runtime Solver: 0.01437s
+Runtime decision procedure: 0.0145699s
+Running propositional reduction
+Solving with CaDiCaL 3.0.0
+23347 variables, 61402 clauses
+SAT checker: instance is SATISFIABLE
+Runtime Solver: 0.00149359s
+Runtime decision procedure: 0.00177047s
+Running propositional reduction
+Solving with CaDiCaL 3.0.0
+23348 variables, 61403 clauses
+SAT checker: instance is SATISFIABLE
+Runtime Solver: 0.00172929s
+Runtime decision procedure: 0.00188679s
+Running propositional reduction
+Solving with CaDiCaL 3.0.0
+23349 variables, 61404 clauses
+SAT checker: instance is UNSATISFIABLE
+Runtime Solver: 0.00207562s
+Runtime decision procedure: 0.00219009s
+
+RESULTS:
+Check 1: production_proof::verdict::decide.unreachable.1
+	 - Status: SUCCESS
+	 - Description: "unreachable code"
+	 - Location: crates/titania-lanes/src/lib.rs:0:0 in function production_proof::verdict::decide
+
+Check 2: kani::rustc_intrinsics::align_of_val_raw::<serde_json::error::ErrorImpl>.unreachable.1
+	 - Status: SUCCESS
+	 - Description: "unreachable code"
+	 - Location: library/kani_core/src/models.rs:43:13 in function kani::rustc_intrinsics::align_of_val_raw::<serde_json::error::ErrorImpl>
+
+Check 3: kani::rustc_intrinsics::align_of_val_raw::<serde_json::error::ErrorImpl>.assertion.1
+	 - Status: SUCCESS
+	 - Description: "cannot compute `align_of_val` for extern types"
+	 - Location: library/kani/src/lib.rs:57:1 in function kani::rustc_intrinsics::align_of_val_raw::<serde_json::error::ErrorImpl>
+
+Check 4: kani::rustc_intrinsics::align_of_val_raw::<serde_json::error::ErrorImpl>.safety_check.1
+	 - Status: SUCCESS
+	 - Description: "failed to compute `align_of_val`"
+	 - Location: library/kani/src/lib.rs:57:1 in function kani::rustc_intrinsics::align_of_val_raw::<serde_json::error::ErrorImpl>
+
+Check 5: <std::result::Result<(), production_proof::verdict::VerdictError> as std::ops::Try>::branch.unreachable.1
+	 - Status: SUCCESS
+	 - Description: "unreachable code"
+	 - Location: ../../../runner/.rustup/toolchains/nightly-2026-08-21-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/result.rs:2177:15 in function <std::result::Result<(), production_proof::verdict::VerdictError> as std::ops::Try>::branch
+
+Check 6: std::hint::unreachable_unchecked.unreachable.1
+	 - Status: SUCCESS
+	 - Description: "unreachable code"
+	 - Location: ../../../runner/.rustup/toolchains/nightly-2026-08-21-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/hint.rs:111:14 in function std::hint::unreachable_unchecked
+
+Check 7: std::result::Result::<u64, production_proof::verdict::VerdictError>::is_ok.unreachable.1
+	 - Status: SUCCESS
+	 - Description: "unreachable code"
+	 - Location: ../../../runner/.rustup/toolchains/nightly-2026-08-21-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/result.rs:594:5 in function std::result::Result::<u64, production_proof::verdict::VerdictError>::is_ok
+
+Check 8: core::panicking::panic_nounwind_fmt::runtime.unsupported_construct.1
+	 - Status: SUCCESS
+	 - Description: "call to foreign "Rust" function `_RNvCskSgPeDzUGbv_7___rustc17rust_begin_unwind` is not currently supported by Kani. Please post your example at https://github.com/model-checking/kani/issues/new/choose"
+	 - Location: ../../../runner/.rustup/toolchains/nightly-2026-08-21-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/panicking.rs:110:17 in function core::panicking::panic_nounwind_fmt::runtime
+
+Check 9: production_proof::verdict::require_current.unreachable.1
+	 - Status: SUCCESS
+	 - Description: "unreachable code"
+	 - Location: crates/titania-lanes/src/production_proof/verdict.rs:137:11 in function production_proof::verdict::require_current
+
+Check 10: kani::rustc_intrinsics::size_of_val_raw::<serde_json::error::ErrorImpl>.unreachable.1
+	 - Status: SUCCESS
+	 - Description: "unreachable code"
+	 - Location: library/kani_core/src/models.rs:23:13 in function kani::rustc_intrinsics::size_of_val_raw::<serde_json::error::ErrorImpl>
+
+Check 11: kani::rustc_intrinsics::size_of_val_raw::<serde_json::error::ErrorImpl>.assertion.1
+	 - Status: SUCCESS
+	 - Description: "cannot compute `size_of_val` for extern types"
+	 - Location: library/kani/src/lib.rs:57:1 in function kani::rustc_intrinsics::size_of_val_raw::<serde_json::error::ErrorImpl>
+
+Check 12: kani::rustc_intrinsics::size_of_val_raw::<serde_json::error::ErrorImpl>.safety_check.1
+	 - Status: SUCCESS
+	 - Description: "failed to compute `size_of_val`"
+	 - Location: library/kani/src/lib.rs:57:1 in function kani::rustc_intrinsics::size_of_val_raw::<serde_json::error::ErrorImpl>
+
+Check 13: std::option::Option::<std::io::ErrorKind>::unwrap_or_else::<{closure@core::io::error::repr::decode_repr<core::io::CustomOwner, {closure@<core::io::error::repr::Repr as std::ops::Drop>::drop::{closure#0}}>::{closure#0}}>.unreachable.1
+	 - Status: SUCCESS
+	 - Description: "unreachable code"
+	 - Location: ../../../runner/.rustup/toolchains/nightly-2026-08-21-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/option.rs:1063:15 in function std::option::Option::<std::io::ErrorKind>::unwrap_or_else::<{closure@core::io::error::repr::decode_repr<core::io::CustomOwner, {closure@<core::io::error::repr::Repr as std::ops::Drop>::drop::{closure#0}}>::{closure#0}}>
+
+Check 14: __rust_dealloc.assertion.1
+	 - Status: SUCCESS
+	 - Description: "Alignment is power of two"
+	 - Location: ../../.kani/kani-0.68.0/library/kani/kani_lib.c:83 in function __rust_dealloc
+
+Check 15: __rust_dealloc.assertion.2
+	 - Status: SUCCESS
+	 - Description: "rust_dealloc must be called on an object whose allocated size matches its layout"
+	 - Location: ../../.kani/kani-0.68.0/library/kani/kani_lib.c:85 in function __rust_dealloc
+
+Check 16: core::io::error::repr::decode_repr::<core::io::CustomOwner, {closure@<core::io::error::repr::Repr as std::ops::Drop>::drop::{closure#0}}>.assertion.1
+	 - Status: SUCCESS
+	 - Description: "internal error: entered unreachable code"
+	 - Location: ../../../runner/.rustup/toolchains/nightly-2026-08-21-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/io/error/repr_bitpacked.rs:284:13 in function core::io::error::repr::decode_repr::<core::io::CustomOwner, {closure@<core::io::error::repr::Repr as std::ops::Drop>::drop::{closure#0}}>
+
+Check 17: core::io::error::repr::decode_repr::<core::io::CustomOwner, {closure@<core::io::error::repr::Repr as std::ops::Drop>::drop::{closure#0}}>.safety_check.1
+	 - Status: SUCCESS
+	 - Description: "misaligned pointer to reference cast: address must be a multiple of its type's alignment"
+	 - Location: ../../../runner/.rustup/toolchains/nightly-2026-08-21-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/io/error/repr_bitpacked.rs:273:47 in function core::io::error::repr::decode_repr::<core::io::CustomOwner, {closure@<core::io::error::repr::Repr as std::ops::Drop>::drop::{closure#0}}>
+
+Check 18: core::io::error::repr::decode_repr::<core::io::CustomOwner, {closure@<core::io::error::repr::Repr as std::ops::Drop>::drop::{closure#0}}>.safety_check.2
+	 - Status: SUCCESS
+	 - Description: "dereference failure: pointer invalid"
+	 - Location: ../../../runner/.rustup/toolchains/nightly-2026-08-21-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/io/error/repr_bitpacked.rs:273:47 in function core::io::error::repr::decode_repr::<core::io::CustomOwner, {closure@<core::io::error::repr::Repr as std::ops::Drop>::drop::{closure#0}}>
+
+Check 19: core::io::error::repr::decode_repr::<core::io::CustomOwner, {closure@<core::io::error::repr::Repr as std::ops::Drop>::drop::{closure#0}}>.assertion.2
+	 - Status: UNREACHABLE
+	 - Description: "attempt to shift right with overflow"
+	 - Location: ../../../runner/.rustup/toolchains/nightly-2026-08-21-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/io/error/repr_bitpacked.rs:258:29 in function core::io::error::repr::decode_repr::<core::io::CustomOwner, {closure@<core::io::error::repr::Repr as std::ops::Drop>::drop::{closure#0}}>
+
+Check 20: core::io::error::repr::decode_repr::<core::io::CustomOwner, {closure@<core::io::error::repr::Repr as std::ops::Drop>::drop::{closure#0}}>.assertion.3
+	 - Status: UNREACHABLE
+	 - Description: "attempt to shift right with overflow"
+	 - Location: ../../../runner/.rustup/toolchains/nightly-2026-08-21-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/io/error/repr_bitpacked.rs:254:24 in function core::io::error::repr::decode_repr::<core::io::CustomOwner, {closure@<core::io::error::repr::Repr as std::ops::Drop>::drop::{closure#0}}>
+
+Check 21: std::panic::Location::<'_>::caller.unsupported_construct.1
+	 - Status: SUCCESS
+	 - Description: "caller_location is not currently supported by Kani. Please post your example at https://github.com/model-checking/kani/issues/374"
+	 - Location: ../../../runner/.rustup/toolchains/nightly-2026-08-21-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/panic/location.rs:181:9 in function std::panic::Location::<'_>::caller
+
+Check 22: production_proof::verdict::require_success.unreachable.1
+	 - Status: SUCCESS
+	 - Description: "unreachable code"
+	 - Location: crates/titania-lanes/src/production_proof/verdict.rs:129:11 in function production_proof::verdict::require_success
+
+Check 23: kani::rustc_intrinsics::align_of_val_raw::<str>.unreachable.1
+	 - Status: SUCCESS
+	 - Description: "unreachable code"
+	 - Location: library/kani_core/src/models.rs:43:13 in function kani::rustc_intrinsics::align_of_val_raw::<str>
+
+Check 24: kani::rustc_intrinsics::align_of_val_raw::<str>.assertion.1
+	 - Status: SUCCESS
+	 - Description: "cannot compute `align_of_val` for extern types"
+	 - Location: library/kani/src/lib.rs:57:1 in function kani::rustc_intrinsics::align_of_val_raw::<str>
+
+Check 25: kani::rustc_intrinsics::align_of_val_raw::<str>.safety_check.1
+	 - Status: SUCCESS
+	 - Description: "failed to compute `align_of_val`"
+	 - Location: library/kani/src/lib.rs:57:1 in function kani::rustc_intrinsics::align_of_val_raw::<str>
+
+Check 26: <core::io::error::CustomOwner as core::ops::drop::Drop>::drop.missing_definition.1
+	 - Status: SUCCESS
+	 - Description: "assertion"
+	 - Location: Unknown file in function <core::io::error::CustomOwner as core::ops::drop::Drop>::drop
+
+Check 27: std::ptr::NonNull::<core::io::Custom>::as_ref::<'_>.safety_check.1
+	 - Status: SUCCESS
+	 - Description: "misaligned pointer to reference cast: address must be a multiple of its type's alignment"
+	 - Location: ../../../runner/.rustup/toolchains/nightly-2026-08-21-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/ptr/non_null.rs:454:18 in function std::ptr::NonNull::<core::io::Custom>::as_ref::<'_>
+
+Check 28: std::ptr::NonNull::<core::io::Custom>::as_ref::<'_>.safety_check.2
+	 - Status: SUCCESS
+	 - Description: "dereference failure: pointer invalid"
+	 - Location: ../../../runner/.rustup/toolchains/nightly-2026-08-21-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/ptr/non_null.rs:454:18 in function std::ptr::NonNull::<core::io::Custom>::as_ref::<'_>
+
+Check 29: <std::result::Result<u64, production_proof::verdict::VerdictError> as std::ops::FromResidual<std::result::Result<std::convert::Infallible, production_proof::verdict::VerdictError>>>::from_residual.unreachable.1
+	 - Status: SUCCESS
+	 - Description: "unreachable code"
+	 - Location: ../../../runner/.rustup/toolchains/nightly-2026-08-21-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/result.rs:2192:15 in function <std::result::Result<u64, production_proof::verdict::VerdictError> as std::ops::FromResidual<std::result::Result<std::convert::Infallible, production_proof::verdict::VerdictError>>>::from_residual
+
+Check 30: production_proof::verdict::kani_proofs::verifier_success_requires_complete_positive_result.cover.1
+	 - Status: SATISFIED
+	 - Description: "a complete current attempt"
+	 - Location: crates/titania-lanes/src/production_proof/verdict.rs:209:9 in function production_proof::verdict::kani_proofs::verifier_success_requires_complete_positive_result
+
+Check 31: production_proof::verdict::kani_proofs::verifier_success_requires_complete_positive_result.cover.2
+	 - Status: SATISFIED
+	 - Description: "a complete timed-out report"
+	 - Location: crates/titania-lanes/src/production_proof/verdict.rs:210:9 in function production_proof::verdict::kani_proofs::verifier_success_requires_complete_positive_result
+
+Check 32: production_proof::verdict::kani_proofs::verifier_success_requires_complete_positive_result.cover.3
+	 - Status: SATISFIED
+	 - Description: "a complete report for different inputs"
+	 - Location: crates/titania-lanes/src/production_proof/verdict.rs:214:9 in function production_proof::verdict::kani_proofs::verifier_success_requires_complete_positive_result
+
+Check 33: production_proof::verdict::kani_proofs::verifier_success_requires_complete_positive_result.cover.4
+	 - Status: SATISFIED
+	 - Description: "a complete report with failed exit status"
+	 - Location: crates/titania-lanes/src/production_proof/verdict.rs:218:9 in function production_proof::verdict::kani_proofs::verifier_success_requires_complete_positive_result
+
+Check 34: production_proof::verdict::kani_proofs::verifier_success_requires_complete_positive_result.assertion.1
+	 - Status: SUCCESS
+	 - Description: "only complete current successful attempts pass"
+	 - Location: crates/titania-lanes/src/production_proof/verdict.rs:222:9 in function production_proof::verdict::kani_proofs::verifier_success_requires_complete_positive_result
+
+Check 35: production_proof::verdict::kani_proofs::verifier_success_requires_complete_positive_result.unreachable.1
+	 - Status: SUCCESS
+	 - Description: "unreachable code"
+	 - Location: crates/titania-lanes/src/production_proof/verdict.rs:180:5 in function production_proof::verdict::kani_proofs::verifier_success_requires_complete_positive_result
+
+Check 36: production_proof::verdict::kani_proofs::verifier_success_requires_complete_positive_result.assertion.2
+	 - Status: SUCCESS
+	 - Description: "acceptance preserves the verified count"
+	 - Location: crates/titania-lanes/src/production_proof/verdict.rs:224:13 in function production_proof::verdict::kani_proofs::verifier_success_requires_complete_positive_result
+
+Check 37: std::alloc::Layout::max_size_for_alignment.assertion.1
+	 - Status: UNREACHABLE
+	 - Description: "attempt to add with overflow"
+	 - Location: ../../../runner/.rustup/toolchains/nightly-2026-08-21-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/alloc/layout.rs:97:32 in function std::alloc::Layout::max_size_for_alignment
+
+Check 38: std::alloc::Layout::max_size_for_alignment.arithmetic_overflow.1
+	 - Status: SUCCESS
+	 - Description: "attempt to compute `unchecked_sub` which would overflow"
+	 - Location: ../../../runner/.rustup/toolchains/nightly-2026-08-21-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/alloc/layout.rs:97:18 in function std::alloc::Layout::max_size_for_alignment
+
+Check 39: std::fmt::Arguments::<'_>::from_str.assertion.1
+	 - Status: UNREACHABLE
+	 - Description: "attempt to shift left with overflow"
+	 - Location: ../../../runner/.rustup/toolchains/nightly-2026-08-21-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/fmt/mod.rs:820:38 in function std::fmt::Arguments::<'_>::from_str
+
+Check 40: kani::rustc_intrinsics::size_of_val_raw::<str>.unreachable.1
+	 - Status: SUCCESS
+	 - Description: "unreachable code"
+	 - Location: library/kani_core/src/models.rs:23:13 in function kani::rustc_intrinsics::size_of_val_raw::<str>
+
+Check 41: kani::rustc_intrinsics::size_of_val_raw::<str>.assertion.1
+	 - Status: SUCCESS
+	 - Description: "cannot compute `size_of_val` for extern types"
+	 - Location: library/kani/src/lib.rs:57:1 in function kani::rustc_intrinsics::size_of_val_raw::<str>
+
+Check 42: kani::rustc_intrinsics::size_of_val_raw::<str>.safety_check.1
+	 - Status: SUCCESS
+	 - Description: "failed to compute `size_of_val`"
+	 - Location: library/kani/src/lib.rs:57:1 in function kani::rustc_intrinsics::size_of_val_raw::<str>
+
+Check 43: std::option::Option::<std::io::ErrorKind>::unwrap_or_else::<{closure@core::io::error::repr::decode_repr<core::io::CustomOwner, {closure@<core::io::error::repr::Repr as std::ops::Drop>::drop::{closure#0}}>::{closure#0}}>.pointer_dereference.1
+	 - Status: SUCCESS
+	 - Description: "dereference failure: dead object"
+	 - Location: ../../../runner/.rustup/toolchains/nightly-2026-08-21-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/option.rs:1063:15 in function std::option::Option::<std::io::ErrorKind>::unwrap_or_else::<{closure@core::io::error::repr::decode_repr<core::io::CustomOwner, {closure@<core::io::error::repr::Repr as std::ops::Drop>::drop::{closure#0}}>::{closure#0}}>
+
+Check 44: std::ptr::drop_glue::<std::result::Result<u64, production_proof::verdict::VerdictError>>.pointer_dereference.1
+	 - Status: SUCCESS
+	 - Description: "dereference failure: pointer NULL"
+	 - Location: ../../../runner/.rustup/toolchains/nightly-2026-08-21-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/ptr/mod.rs:848:1 in function std::ptr::drop_glue::<std::result::Result<u64, production_proof::verdict::VerdictError>>
+
+Check 45: std::ptr::drop_glue::<std::result::Result<u64, production_proof::verdict::VerdictError>>.pointer_dereference.2
+	 - Status: SUCCESS
+	 - Description: "dereference failure: pointer invalid"
+	 - Location: ../../../runner/.rustup/toolchains/nightly-2026-08-21-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/ptr/mod.rs:848:1 in function std::ptr::drop_glue::<std::result::Result<u64, production_proof::verdict::VerdictError>>
+
+Check 46: std::ptr::drop_glue::<std::result::Result<u64, production_proof::verdict::VerdictError>>.pointer_dereference.3
+	 - Status: SUCCESS
+	 - Description: "dereference failure: deallocated dynamic object"
+	 - Location: ../../../runner/.rustup/toolchains/nightly-2026-08-21-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/ptr/mod.rs:848:1 in function std::ptr::drop_glue::<std::result::Result<u64, production_proof::verdict::VerdictError>>
+
+Check 47: std::ptr::drop_glue::<std::result::Result<u64, production_proof::verdict::VerdictError>>.pointer_dereference.4
+	 - Status: SUCCESS
+	 - Description: "dereference failure: dead object"
+	 - Location: ../../../runner/.rustup/toolchains/nightly-2026-08-21-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/ptr/mod.rs:848:1 in function std::ptr::drop_glue::<std::result::Result<u64, production_proof::verdict::VerdictError>>
+
+Check 48: std::ptr::drop_glue::<std::result::Result<u64, production_proof::verdict::VerdictError>>.pointer_dereference.5
+	 - Status: SUCCESS
+	 - Description: "dereference failure: pointer outside object bounds"
+	 - Location: ../../../runner/.rustup/toolchains/nightly-2026-08-21-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/ptr/mod.rs:848:1 in function std::ptr::drop_glue::<std::result::Result<u64, production_proof::verdict::VerdictError>>
+
+Check 49: std::ptr::drop_glue::<std::result::Result<u64, production_proof::verdict::VerdictError>>.pointer_dereference.6
+	 - Status: SUCCESS
+	 - Description: "dereference failure: invalid integer address"
+	 - Location: ../../../runner/.rustup/toolchains/nightly-2026-08-21-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/ptr/mod.rs:848:1 in function std::ptr::drop_glue::<std::result::Result<u64, production_proof::verdict::VerdictError>>
+
+Check 50: std::ptr::drop_glue::<std::boxed::Box<serde_json::error::ErrorImpl>>.pointer_dereference.1
+	 - Status: SUCCESS
+	 - Description: "dereference failure: pointer NULL"
+	 - Location: ../../../runner/.rustup/toolchains/nightly-2026-08-21-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/ptr/mod.rs:848:1 in function std::ptr::drop_glue::<std::boxed::Box<serde_json::error::ErrorImpl>>
+
+Check 51: std::ptr::drop_glue::<std::boxed::Box<serde_json::error::ErrorImpl>>.pointer_dereference.2
+	 - Status: SUCCESS
+	 - Description: "dereference failure: pointer invalid"
+	 - Location: ../../../runner/.rustup/toolchains/nightly-2026-08-21-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/ptr/mod.rs:848:1 in function std::ptr::drop_glue::<std::boxed::Box<serde_json::error::ErrorImpl>>
+
+Check 52: std::ptr::drop_glue::<std::boxed::Box<serde_json::error::ErrorImpl>>.pointer_dereference.3
+	 - Status: SUCCESS
+	 - Description: "dereference failure: deallocated dynamic object"
+	 - Location: ../../../runner/.rustup/toolchains/nightly-2026-08-21-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/ptr/mod.rs:848:1 in function std::ptr::drop_glue::<std::boxed::Box<serde_json::error::ErrorImpl>>
+
+Check 53: std::ptr::drop_glue::<std::boxed::Box<serde_json::error::ErrorImpl>>.pointer_dereference.4
+	 - Status: SUCCESS
+	 - Description: "dereference failure: dead object"
+	 - Location: ../../../runner/.rustup/toolchains/nightly-2026-08-21-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/ptr/mod.rs:848:1 in function std::ptr::drop_glue::<std::boxed::Box<serde_json::error::ErrorImpl>>
+
+Check 54: std::ptr::drop_glue::<std::boxed::Box<serde_json::error::ErrorImpl>>.pointer_dereference.5
+	 - Status: SUCCESS
+	 - Description: "dereference failure: pointer outside object bounds"
+	 - Location: ../../../runner/.rustup/toolchains/nightly-2026-08-21-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/ptr/mod.rs:848:1 in function std::ptr::drop_glue::<std::boxed::Box<serde_json::error::ErrorImpl>>
+
+Check 55: std::ptr::drop_glue::<std::boxed::Box<serde_json::error::ErrorImpl>>.pointer_dereference.6
+	 - Status: SUCCESS
+	 - Description: "dereference failure: invalid integer address"
+	 - Location: ../../../runner/.rustup/toolchains/nightly-2026-08-21-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/ptr/mod.rs:848:1 in function std::ptr::drop_glue::<std::boxed::Box<serde_json::error::ErrorImpl>>
+
+Check 56: std::ptr::drop_glue::<std::boxed::Box<str>>.pointer_dereference.1
+	 - Status: SUCCESS
+	 - Description: "dereference failure: pointer NULL"
+	 - Location: ../../../runner/.rustup/toolchains/nightly-2026-08-21-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/ptr/mod.rs:848:1 in function std::ptr::drop_glue::<std::boxed::Box<str>>
+
+Check 57: std::ptr::drop_glue::<std::boxed::Box<str>>.pointer_dereference.2
+	 - Status: SUCCESS
+	 - Description: "dereference failure: pointer invalid"
+	 - Location: ../../../runner/.rustup/toolchains/nightly-2026-08-21-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/ptr/mod.rs:848:1 in function std::ptr::drop_glue::<std::boxed::Box<str>>
+
+Check 58: std::ptr::drop_glue::<std::boxed::Box<str>>.pointer_dereference.3
+	 - Status: SUCCESS
+	 - Description: "dereference failure: deallocated dynamic object"
+	 - Location: ../../../runner/.rustup/toolchains/nightly-2026-08-21-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/ptr/mod.rs:848:1 in function std::ptr::drop_glue::<std::boxed::Box<str>>
+
+Check 59: std::ptr::drop_glue::<std::boxed::Box<str>>.pointer_dereference.4
+	 - Status: SUCCESS
+	 - Description: "dereference failure: dead object"
+	 - Location: ../../../runner/.rustup/toolchains/nightly-2026-08-21-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/ptr/mod.rs:848:1 in function std::ptr::drop_glue::<std::boxed::Box<str>>
+
+Check 60: std::ptr::drop_glue::<std::boxed::Box<str>>.pointer_dereference.5
+	 - Status: SUCCESS
+	 - Description: "dereference failure: pointer outside object bounds"
+	 - Location: ../../../runner/.rustup/toolchains/nightly-2026-08-21-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/ptr/mod.rs:848:1 in function std::ptr::drop_glue::<std::boxed::Box<str>>
+
+Check 61: std::ptr::drop_glue::<std::boxed::Box<str>>.pointer_dereference.6
+	 - Status: SUCCESS
+	 - Description: "dereference failure: invalid integer address"
+	 - Location: ../../../runner/.rustup/toolchains/nightly-2026-08-21-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/ptr/mod.rs:848:1 in function std::ptr::drop_glue::<std::boxed::Box<str>>
+
+Check 62: std::ptr::drop_glue::<core::io::error::ErrorData<core::io::CustomOwner>>.pointer_dereference.1
+	 - Status: SUCCESS
+	 - Description: "dereference failure: pointer NULL"
+	 - Location: ../../../runner/.rustup/toolchains/nightly-2026-08-21-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/ptr/mod.rs:848:1 in function std::ptr::drop_glue::<core::io::error::ErrorData<core::io::CustomOwner>>
+
+Check 63: std::ptr::drop_glue::<core::io::error::ErrorData<core::io::CustomOwner>>.pointer_dereference.2
+	 - Status: SUCCESS
+	 - Description: "dereference failure: pointer invalid"
+	 - Location: ../../../runner/.rustup/toolchains/nightly-2026-08-21-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/ptr/mod.rs:848:1 in function std::ptr::drop_glue::<core::io::error::ErrorData<core::io::CustomOwner>>
+
+Check 64: std::ptr::drop_glue::<core::io::error::ErrorData<core::io::CustomOwner>>.pointer_dereference.3
+	 - Status: SUCCESS
+	 - Description: "dereference failure: deallocated dynamic object"
+	 - Location: ../../../runner/.rustup/toolchains/nightly-2026-08-21-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/ptr/mod.rs:848:1 in function std::ptr::drop_glue::<core::io::error::ErrorData<core::io::CustomOwner>>
+
+Check 65: std::ptr::drop_glue::<core::io::error::ErrorData<core::io::CustomOwner>>.pointer_dereference.4
+	 - Status: SUCCESS
+	 - Description: "dereference failure: dead object"
+	 - Location: ../../../runner/.rustup/toolchains/nightly-2026-08-21-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/ptr/mod.rs:848:1 in function std::ptr::drop_glue::<core::io::error::ErrorData<core::io::CustomOwner>>
+
+Check 66: std::ptr::drop_glue::<core::io::error::ErrorData<core::io::CustomOwner>>.pointer_dereference.5
+	 - Status: SUCCESS
+	 - Description: "dereference failure: pointer outside object bounds"
+	 - Location: ../../../runner/.rustup/toolchains/nightly-2026-08-21-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/ptr/mod.rs:848:1 in function std::ptr::drop_glue::<core::io::error::ErrorData<core::io::CustomOwner>>
+
+Check 67: std::ptr::drop_glue::<core::io::error::ErrorData<core::io::CustomOwner>>.pointer_dereference.6
+	 - Status: SUCCESS
+	 - Description: "dereference failure: invalid integer address"
+	 - Location: ../../../runner/.rustup/toolchains/nightly-2026-08-21-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/ptr/mod.rs:848:1 in function std::ptr::drop_glue::<core::io::error::ErrorData<core::io::CustomOwner>>
+
+Check 68: std::ptr::drop_glue::<serde_json::error::ErrorCode>.pointer_dereference.1
+	 - Status: SUCCESS
+	 - Description: "dereference failure: pointer NULL"
+	 - Location: ../../../runner/.rustup/toolchains/nightly-2026-08-21-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/ptr/mod.rs:848:1 in function std::ptr::drop_glue::<serde_json::error::ErrorCode>
+
+Check 69: std::ptr::drop_glue::<serde_json::error::ErrorCode>.pointer_dereference.2
+	 - Status: SUCCESS
+	 - Description: "dereference failure: pointer invalid"
+	 - Location: ../../../runner/.rustup/toolchains/nightly-2026-08-21-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/ptr/mod.rs:848:1 in function std::ptr::drop_glue::<serde_json::error::ErrorCode>
+
+Check 70: std::ptr::drop_glue::<serde_json::error::ErrorCode>.pointer_dereference.3
+	 - Status: SUCCESS
+	 - Description: "dereference failure: deallocated dynamic object"
+	 - Location: ../../../runner/.rustup/toolchains/nightly-2026-08-21-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/ptr/mod.rs:848:1 in function std::ptr::drop_glue::<serde_json::error::ErrorCode>
+
+Check 71: std::ptr::drop_glue::<serde_json::error::ErrorCode>.pointer_dereference.4
+	 - Status: SUCCESS
+	 - Description: "dereference failure: dead object"
+	 - Location: ../../../runner/.rustup/toolchains/nightly-2026-08-21-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/ptr/mod.rs:848:1 in function std::ptr::drop_glue::<serde_json::error::ErrorCode>
+
+Check 72: std::ptr::drop_glue::<serde_json::error::ErrorCode>.pointer_dereference.5
+	 - Status: SUCCESS
+	 - Description: "dereference failure: pointer outside object bounds"
+	 - Location: ../../../runner/.rustup/toolchains/nightly-2026-08-21-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/ptr/mod.rs:848:1 in function std::ptr::drop_glue::<serde_json::error::ErrorCode>
+
+Check 73: std::ptr::drop_glue::<serde_json::error::ErrorCode>.pointer_dereference.6
+	 - Status: SUCCESS
+	 - Description: "dereference failure: invalid integer address"
+	 - Location: ../../../runner/.rustup/toolchains/nightly-2026-08-21-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/ptr/mod.rs:848:1 in function std::ptr::drop_glue::<serde_json::error::ErrorCode>
+
+Check 74: std::ptr::drop_glue::<production_proof::verdict::VerdictError>.pointer_dereference.1
+	 - Status: SUCCESS
+	 - Description: "dereference failure: pointer NULL"
+	 - Location: ../../../runner/.rustup/toolchains/nightly-2026-08-21-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/ptr/mod.rs:848:1 in function std::ptr::drop_glue::<production_proof::verdict::VerdictError>
+
+Check 75: std::ptr::drop_glue::<production_proof::verdict::VerdictError>.pointer_dereference.2
+	 - Status: SUCCESS
+	 - Description: "dereference failure: pointer invalid"
+	 - Location: ../../../runner/.rustup/toolchains/nightly-2026-08-21-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/ptr/mod.rs:848:1 in function std::ptr::drop_glue::<production_proof::verdict::VerdictError>
+
+Check 76: std::ptr::drop_glue::<production_proof::verdict::VerdictError>.pointer_dereference.3
+	 - Status: SUCCESS
+	 - Description: "dereference failure: deallocated dynamic object"
+	 - Location: ../../../runner/.rustup/toolchains/nightly-2026-08-21-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/ptr/mod.rs:848:1 in function std::ptr::drop_glue::<production_proof::verdict::VerdictError>
+
+Check 77: std::ptr::drop_glue::<production_proof::verdict::VerdictError>.pointer_dereference.4
+	 - Status: SUCCESS
+	 - Description: "dereference failure: dead object"
+	 - Location: ../../../runner/.rustup/toolchains/nightly-2026-08-21-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/ptr/mod.rs:848:1 in function std::ptr::drop_glue::<production_proof::verdict::VerdictError>
+
+Check 78: std::ptr::drop_glue::<production_proof::verdict::VerdictError>.pointer_dereference.5
+	 - Status: SUCCESS
+	 - Description: "dereference failure: pointer outside object bounds"
+	 - Location: ../../../runner/.rustup/toolchains/nightly-2026-08-21-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/ptr/mod.rs:848:1 in function std::ptr::drop_glue::<production_proof::verdict::VerdictError>
+
+Check 79: std::ptr::drop_glue::<production_proof::verdict::VerdictError>.pointer_dereference.6
+	 - Status: SUCCESS
+	 - Description: "dereference failure: invalid integer address"
+	 - Location: ../../../runner/.rustup/toolchains/nightly-2026-08-21-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/ptr/mod.rs:848:1 in function std::ptr::drop_glue::<production_proof::verdict::VerdictError>
+
+Check 80: std::result::Result::<u64, production_proof::verdict::VerdictError>::is_ok.pointer_dereference.1
+	 - Status: SUCCESS
+	 - Description: "dereference failure: pointer NULL"
+	 - Location: ../../../runner/.rustup/toolchains/nightly-2026-08-21-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/result.rs:595:18 in function std::result::Result::<u64, production_proof::verdict::VerdictError>::is_ok
+
+Check 81: std::result::Result::<u64, production_proof::verdict::VerdictError>::is_ok.pointer_dereference.2
+	 - Status: SUCCESS
+	 - Description: "dereference failure: pointer invalid"
+	 - Location: ../../../runner/.rustup/toolchains/nightly-2026-08-21-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/result.rs:595:18 in function std::result::Result::<u64, production_proof::verdict::VerdictError>::is_ok
+
+Check 82: std::result::Result::<u64, production_proof::verdict::VerdictError>::is_ok.pointer_dereference.3
+	 - Status: SUCCESS
+	 - Description: "dereference failure: deallocated dynamic object"
+	 - Location: ../../../runner/.rustup/toolchains/nightly-2026-08-21-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/result.rs:595:18 in function std::result::Result::<u64, production_proof::verdict::VerdictError>::is_ok
+
+Check 83: std::result::Result::<u64, production_proof::verdict::VerdictError>::is_ok.pointer_dereference.4
+	 - Status: SUCCESS
+	 - Description: "dereference failure: dead object"
+	 - Location: ../../../runner/.rustup/toolchains/nightly-2026-08-21-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/result.rs:595:18 in function std::result::Result::<u64, production_proof::verdict::VerdictError>::is_ok
+
+Check 84: std::result::Result::<u64, production_proof::verdict::VerdictError>::is_ok.pointer_dereference.5
+	 - Status: SUCCESS
+	 - Description: "dereference failure: pointer outside object bounds"
+	 - Location: ../../../runner/.rustup/toolchains/nightly-2026-08-21-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/result.rs:595:18 in function std::result::Result::<u64, production_proof::verdict::VerdictError>::is_ok
+
+Check 85: std::result::Result::<u64, production_proof::verdict::VerdictError>::is_ok.pointer_dereference.6
+	 - Status: SUCCESS
+	 - Description: "dereference failure: invalid integer address"
+	 - Location: ../../../runner/.rustup/toolchains/nightly-2026-08-21-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/result.rs:595:18 in function std::result::Result::<u64, production_proof::verdict::VerdictError>::is_ok
+
+Check 86: std::alloc::Layout::size.pointer_dereference.1
+	 - Status: SUCCESS
+	 - Description: "dereference failure: pointer NULL"
+	 - Location: ../../../runner/.rustup/toolchains/nightly-2026-08-21-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/alloc/layout.rs:176:9 in function std::alloc::Layout::size
+
+Check 87: std::alloc::Layout::size.pointer_dereference.2
+	 - Status: SUCCESS
+	 - Description: "dereference failure: pointer invalid"
+	 - Location: ../../../runner/.rustup/toolchains/nightly-2026-08-21-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/alloc/layout.rs:176:9 in function std::alloc::Layout::size
+
+Check 88: std::alloc::Layout::size.pointer_dereference.3
+	 - Status: SUCCESS
+	 - Description: "dereference failure: deallocated dynamic object"
+	 - Location: ../../../runner/.rustup/toolchains/nightly-2026-08-21-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/alloc/layout.rs:176:9 in function std::alloc::Layout::size
+
+Check 89: std::alloc::Layout::size.pointer_dereference.4
+	 - Status: SUCCESS
+	 - Description: "dereference failure: dead object"
+	 - Location: ../../../runner/.rustup/toolchains/nightly-2026-08-21-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/alloc/layout.rs:176:9 in function std::alloc::Layout::size
+
+Check 90: std::alloc::Layout::size.pointer_dereference.5
+	 - Status: SUCCESS
+	 - Description: "dereference failure: pointer outside object bounds"
+	 - Location: ../../../runner/.rustup/toolchains/nightly-2026-08-21-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/alloc/layout.rs:176:9 in function std::alloc::Layout::size
+
+Check 91: std::alloc::Layout::size.pointer_dereference.6
+	 - Status: SUCCESS
+	 - Description: "dereference failure: invalid integer address"
+	 - Location: ../../../runner/.rustup/toolchains/nightly-2026-08-21-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/alloc/layout.rs:176:9 in function std::alloc::Layout::size
+
+Check 92: std::alloc::Layout::alignment.pointer_dereference.1
+	 - Status: SUCCESS
+	 - Description: "dereference failure: pointer NULL"
+	 - Location: ../../../runner/.rustup/toolchains/nightly-2026-08-21-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/alloc/layout.rs:198:9 in function std::alloc::Layout::alignment
+
+Check 93: std::alloc::Layout::alignment.pointer_dereference.2
+	 - Status: SUCCESS
+	 - Description: "dereference failure: pointer invalid"
+	 - Location: ../../../runner/.rustup/toolchains/nightly-2026-08-21-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/alloc/layout.rs:198:9 in function std::alloc::Layout::alignment
+
+Check 94: std::alloc::Layout::alignment.pointer_dereference.3
+	 - Status: SUCCESS
+	 - Description: "dereference failure: deallocated dynamic object"
+	 - Location: ../../../runner/.rustup/toolchains/nightly-2026-08-21-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/alloc/layout.rs:198:9 in function std::alloc::Layout::alignment
+
+Check 95: std::alloc::Layout::alignment.pointer_dereference.4
+	 - Status: SUCCESS
+	 - Description: "dereference failure: dead object"
+	 - Location: ../../../runner/.rustup/toolchains/nightly-2026-08-21-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/alloc/layout.rs:198:9 in function std::alloc::Layout::alignment
+
+Check 96: std::alloc::Layout::alignment.pointer_dereference.5
+	 - Status: SUCCESS
+	 - Description: "dereference failure: pointer outside object bounds"
+	 - Location: ../../../runner/.rustup/toolchains/nightly-2026-08-21-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/alloc/layout.rs:198:9 in function std::alloc::Layout::alignment
+
+Check 97: std::alloc::Layout::alignment.pointer_dereference.6
+	 - Status: SUCCESS
+	 - Description: "dereference failure: invalid integer address"
+	 - Location: ../../../runner/.rustup/toolchains/nightly-2026-08-21-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/alloc/layout.rs:198:9 in function std::alloc::Layout::alignment
+
+Check 98: std::ptr::NonNull::<core::io::Custom>::as_ref::<'_>.pointer_dereference.1
+	 - Status: SUCCESS
+	 - Description: "dereference failure: pointer NULL"
+	 - Location: ../../../runner/.rustup/toolchains/nightly-2026-08-21-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/ptr/non_null.rs:454:20 in function std::ptr::NonNull::<core::io::Custom>::as_ref::<'_>
+
+Check 99: std::ptr::NonNull::<core::io::Custom>::as_ref::<'_>.pointer_dereference.2
+	 - Status: SUCCESS
+	 - Description: "dereference failure: pointer invalid"
+	 - Location: ../../../runner/.rustup/toolchains/nightly-2026-08-21-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/ptr/non_null.rs:454:20 in function std::ptr::NonNull::<core::io::Custom>::as_ref::<'_>
+
+Check 100: std::ptr::NonNull::<core::io::Custom>::as_ref::<'_>.pointer_dereference.3
+	 - Status: SUCCESS
+	 - Description: "dereference failure: deallocated dynamic object"
+	 - Location: ../../../runner/.rustup/toolchains/nightly-2026-08-21-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/ptr/non_null.rs:454:20 in function std::ptr::NonNull::<core::io::Custom>::as_ref::<'_>
+
+Check 101: std::ptr::NonNull::<core::io::Custom>::as_ref::<'_>.pointer_dereference.4
+	 - Status: SUCCESS
+	 - Description: "dereference failure: dead object"
+	 - Location: ../../../runner/.rustup/toolchains/nightly-2026-08-21-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/ptr/non_null.rs:454:20 in function std::ptr::NonNull::<core::io::Custom>::as_ref::<'_>
+
+Check 102: std::ptr::NonNull::<core::io::Custom>::as_ref::<'_>.pointer_dereference.5
+	 - Status: SUCCESS
+	 - Description: "dereference failure: pointer outside object bounds"
+	 - Location: ../../../runner/.rustup/toolchains/nightly-2026-08-21-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/ptr/non_null.rs:454:20 in function std::ptr::NonNull::<core::io::Custom>::as_ref::<'_>
+
+Check 103: std::ptr::NonNull::<core::io::Custom>::as_ref::<'_>.pointer_dereference.6
+	 - Status: SUCCESS
+	 - Description: "dereference failure: invalid integer address"
+	 - Location: ../../../runner/.rustup/toolchains/nightly-2026-08-21-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/ptr/non_null.rs:454:20 in function std::ptr::NonNull::<core::io::Custom>::as_ref::<'_>
+
+Check 104: std::io::ErrorKind::from_prim.pointer_dereference.1
+	 - Status: SUCCESS
+	 - Description: "dereference failure: dead object"
+	 - Location: ../../../runner/.rustup/toolchains/nightly-2026-08-21-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/io/error.rs:1074:28 in function std::io::ErrorKind::from_prim
+
+Check 105: std::io::ErrorKind::from_prim.pointer_dereference.2
+	 - Status: SUCCESS
+	 - Description: "dereference failure: pointer outside object bounds"
+	 - Location: ../../../runner/.rustup/toolchains/nightly-2026-08-21-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/io/error.rs:1074:28 in function std::io::ErrorKind::from_prim
+
+Check 106: std::io::ErrorKind::from_prim.pointer_dereference.3
+	 - Status: SUCCESS
+	 - Description: "dereference failure: dead object"
+	 - Location: ../../../runner/.rustup/toolchains/nightly-2026-08-21-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/io/error.rs:1074:28 in function std::io::ErrorKind::from_prim
+
+Check 107: std::io::ErrorKind::from_prim.pointer_dereference.4
+	 - Status: SUCCESS
+	 - Description: "dereference failure: pointer outside object bounds"
+	 - Location: ../../../runner/.rustup/toolchains/nightly-2026-08-21-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/io/error.rs:1074:28 in function std::io::ErrorKind::from_prim
+
+Check 108: std::io::ErrorKind::from_prim.pointer_dereference.5
+	 - Status: SUCCESS
+	 - Description: "dereference failure: dead object"
+	 - Location: ../../../runner/.rustup/toolchains/nightly-2026-08-21-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/io/error.rs:1074:28 in function std::io::ErrorKind::from_prim
+
+Check 109: std::io::ErrorKind::from_prim.pointer_dereference.6
+	 - Status: SUCCESS
+	 - Description: "dereference failure: pointer outside object bounds"
+	 - Location: ../../../runner/.rustup/toolchains/nightly-2026-08-21-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/io/error.rs:1074:28 in function std::io::ErrorKind::from_prim
+
+Check 110: std::io::ErrorKind::from_prim.pointer_dereference.7
+	 - Status: SUCCESS
+	 - Description: "dereference failure: dead object"
+	 - Location: ../../../runner/.rustup/toolchains/nightly-2026-08-21-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/io/error.rs:1074:28 in function std::io::ErrorKind::from_prim
+
+Check 111: std::io::ErrorKind::from_prim.pointer_dereference.8
+	 - Status: SUCCESS
+	 - Description: "dereference failure: pointer outside object bounds"
+	 - Location: ../../../runner/.rustup/toolchains/nightly-2026-08-21-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/io/error.rs:1074:28 in function std::io::ErrorKind::from_prim
+
+Check 112: std::io::ErrorKind::from_prim.pointer_dereference.9
+	 - Status: SUCCESS
+	 - Description: "dereference failure: dead object"
+	 - Location: ../../../runner/.rustup/toolchains/nightly-2026-08-21-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/io/error.rs:1074:28 in function std::io::ErrorKind::from_prim
+
+Check 113: std::io::ErrorKind::from_prim.pointer_dereference.10
+	 - Status: SUCCESS
+	 - Description: "dereference failure: pointer outside object bounds"
+	 - Location: ../../../runner/.rustup/toolchains/nightly-2026-08-21-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/io/error.rs:1074:28 in function std::io::ErrorKind::from_prim
+
+Check 114: std::io::ErrorKind::from_prim.pointer_dereference.11
+	 - Status: SUCCESS
+	 - Description: "dereference failure: dead object"
+	 - Location: ../../../runner/.rustup/toolchains/nightly-2026-08-21-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/io/error.rs:1074:28 in function std::io::ErrorKind::from_prim
+
+Check 115: std::io::ErrorKind::from_prim.pointer_dereference.12
+	 - Status: SUCCESS
+	 - Description: "dereference failure: pointer outside object bounds"
+	 - Location: ../../../runner/.rustup/toolchains/nightly-2026-08-21-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/io/error.rs:1074:28 in function std::io::ErrorKind::from_prim
+
+Check 116: std::io::ErrorKind::from_prim.pointer_dereference.13
+	 - Status: SUCCESS
+	 - Description: "dereference failure: dead object"
+	 - Location: ../../../runner/.rustup/toolchains/nightly-2026-08-21-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/io/error.rs:1074:28 in function std::io::ErrorKind::from_prim
+
+Check 117: std::io::ErrorKind::from_prim.pointer_dereference.14
+	 - Status: SUCCESS
+	 - Description: "dereference failure: pointer outside object bounds"
+	 - Location: ../../../runner/.rustup/toolchains/nightly-2026-08-21-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/io/error.rs:1074:28 in function std::io::ErrorKind::from_prim
+
+Check 118: std::io::ErrorKind::from_prim.pointer_dereference.15
+	 - Status: SUCCESS
+	 - Description: "dereference failure: dead object"
+	 - Location: ../../../runner/.rustup/toolchains/nightly-2026-08-21-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/io/error.rs:1074:28 in function std::io::ErrorKind::from_prim
+
+Check 119: std::io::ErrorKind::from_prim.pointer_dereference.16
+	 - Status: SUCCESS
+	 - Description: "dereference failure: pointer outside object bounds"
+	 - Location: ../../../runner/.rustup/toolchains/nightly-2026-08-21-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/io/error.rs:1074:28 in function std::io::ErrorKind::from_prim
+
+Check 120: std::io::ErrorKind::from_prim.pointer_dereference.17
+	 - Status: SUCCESS
+	 - Description: "dereference failure: dead object"
+	 - Location: ../../../runner/.rustup/toolchains/nightly-2026-08-21-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/io/error.rs:1074:28 in function std::io::ErrorKind::from_prim
+
+Check 121: std::io::ErrorKind::from_prim.pointer_dereference.18
+	 - Status: SUCCESS
+	 - Description: "dereference failure: pointer outside object bounds"
+	 - Location: ../../../runner/.rustup/toolchains/nightly-2026-08-21-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/io/error.rs:1074:28 in function std::io::ErrorKind::from_prim
+
+Check 122: std::io::ErrorKind::from_prim.pointer_dereference.19
+	 - Status: SUCCESS
+	 - Description: "dereference failure: dead object"
+	 - Location: ../../../runner/.rustup/toolchains/nightly-2026-08-21-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/io/error.rs:1074:28 in function std::io::ErrorKind::from_prim
+
+Check 123: std::io::ErrorKind::from_prim.pointer_dereference.20
+	 - Status: SUCCESS
+	 - Description: "dereference failure: pointer outside object bounds"
+	 - Location: ../../../runner/.rustup/toolchains/nightly-2026-08-21-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/io/error.rs:1074:28 in function std::io::ErrorKind::from_prim
+
+Check 124: std::io::ErrorKind::from_prim.pointer_dereference.21
+	 - Status: SUCCESS
+	 - Description: "dereference failure: dead object"
+	 - Location: ../../../runner/.rustup/toolchains/nightly-2026-08-21-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/io/error.rs:1074:28 in function std::io::ErrorKind::from_prim
+
+Check 125: std::io::ErrorKind::from_prim.pointer_dereference.22
+	 - Status: SUCCESS
+	 - Description: "dereference failure: pointer outside object bounds"
+	 - Location: ../../../runner/.rustup/toolchains/nightly-2026-08-21-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/io/error.rs:1074:28 in function std::io::ErrorKind::from_prim
+
+Check 126: std::io::ErrorKind::from_prim.pointer_dereference.23
+	 - Status: SUCCESS
+	 - Description: "dereference failure: dead object"
+	 - Location: ../../../runner/.rustup/toolchains/nightly-2026-08-21-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/io/error.rs:1074:28 in function std::io::ErrorKind::from_prim
+
+Check 127: std::io::ErrorKind::from_prim.pointer_dereference.24
+	 - Status: SUCCESS
+	 - Description: "dereference failure: pointer outside object bounds"
+	 - Location: ../../../runner/.rustup/toolchains/nightly-2026-08-21-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/io/error.rs:1074:28 in function std::io::ErrorKind::from_prim
+
+Check 128: std::io::ErrorKind::from_prim.pointer_dereference.25
+	 - Status: SUCCESS
+	 - Description: "dereference failure: dead object"
+	 - Location: ../../../runner/.rustup/toolchains/nightly-2026-08-21-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/io/error.rs:1074:28 in function std::io::ErrorKind::from_prim
+
+Check 129: std::io::ErrorKind::from_prim.pointer_dereference.26
+	 - Status: SUCCESS
+	 - Description: "dereference failure: pointer outside object bounds"
+	 - Location: ../../../runner/.rustup/toolchains/nightly-2026-08-21-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/io/error.rs:1074:28 in function std::io::ErrorKind::from_prim
+
+Check 130: std::io::ErrorKind::from_prim.pointer_dereference.27
+	 - Status: SUCCESS
+	 - Description: "dereference failure: dead object"
+	 - Location: ../../../runner/.rustup/toolchains/nightly-2026-08-21-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/io/error.rs:1074:28 in function std::io::ErrorKind::from_prim
+
+Check 131: std::io::ErrorKind::from_prim.pointer_dereference.28
+	 - Status: SUCCESS
+	 - Description: "dereference failure: pointer outside object bounds"
+	 - Location: ../../../runner/.rustup/toolchains/nightly-2026-08-21-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/io/error.rs:1074:28 in function std::io::ErrorKind::from_prim
+
+Check 132: std::io::ErrorKind::from_prim.pointer_dereference.29
+	 - Status: SUCCESS
+	 - Description: "dereference failure: dead object"
+	 - Location: ../../../runner/.rustup/toolchains/nightly-2026-08-21-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/io/error.rs:1074:28 in function std::io::ErrorKind::from_prim
+
+Check 133: std::io::ErrorKind::from_prim.pointer_dereference.30
+	 - Status: SUCCESS
+	 - Description: "dereference failure: pointer outside object bounds"
+	 - Location: ../../../runner/.rustup/toolchains/nightly-2026-08-21-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/io/error.rs:1074:28 in function std::io::ErrorKind::from_prim
+
+Check 134: std::io::ErrorKind::from_prim.pointer_dereference.31
+	 - Status: SUCCESS
+	 - Description: "dereference failure: dead object"
+	 - Location: ../../../runner/.rustup/toolchains/nightly-2026-08-21-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/io/error.rs:1074:28 in function std::io::ErrorKind::from_prim
+
+Check 135: std::io::ErrorKind::from_prim.pointer_dereference.32
+	 - Status: SUCCESS
+	 - Description: "dereference failure: pointer outside object bounds"
+	 - Location: ../../../runner/.rustup/toolchains/nightly-2026-08-21-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/io/error.rs:1074:28 in function std::io::ErrorKind::from_prim
+
+Check 136: std::io::ErrorKind::from_prim.pointer_dereference.33
+	 - Status: SUCCESS
+	 - Description: "dereference failure: dead object"
+	 - Location: ../../../runner/.rustup/toolchains/nightly-2026-08-21-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/io/error.rs:1074:28 in function std::io::ErrorKind::from_prim
+
+Check 137: std::io::ErrorKind::from_prim.pointer_dereference.34
+	 - Status: SUCCESS
+	 - Description: "dereference failure: pointer outside object bounds"
+	 - Location: ../../../runner/.rustup/toolchains/nightly-2026-08-21-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/io/error.rs:1074:28 in function std::io::ErrorKind::from_prim
+
+Check 138: std::io::ErrorKind::from_prim.pointer_dereference.35
+	 - Status: SUCCESS
+	 - Description: "dereference failure: dead object"
+	 - Location: ../../../runner/.rustup/toolchains/nightly-2026-08-21-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/io/error.rs:1074:28 in function std::io::ErrorKind::from_prim
+
+Check 139: std::io::ErrorKind::from_prim.pointer_dereference.36
+	 - Status: SUCCESS
+	 - Description: "dereference failure: pointer outside object bounds"
+	 - Location: ../../../runner/.rustup/toolchains/nightly-2026-08-21-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/io/error.rs:1074:28 in function std::io::ErrorKind::from_prim
+
+Check 140: std::io::ErrorKind::from_prim.pointer_dereference.37
+	 - Status: SUCCESS
+	 - Description: "dereference failure: dead object"
+	 - Location: ../../../runner/.rustup/toolchains/nightly-2026-08-21-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/io/error.rs:1074:28 in function std::io::ErrorKind::from_prim
+
+Check 141: std::io::ErrorKind::from_prim.pointer_dereference.38
+	 - Status: SUCCESS
+	 - Description: "dereference failure: pointer outside object bounds"
+	 - Location: ../../../runner/.rustup/toolchains/nightly-2026-08-21-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/io/error.rs:1074:28 in function std::io::ErrorKind::from_prim
+
+Check 142: std::io::ErrorKind::from_prim.pointer_dereference.39
+	 - Status: SUCCESS
+	 - Description: "dereference failure: dead object"
+	 - Location: ../../../runner/.rustup/toolchains/nightly-2026-08-21-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/io/error.rs:1074:28 in function std::io::ErrorKind::from_prim
+
+Check 143: std::io::ErrorKind::from_prim.pointer_dereference.40
+	 - Status: SUCCESS
+	 - Description: "dereference failure: pointer outside object bounds"
+	 - Location: ../../../runner/.rustup/toolchains/nightly-2026-08-21-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/io/error.rs:1074:28 in function std::io::ErrorKind::from_prim
+
+Check 144: std::io::ErrorKind::from_prim.pointer_dereference.41
+	 - Status: SUCCESS
+	 - Description: "dereference failure: dead object"
+	 - Location: ../../../runner/.rustup/toolchains/nightly-2026-08-21-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/io/error.rs:1074:28 in function std::io::ErrorKind::from_prim
+
+Check 145: std::io::ErrorKind::from_prim.pointer_dereference.42
+	 - Status: SUCCESS
+	 - Description: "dereference failure: pointer outside object bounds"
+	 - Location: ../../../runner/.rustup/toolchains/nightly-2026-08-21-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/io/error.rs:1074:28 in function std::io::ErrorKind::from_prim
+
+Check 146: std::io::ErrorKind::from_prim.pointer_dereference.43
+	 - Status: SUCCESS
+	 - Description: "dereference failure: dead object"
+	 - Location: ../../../runner/.rustup/toolchains/nightly-2026-08-21-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/io/error.rs:1074:28 in function std::io::ErrorKind::from_prim
+
+Check 147: std::io::ErrorKind::from_prim.pointer_dereference.44
+	 - Status: SUCCESS
+	 - Description: "dereference failure: pointer outside object bounds"
+	 - Location: ../../../runner/.rustup/toolchains/nightly-2026-08-21-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/io/error.rs:1074:28 in function std::io::ErrorKind::from_prim
+
+Check 148: std::io::ErrorKind::from_prim.pointer_dereference.45
+	 - Status: SUCCESS
+	 - Description: "dereference failure: dead object"
+	 - Location: ../../../runner/.rustup/toolchains/nightly-2026-08-21-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/io/error.rs:1074:28 in function std::io::ErrorKind::from_prim
+
+Check 149: std::io::ErrorKind::from_prim.pointer_dereference.46
+	 - Status: SUCCESS
+	 - Description: "dereference failure: pointer outside object bounds"
+	 - Location: ../../../runner/.rustup/toolchains/nightly-2026-08-21-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/io/error.rs:1074:28 in function std::io::ErrorKind::from_prim
+
+Check 150: std::io::ErrorKind::from_prim.pointer_dereference.47
+	 - Status: SUCCESS
+	 - Description: "dereference failure: dead object"
+	 - Location: ../../../runner/.rustup/toolchains/nightly-2026-08-21-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/io/error.rs:1074:28 in function std::io::ErrorKind::from_prim
+
+Check 151: std::io::ErrorKind::from_prim.pointer_dereference.48
+	 - Status: SUCCESS
+	 - Description: "dereference failure: pointer outside object bounds"
+	 - Location: ../../../runner/.rustup/toolchains/nightly-2026-08-21-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/io/error.rs:1074:28 in function std::io::ErrorKind::from_prim
+
+Check 152: std::io::ErrorKind::from_prim.pointer_dereference.49
+	 - Status: SUCCESS
+	 - Description: "dereference failure: dead object"
+	 - Location: ../../../runner/.rustup/toolchains/nightly-2026-08-21-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/io/error.rs:1074:28 in function std::io::ErrorKind::from_prim
+
+Check 153: std::io::ErrorKind::from_prim.pointer_dereference.50
+	 - Status: SUCCESS
+	 - Description: "dereference failure: pointer outside object bounds"
+	 - Location: ../../../runner/.rustup/toolchains/nightly-2026-08-21-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/io/error.rs:1074:28 in function std::io::ErrorKind::from_prim
+
+Check 154: std::io::ErrorKind::from_prim.pointer_dereference.51
+	 - Status: SUCCESS
+	 - Description: "dereference failure: dead object"
+	 - Location: ../../../runner/.rustup/toolchains/nightly-2026-08-21-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/io/error.rs:1074:28 in function std::io::ErrorKind::from_prim
+
+Check 155: std::io::ErrorKind::from_prim.pointer_dereference.52
+	 - Status: SUCCESS
+	 - Description: "dereference failure: pointer outside object bounds"
+	 - Location: ../../../runner/.rustup/toolchains/nightly-2026-08-21-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/io/error.rs:1074:28 in function std::io::ErrorKind::from_prim
+
+Check 156: std::io::ErrorKind::from_prim.pointer_dereference.53
+	 - Status: SUCCESS
+	 - Description: "dereference failure: dead object"
+	 - Location: ../../../runner/.rustup/toolchains/nightly-2026-08-21-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/io/error.rs:1074:28 in function std::io::ErrorKind::from_prim
+
+Check 157: std::io::ErrorKind::from_prim.pointer_dereference.54
+	 - Status: SUCCESS
+	 - Description: "dereference failure: pointer outside object bounds"
+	 - Location: ../../../runner/.rustup/toolchains/nightly-2026-08-21-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/io/error.rs:1074:28 in function std::io::ErrorKind::from_prim
+
+Check 158: std::io::ErrorKind::from_prim.pointer_dereference.55
+	 - Status: SUCCESS
+	 - Description: "dereference failure: dead object"
+	 - Location: ../../../runner/.rustup/toolchains/nightly-2026-08-21-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/io/error.rs:1074:28 in function std::io::ErrorKind::from_prim
+
+Check 159: std::io::ErrorKind::from_prim.pointer_dereference.56
+	 - Status: SUCCESS
+	 - Description: "dereference failure: pointer outside object bounds"
+	 - Location: ../../../runner/.rustup/toolchains/nightly-2026-08-21-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/io/error.rs:1074:28 in function std::io::ErrorKind::from_prim
+
+Check 160: std::io::ErrorKind::from_prim.pointer_dereference.57
+	 - Status: SUCCESS
+	 - Description: "dereference failure: dead object"
+	 - Location: ../../../runner/.rustup/toolchains/nightly-2026-08-21-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/io/error.rs:1074:28 in function std::io::ErrorKind::from_prim
+
+Check 161: std::io::ErrorKind::from_prim.pointer_dereference.58
+	 - Status: SUCCESS
+	 - Description: "dereference failure: pointer outside object bounds"
+	 - Location: ../../../runner/.rustup/toolchains/nightly-2026-08-21-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/io/error.rs:1074:28 in function std::io::ErrorKind::from_prim
+
+Check 162: std::io::ErrorKind::from_prim.pointer_dereference.59
+	 - Status: SUCCESS
+	 - Description: "dereference failure: dead object"
+	 - Location: ../../../runner/.rustup/toolchains/nightly-2026-08-21-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/io/error.rs:1074:28 in function std::io::ErrorKind::from_prim
+
+Check 163: std::io::ErrorKind::from_prim.pointer_dereference.60
+	 - Status: SUCCESS
+	 - Description: "dereference failure: pointer outside object bounds"
+	 - Location: ../../../runner/.rustup/toolchains/nightly-2026-08-21-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/io/error.rs:1074:28 in function std::io::ErrorKind::from_prim
+
+Check 164: std::io::ErrorKind::from_prim.pointer_dereference.61
+	 - Status: SUCCESS
+	 - Description: "dereference failure: dead object"
+	 - Location: ../../../runner/.rustup/toolchains/nightly-2026-08-21-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/io/error.rs:1074:28 in function std::io::ErrorKind::from_prim
+
+Check 165: std::io::ErrorKind::from_prim.pointer_dereference.62
+	 - Status: SUCCESS
+	 - Description: "dereference failure: pointer outside object bounds"
+	 - Location: ../../../runner/.rustup/toolchains/nightly-2026-08-21-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/io/error.rs:1074:28 in function std::io::ErrorKind::from_prim
+
+Check 166: std::io::ErrorKind::from_prim.pointer_dereference.63
+	 - Status: SUCCESS
+	 - Description: "dereference failure: dead object"
+	 - Location: ../../../runner/.rustup/toolchains/nightly-2026-08-21-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/io/error.rs:1074:28 in function std::io::ErrorKind::from_prim
+
+Check 167: std::io::ErrorKind::from_prim.pointer_dereference.64
+	 - Status: SUCCESS
+	 - Description: "dereference failure: pointer outside object bounds"
+	 - Location: ../../../runner/.rustup/toolchains/nightly-2026-08-21-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/io/error.rs:1074:28 in function std::io::ErrorKind::from_prim
+
+Check 168: std::io::ErrorKind::from_prim.pointer_dereference.65
+	 - Status: SUCCESS
+	 - Description: "dereference failure: dead object"
+	 - Location: ../../../runner/.rustup/toolchains/nightly-2026-08-21-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/io/error.rs:1074:28 in function std::io::ErrorKind::from_prim
+
+Check 169: std::io::ErrorKind::from_prim.pointer_dereference.66
+	 - Status: SUCCESS
+	 - Description: "dereference failure: pointer outside object bounds"
+	 - Location: ../../../runner/.rustup/toolchains/nightly-2026-08-21-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/io/error.rs:1074:28 in function std::io::ErrorKind::from_prim
+
+Check 170: std::io::ErrorKind::from_prim.pointer_dereference.67
+	 - Status: SUCCESS
+	 - Description: "dereference failure: dead object"
+	 - Location: ../../../runner/.rustup/toolchains/nightly-2026-08-21-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/io/error.rs:1074:28 in function std::io::ErrorKind::from_prim
+
+Check 171: std::io::ErrorKind::from_prim.pointer_dereference.68
+	 - Status: SUCCESS
+	 - Description: "dereference failure: pointer outside object bounds"
+	 - Location: ../../../runner/.rustup/toolchains/nightly-2026-08-21-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/io/error.rs:1074:28 in function std::io::ErrorKind::from_prim
+
+Check 172: std::io::ErrorKind::from_prim.pointer_dereference.69
+	 - Status: SUCCESS
+	 - Description: "dereference failure: dead object"
+	 - Location: ../../../runner/.rustup/toolchains/nightly-2026-08-21-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/io/error.rs:1074:28 in function std::io::ErrorKind::from_prim
+
+Check 173: std::io::ErrorKind::from_prim.pointer_dereference.70
+	 - Status: SUCCESS
+	 - Description: "dereference failure: pointer outside object bounds"
+	 - Location: ../../../runner/.rustup/toolchains/nightly-2026-08-21-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/io/error.rs:1074:28 in function std::io::ErrorKind::from_prim
+
+Check 174: std::io::ErrorKind::from_prim.pointer_dereference.71
+	 - Status: SUCCESS
+	 - Description: "dereference failure: dead object"
+	 - Location: ../../../runner/.rustup/toolchains/nightly-2026-08-21-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/io/error.rs:1074:28 in function std::io::ErrorKind::from_prim
+
+Check 175: std::io::ErrorKind::from_prim.pointer_dereference.72
+	 - Status: SUCCESS
+	 - Description: "dereference failure: pointer outside object bounds"
+	 - Location: ../../../runner/.rustup/toolchains/nightly-2026-08-21-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/io/error.rs:1074:28 in function std::io::ErrorKind::from_prim
+
+Check 176: std::io::ErrorKind::from_prim.pointer_dereference.73
+	 - Status: SUCCESS
+	 - Description: "dereference failure: dead object"
+	 - Location: ../../../runner/.rustup/toolchains/nightly-2026-08-21-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/io/error.rs:1074:28 in function std::io::ErrorKind::from_prim
+
+Check 177: std::io::ErrorKind::from_prim.pointer_dereference.74
+	 - Status: SUCCESS
+	 - Description: "dereference failure: pointer outside object bounds"
+	 - Location: ../../../runner/.rustup/toolchains/nightly-2026-08-21-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/io/error.rs:1074:28 in function std::io::ErrorKind::from_prim
+
+Check 178: std::io::ErrorKind::from_prim.pointer_dereference.75
+	 - Status: SUCCESS
+	 - Description: "dereference failure: dead object"
+	 - Location: ../../../runner/.rustup/toolchains/nightly-2026-08-21-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/io/error.rs:1074:28 in function std::io::ErrorKind::from_prim
+
+Check 179: std::io::ErrorKind::from_prim.pointer_dereference.76
+	 - Status: SUCCESS
+	 - Description: "dereference failure: pointer outside object bounds"
+	 - Location: ../../../runner/.rustup/toolchains/nightly-2026-08-21-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/io/error.rs:1074:28 in function std::io::ErrorKind::from_prim
+
+Check 180: std::io::ErrorKind::from_prim.pointer_dereference.77
+	 - Status: SUCCESS
+	 - Description: "dereference failure: dead object"
+	 - Location: ../../../runner/.rustup/toolchains/nightly-2026-08-21-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/io/error.rs:1074:28 in function std::io::ErrorKind::from_prim
+
+Check 181: std::io::ErrorKind::from_prim.pointer_dereference.78
+	 - Status: SUCCESS
+	 - Description: "dereference failure: pointer outside object bounds"
+	 - Location: ../../../runner/.rustup/toolchains/nightly-2026-08-21-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/io/error.rs:1074:28 in function std::io::ErrorKind::from_prim
+
+Check 182: std::io::ErrorKind::from_prim.pointer_dereference.79
+	 - Status: SUCCESS
+	 - Description: "dereference failure: dead object"
+	 - Location: ../../../runner/.rustup/toolchains/nightly-2026-08-21-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/io/error.rs:1074:28 in function std::io::ErrorKind::from_prim
+
+Check 183: std::io::ErrorKind::from_prim.pointer_dereference.80
+	 - Status: SUCCESS
+	 - Description: "dereference failure: pointer outside object bounds"
+	 - Location: ../../../runner/.rustup/toolchains/nightly-2026-08-21-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/io/error.rs:1074:28 in function std::io::ErrorKind::from_prim
+
+Check 184: std::io::ErrorKind::from_prim.pointer_dereference.81
+	 - Status: SUCCESS
+	 - Description: "dereference failure: dead object"
+	 - Location: ../../../runner/.rustup/toolchains/nightly-2026-08-21-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/io/error.rs:1074:28 in function std::io::ErrorKind::from_prim
+
+Check 185: std::io::ErrorKind::from_prim.pointer_dereference.82
+	 - Status: SUCCESS
+	 - Description: "dereference failure: pointer outside object bounds"
+	 - Location: ../../../runner/.rustup/toolchains/nightly-2026-08-21-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/io/error.rs:1074:28 in function std::io::ErrorKind::from_prim
+
+Check 186: std::io::ErrorKind::from_prim.pointer_dereference.83
+	 - Status: SUCCESS
+	 - Description: "dereference failure: dead object"
+	 - Location: ../../../runner/.rustup/toolchains/nightly-2026-08-21-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/io/error.rs:1074:28 in function std::io::ErrorKind::from_prim
+
+Check 187: std::io::ErrorKind::from_prim.pointer_dereference.84
+	 - Status: SUCCESS
+	 - Description: "dereference failure: pointer outside object bounds"
+	 - Location: ../../../runner/.rustup/toolchains/nightly-2026-08-21-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/io/error.rs:1074:28 in function std::io::ErrorKind::from_prim
+
+Check 188: std::io::ErrorKind::from_prim.pointer_dereference.85
+	 - Status: SUCCESS
+	 - Description: "dereference failure: dead object"
+	 - Location: ../../../runner/.rustup/toolchains/nightly-2026-08-21-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/io/error.rs:1074:28 in function std::io::ErrorKind::from_prim
+
+Check 189: std::io::ErrorKind::from_prim.pointer_dereference.86
+	 - Status: SUCCESS
+	 - Description: "dereference failure: pointer outside object bounds"
+	 - Location: ../../../runner/.rustup/toolchains/nightly-2026-08-21-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/io/error.rs:1074:28 in function std::io::ErrorKind::from_prim
+
+Check 190: std::io::ErrorKind::from_prim.pointer_dereference.87
+	 - Status: SUCCESS
+	 - Description: "dereference failure: dead object"
+	 - Location: ../../../runner/.rustup/toolchains/nightly-2026-08-21-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/io/error.rs:1074:28 in function std::io::ErrorKind::from_prim
+
+Check 191: std::io::ErrorKind::from_prim.pointer_dereference.88
+	 - Status: SUCCESS
+	 - Description: "dereference failure: pointer outside object bounds"
+	 - Location: ../../../runner/.rustup/toolchains/nightly-2026-08-21-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/io/error.rs:1074:28 in function std::io::ErrorKind::from_prim
+
+Check 192: std::io::ErrorKind::from_prim.pointer_dereference.89
+	 - Status: SUCCESS
+	 - Description: "dereference failure: dead object"
+	 - Location: ../../../runner/.rustup/toolchains/nightly-2026-08-21-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/io/error.rs:1075:26 in function std::io::ErrorKind::from_prim
+
+Check 193: production_proof::verdict::require_current.pointer_dereference.1
+	 - Status: SUCCESS
+	 - Description: "dereference failure: dead object"
+	 - Location: crates/titania-lanes/src/production_proof/verdict.rs:138:29 in function production_proof::verdict::require_current
+
+Check 194: production_proof::verdict::require_success.pointer_dereference.1
+	 - Status: SUCCESS
+	 - Description: "dereference failure: dead object"
+	 - Location: crates/titania-lanes/src/production_proof/verdict.rs:130:31 in function production_proof::verdict::require_success
+
+Check 195: production_proof::verdict::decide.pointer_dereference.1
+	 - Status: SUCCESS
+	 - Description: "dereference failure: dead object"
+	 - Location: crates/titania-lanes/src/production_proof/verdict.rs:148:5 in function production_proof::verdict::decide
+
+Check 196: production_proof::verdict::decide.pointer_dereference.2
+	 - Status: SUCCESS
+	 - Description: "dereference failure: dead object"
+	 - Location: crates/titania-lanes/src/production_proof/verdict.rs:149:5 in function production_proof::verdict::decide
+
+Check 197: production_proof::verdict::decide.pointer_dereference.3
+	 - Status: SUCCESS
+	 - Description: "dereference failure: pointer NULL"
+	 - Location: crates/titania-lanes/src/production_proof/verdict.rs:150:20 in function production_proof::verdict::decide
+
+Check 198: production_proof::verdict::decide.pointer_dereference.4
+	 - Status: SUCCESS
+	 - Description: "dereference failure: pointer invalid"
+	 - Location: crates/titania-lanes/src/production_proof/verdict.rs:150:20 in function production_proof::verdict::decide
+
+Check 199: production_proof::verdict::decide.pointer_dereference.5
+	 - Status: SUCCESS
+	 - Description: "dereference failure: deallocated dynamic object"
+	 - Location: crates/titania-lanes/src/production_proof/verdict.rs:150:20 in function production_proof::verdict::decide
+
+Check 200: production_proof::verdict::decide.pointer_dereference.6
+	 - Status: SUCCESS
+	 - Description: "dereference failure: dead object"
+	 - Location: crates/titania-lanes/src/production_proof/verdict.rs:150:20 in function production_proof::verdict::decide
+
+Check 201: production_proof::verdict::decide.pointer_dereference.7
+	 - Status: SUCCESS
+	 - Description: "dereference failure: pointer outside object bounds"
+	 - Location: crates/titania-lanes/src/production_proof/verdict.rs:150:20 in function production_proof::verdict::decide
+
+Check 202: production_proof::verdict::decide.pointer_dereference.8
+	 - Status: SUCCESS
+	 - Description: "dereference failure: invalid integer address"
+	 - Location: crates/titania-lanes/src/production_proof/verdict.rs:150:20 in function production_proof::verdict::decide
+
+Check 203: production_proof::verdict::decide.pointer_dereference.9
+	 - Status: SUCCESS
+	 - Description: "dereference failure: pointer NULL"
+	 - Location: crates/titania-lanes/src/production_proof/verdict.rs:150:56 in function production_proof::verdict::decide
+
+Check 204: production_proof::verdict::decide.pointer_dereference.10
+	 - Status: SUCCESS
+	 - Description: "dereference failure: pointer invalid"
+	 - Location: crates/titania-lanes/src/production_proof/verdict.rs:150:56 in function production_proof::verdict::decide
+
+Check 205: production_proof::verdict::decide.pointer_dereference.11
+	 - Status: SUCCESS
+	 - Description: "dereference failure: deallocated dynamic object"
+	 - Location: crates/titania-lanes/src/production_proof/verdict.rs:150:56 in function production_proof::verdict::decide
+
+Check 206: production_proof::verdict::decide.pointer_dereference.12
+	 - Status: SUCCESS
+	 - Description: "dereference failure: dead object"
+	 - Location: crates/titania-lanes/src/production_proof/verdict.rs:150:56 in function production_proof::verdict::decide
+
+Check 207: production_proof::verdict::decide.pointer_dereference.13
+	 - Status: SUCCESS
+	 - Description: "dereference failure: pointer outside object bounds"
+	 - Location: crates/titania-lanes/src/production_proof/verdict.rs:150:56 in function production_proof::verdict::decide
+
+Check 208: production_proof::verdict::decide.pointer_dereference.14
+	 - Status: SUCCESS
+	 - Description: "dereference failure: invalid integer address"
+	 - Location: crates/titania-lanes/src/production_proof/verdict.rs:150:56 in function production_proof::verdict::decide
+
+Check 209: production_proof::verdict::decide.pointer_dereference.15
+	 - Status: SUCCESS
+	 - Description: "dereference failure: pointer NULL"
+	 - Location: crates/titania-lanes/src/production_proof/verdict.rs:151:18 in function production_proof::verdict::decide
+
+Check 210: production_proof::verdict::decide.pointer_dereference.16
+	 - Status: SUCCESS
+	 - Description: "dereference failure: pointer invalid"
+	 - Location: crates/titania-lanes/src/production_proof/verdict.rs:151:18 in function production_proof::verdict::decide
+
+Check 211: production_proof::verdict::decide.pointer_dereference.17
+	 - Status: SUCCESS
+	 - Description: "dereference failure: deallocated dynamic object"
+	 - Location: crates/titania-lanes/src/production_proof/verdict.rs:151:18 in function production_proof::verdict::decide
+
+Check 212: production_proof::verdict::decide.pointer_dereference.18
+	 - Status: SUCCESS
+	 - Description: "dereference failure: dead object"
+	 - Location: crates/titania-lanes/src/production_proof/verdict.rs:151:18 in function production_proof::verdict::decide
+
+Check 213: production_proof::verdict::decide.pointer_dereference.19
+	 - Status: SUCCESS
+	 - Description: "dereference failure: pointer outside object bounds"
+	 - Location: crates/titania-lanes/src/production_proof/verdict.rs:151:18 in function production_proof::verdict::decide
+
+Check 214: production_proof::verdict::decide.pointer_dereference.20
+	 - Status: SUCCESS
+	 - Description: "dereference failure: invalid integer address"
+	 - Location: crates/titania-lanes/src/production_proof/verdict.rs:151:18 in function production_proof::verdict::decide
+
+Check 215: production_proof::verdict::decide.pointer_dereference.21
+	 - Status: SUCCESS
+	 - Description: "dereference failure: pointer NULL"
+	 - Location: crates/titania-lanes/src/production_proof/verdict.rs:151:47 in function production_proof::verdict::decide
+
+Check 216: production_proof::verdict::decide.pointer_dereference.22
+	 - Status: SUCCESS
+	 - Description: "dereference failure: pointer invalid"
+	 - Location: crates/titania-lanes/src/production_proof/verdict.rs:151:47 in function production_proof::verdict::decide
+
+Check 217: production_proof::verdict::decide.pointer_dereference.23
+	 - Status: SUCCESS
+	 - Description: "dereference failure: deallocated dynamic object"
+	 - Location: crates/titania-lanes/src/production_proof/verdict.rs:151:47 in function production_proof::verdict::decide
+
+Check 218: production_proof::verdict::decide.pointer_dereference.24
+	 - Status: SUCCESS
+	 - Description: "dereference failure: dead object"
+	 - Location: crates/titania-lanes/src/production_proof/verdict.rs:151:47 in function production_proof::verdict::decide
+
+Check 219: production_proof::verdict::decide.pointer_dereference.25
+	 - Status: SUCCESS
+	 - Description: "dereference failure: pointer outside object bounds"
+	 - Location: crates/titania-lanes/src/production_proof/verdict.rs:151:47 in function production_proof::verdict::decide
+
+Check 220: production_proof::verdict::decide.pointer_dereference.26
+	 - Status: SUCCESS
+	 - Description: "dereference failure: invalid integer address"
+	 - Location: crates/titania-lanes/src/production_proof/verdict.rs:151:47 in function production_proof::verdict::decide
+
+Check 221: production_proof::verdict::decide.pointer_dereference.27
+	 - Status: SUCCESS
+	 - Description: "dereference failure: pointer NULL"
+	 - Location: crates/titania-lanes/src/production_proof/verdict.rs:151:79 in function production_proof::verdict::decide
+
+Check 222: production_proof::verdict::decide.pointer_dereference.28
+	 - Status: SUCCESS
+	 - Description: "dereference failure: pointer invalid"
+	 - Location: crates/titania-lanes/src/production_proof/verdict.rs:151:79 in function production_proof::verdict::decide
+
+Check 223: production_proof::verdict::decide.pointer_dereference.29
+	 - Status: SUCCESS
+	 - Description: "dereference failure: deallocated dynamic object"
+	 - Location: crates/titania-lanes/src/production_proof/verdict.rs:151:79 in function production_proof::verdict::decide
+
+Check 224: production_proof::verdict::decide.pointer_dereference.30
+	 - Status: SUCCESS
+	 - Description: "dereference failure: dead object"
+	 - Location: crates/titania-lanes/src/production_proof/verdict.rs:151:79 in function production_proof::verdict::decide
+
+Check 225: production_proof::verdict::decide.pointer_dereference.31
+	 - Status: SUCCESS
+	 - Description: "dereference failure: pointer outside object bounds"
+	 - Location: crates/titania-lanes/src/production_proof/verdict.rs:151:79 in function production_proof::verdict::decide
+
+Check 226: production_proof::verdict::decide.pointer_dereference.32
+	 - Status: SUCCESS
+	 - Description: "dereference failure: invalid integer address"
+	 - Location: crates/titania-lanes/src/production_proof/verdict.rs:151:79 in function production_proof::verdict::decide
+
+Check 227: production_proof::verdict::decide.pointer_dereference.33
+	 - Status: SUCCESS
+	 - Description: "dereference failure: pointer NULL"
+	 - Location: crates/titania-lanes/src/production_proof/verdict.rs:152:29 in function production_proof::verdict::decide
+
+Check 228: production_proof::verdict::decide.pointer_dereference.34
+	 - Status: SUCCESS
+	 - Description: "dereference failure: pointer invalid"
+	 - Location: crates/titania-lanes/src/production_proof/verdict.rs:152:29 in function production_proof::verdict::decide
+
+Check 229: production_proof::verdict::decide.pointer_dereference.35
+	 - Status: SUCCESS
+	 - Description: "dereference failure: deallocated dynamic object"
+	 - Location: crates/titania-lanes/src/production_proof/verdict.rs:152:29 in function production_proof::verdict::decide
+
+Check 230: production_proof::verdict::decide.pointer_dereference.36
+	 - Status: SUCCESS
+	 - Description: "dereference failure: dead object"
+	 - Location: crates/titania-lanes/src/production_proof/verdict.rs:152:29 in function production_proof::verdict::decide
+
+Check 231: production_proof::verdict::decide.pointer_dereference.37
+	 - Status: SUCCESS
+	 - Description: "dereference failure: pointer outside object bounds"
+	 - Location: crates/titania-lanes/src/production_proof/verdict.rs:152:29 in function production_proof::verdict::decide
+
+Check 232: production_proof::verdict::decide.pointer_dereference.38
+	 - Status: SUCCESS
+	 - Description: "dereference failure: invalid integer address"
+	 - Location: crates/titania-lanes/src/production_proof/verdict.rs:152:29 in function production_proof::verdict::decide
+
+Check 233: production_proof::verdict::decide.pointer_dereference.39
+	 - Status: SUCCESS
+	 - Description: "dereference failure: pointer NULL"
+	 - Location: crates/titania-lanes/src/production_proof/verdict.rs:153:12 in function production_proof::verdict::decide
+
+Check 234: production_proof::verdict::decide.pointer_dereference.40
+	 - Status: SUCCESS
+	 - Description: "dereference failure: pointer invalid"
+	 - Location: crates/titania-lanes/src/production_proof/verdict.rs:153:12 in function production_proof::verdict::decide
+
+Check 235: production_proof::verdict::decide.pointer_dereference.41
+	 - Status: SUCCESS
+	 - Description: "dereference failure: deallocated dynamic object"
+	 - Location: crates/titania-lanes/src/production_proof/verdict.rs:153:12 in function production_proof::verdict::decide
+
+Check 236: production_proof::verdict::decide.pointer_dereference.42
+	 - Status: SUCCESS
+	 - Description: "dereference failure: dead object"
+	 - Location: crates/titania-lanes/src/production_proof/verdict.rs:153:12 in function production_proof::verdict::decide
+
+Check 237: production_proof::verdict::decide.pointer_dereference.43
+	 - Status: SUCCESS
+	 - Description: "dereference failure: pointer outside object bounds"
+	 - Location: crates/titania-lanes/src/production_proof/verdict.rs:153:12 in function production_proof::verdict::decide
+
+Check 238: production_proof::verdict::decide.pointer_dereference.44
+	 - Status: SUCCESS
+	 - Description: "dereference failure: invalid integer address"
+	 - Location: crates/titania-lanes/src/production_proof/verdict.rs:153:12 in function production_proof::verdict::decide
+
+Check 239: production_proof::verdict::decide.pointer_dereference.45
+	 - Status: SUCCESS
+	 - Description: "dereference failure: dead object"
+	 - Location: crates/titania-lanes/src/production_proof/verdict.rs:153:9 in function production_proof::verdict::decide
+
+Check 240: production_proof::verdict::kani_proofs::verifier_success_requires_complete_positive_result.pointer_dereference.1
+	 - Status: SUCCESS
+	 - Description: "dereference failure: dead object"
+	 - Location: crates/titania-lanes/src/production_proof/verdict.rs:196:24 in function production_proof::verdict::kani_proofs::verifier_success_requires_complete_positive_result
+
+Check 241: production_proof::verdict::kani_proofs::verifier_success_requires_complete_positive_result.pointer_dereference.2
+	 - Status: SUCCESS
+	 - Description: "dereference failure: pointer outside object bounds"
+	 - Location: crates/titania-lanes/src/production_proof/verdict.rs:196:24 in function production_proof::verdict::kani_proofs::verifier_success_requires_complete_positive_result
+
+Check 242: production_proof::verdict::kani_proofs::verifier_success_requires_complete_positive_result.pointer_dereference.3
+	 - Status: SUCCESS
+	 - Description: "dereference failure: dead object"
+	 - Location: crates/titania-lanes/src/production_proof/verdict.rs:196:24 in function production_proof::verdict::kani_proofs::verifier_success_requires_complete_positive_result
+
+Check 243: production_proof::verdict::kani_proofs::verifier_success_requires_complete_positive_result.pointer_dereference.4
+	 - Status: SUCCESS
+	 - Description: "dereference failure: pointer outside object bounds"
+	 - Location: crates/titania-lanes/src/production_proof/verdict.rs:196:24 in function production_proof::verdict::kani_proofs::verifier_success_requires_complete_positive_result
+
+Check 244: production_proof::verdict::kani_proofs::verifier_success_requires_complete_positive_result.pointer_dereference.5
+	 - Status: SUCCESS
+	 - Description: "dereference failure: dead object"
+	 - Location: crates/titania-lanes/src/production_proof/verdict.rs:196:24 in function production_proof::verdict::kani_proofs::verifier_success_requires_complete_positive_result
+
+Check 245: production_proof::verdict::kani_proofs::verifier_success_requires_complete_positive_result.pointer_dereference.6
+	 - Status: SUCCESS
+	 - Description: "dereference failure: pointer outside object bounds"
+	 - Location: crates/titania-lanes/src/production_proof/verdict.rs:196:24 in function production_proof::verdict::kani_proofs::verifier_success_requires_complete_positive_result
+
+Check 246: production_proof::verdict::kani_proofs::verifier_success_requires_complete_positive_result.pointer_dereference.7
+	 - Status: SUCCESS
+	 - Description: "dereference failure: dead object"
+	 - Location: crates/titania-lanes/src/production_proof/verdict.rs:196:24 in function production_proof::verdict::kani_proofs::verifier_success_requires_complete_positive_result
+
+Check 247: production_proof::verdict::kani_proofs::verifier_success_requires_complete_positive_result.pointer_dereference.8
+	 - Status: SUCCESS
+	 - Description: "dereference failure: pointer outside object bounds"
+	 - Location: crates/titania-lanes/src/production_proof/verdict.rs:196:24 in function production_proof::verdict::kani_proofs::verifier_success_requires_complete_positive_result
+
+Check 248: production_proof::verdict::kani_proofs::verifier_success_requires_complete_positive_result.pointer_dereference.9
+	 - Status: SUCCESS
+	 - Description: "dereference failure: dead object"
+	 - Location: crates/titania-lanes/src/production_proof/verdict.rs:196:24 in function production_proof::verdict::kani_proofs::verifier_success_requires_complete_positive_result
+
+Check 249: production_proof::verdict::kani_proofs::verifier_success_requires_complete_positive_result.pointer_dereference.10
+	 - Status: SUCCESS
+	 - Description: "dereference failure: pointer outside object bounds"
+	 - Location: crates/titania-lanes/src/production_proof/verdict.rs:196:24 in function production_proof::verdict::kani_proofs::verifier_success_requires_complete_positive_result
+
+Check 250: production_proof::verdict::kani_proofs::verifier_success_requires_complete_positive_result.pointer_dereference.11
+	 - Status: SUCCESS
+	 - Description: "dereference failure: pointer NULL"
+	 - Location: crates/titania-lanes/src/production_proof/verdict.rs:204:18 in function production_proof::verdict::kani_proofs::verifier_success_requires_complete_positive_result
+
+Check 251: production_proof::verdict::kani_proofs::verifier_success_requires_complete_positive_result.pointer_dereference.12
+	 - Status: SUCCESS
+	 - Description: "dereference failure: pointer invalid"
+	 - Location: crates/titania-lanes/src/production_proof/verdict.rs:204:18 in function production_proof::verdict::kani_proofs::verifier_success_requires_complete_positive_result
+
+Check 252: production_proof::verdict::kani_proofs::verifier_success_requires_complete_positive_result.pointer_dereference.13
+	 - Status: SUCCESS
+	 - Description: "dereference failure: deallocated dynamic object"
+	 - Location: crates/titania-lanes/src/production_proof/verdict.rs:204:18 in function production_proof::verdict::kani_proofs::verifier_success_requires_complete_positive_result
+
+Check 253: production_proof::verdict::kani_proofs::verifier_success_requires_complete_positive_result.pointer_dereference.14
+	 - Status: SUCCESS
+	 - Description: "dereference failure: dead object"
+	 - Location: crates/titania-lanes/src/production_proof/verdict.rs:204:18 in function production_proof::verdict::kani_proofs::verifier_success_requires_complete_positive_result
+
+Check 254: production_proof::verdict::kani_proofs::verifier_success_requires_complete_positive_result.pointer_dereference.15
+	 - Status: SUCCESS
+	 - Description: "dereference failure: pointer outside object bounds"
+	 - Location: crates/titania-lanes/src/production_proof/verdict.rs:204:18 in function production_proof::verdict::kani_proofs::verifier_success_requires_complete_positive_result
+
+Check 255: production_proof::verdict::kani_proofs::verifier_success_requires_complete_positive_result.pointer_dereference.16
+	 - Status: SUCCESS
+	 - Description: "dereference failure: invalid integer address"
+	 - Location: crates/titania-lanes/src/production_proof/verdict.rs:204:18 in function production_proof::verdict::kani_proofs::verifier_success_requires_complete_positive_result
+
+Check 256: production_proof::verdict::kani_proofs::verifier_success_requires_complete_positive_result.pointer_dereference.17
+	 - Status: SUCCESS
+	 - Description: "dereference failure: dead object"
+	 - Location: crates/titania-lanes/src/production_proof/verdict.rs:223:28 in function production_proof::verdict::kani_proofs::verifier_success_requires_complete_positive_result
+
+Check 257: <core::io::error::repr::Repr as std::ops::Drop>::drop.pointer_dereference.1
+	 - Status: SUCCESS
+	 - Description: "dereference failure: pointer NULL"
+	 - Location: ../../../runner/.rustup/toolchains/nightly-2026-08-21-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/io/error/repr_bitpacked.rs:235:33 in function <core::io::error::repr::Repr as std::ops::Drop>::drop
+
+Check 258: <core::io::error::repr::Repr as std::ops::Drop>::drop.pointer_dereference.2
+	 - Status: SUCCESS
+	 - Description: "dereference failure: pointer invalid"
+	 - Location: ../../../runner/.rustup/toolchains/nightly-2026-08-21-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/io/error/repr_bitpacked.rs:235:33 in function <core::io::error::repr::Repr as std::ops::Drop>::drop
+
+Check 259: <core::io::error::repr::Repr as std::ops::Drop>::drop.pointer_dereference.3
+	 - Status: SUCCESS
+	 - Description: "dereference failure: deallocated dynamic object"
+	 - Location: ../../../runner/.rustup/toolchains/nightly-2026-08-21-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/io/error/repr_bitpacked.rs:235:33 in function <core::io::error::repr::Repr as std::ops::Drop>::drop
+
+Check 260: <core::io::error::repr::Repr as std::ops::Drop>::drop.pointer_dereference.4
+	 - Status: SUCCESS
+	 - Description: "dereference failure: dead object"
+	 - Location: ../../../runner/.rustup/toolchains/nightly-2026-08-21-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/io/error/repr_bitpacked.rs:235:33 in function <core::io::error::repr::Repr as std::ops::Drop>::drop
+
+Check 261: <core::io::error::repr::Repr as std::ops::Drop>::drop.pointer_dereference.5
+	 - Status: SUCCESS
+	 - Description: "dereference failure: pointer outside object bounds"
+	 - Location: ../../../runner/.rustup/toolchains/nightly-2026-08-21-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/io/error/repr_bitpacked.rs:235:33 in function <core::io::error::repr::Repr as std::ops::Drop>::drop
+
+Check 262: <core::io::error::repr::Repr as std::ops::Drop>::drop.pointer_dereference.6
+	 - Status: SUCCESS
+	 - Description: "dereference failure: invalid integer address"
+	 - Location: ../../../runner/.rustup/toolchains/nightly-2026-08-21-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/io/error/repr_bitpacked.rs:235:33 in function <core::io::error::repr::Repr as std::ops::Drop>::drop
+
+Check 263: <std::boxed::Box<serde_json::error::ErrorImpl> as std::ops::Drop>::drop.pointer_dereference.1
+	 - Status: SUCCESS
+	 - Description: "dereference failure: pointer NULL"
+	 - Location: ../../../runner/.rustup/toolchains/nightly-2026-08-21-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/alloc/src/boxed.rs:1995:19 in function <std::boxed::Box<serde_json::error::ErrorImpl> as std::ops::Drop>::drop
+
+Check 264: <std::boxed::Box<serde_json::error::ErrorImpl> as std::ops::Drop>::drop.pointer_dereference.2
+	 - Status: SUCCESS
+	 - Description: "dereference failure: pointer invalid"
+	 - Location: ../../../runner/.rustup/toolchains/nightly-2026-08-21-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/alloc/src/boxed.rs:1995:19 in function <std::boxed::Box<serde_json::error::ErrorImpl> as std::ops::Drop>::drop
+
+Check 265: <std::boxed::Box<serde_json::error::ErrorImpl> as std::ops::Drop>::drop.pointer_dereference.3
+	 - Status: SUCCESS
+	 - Description: "dereference failure: deallocated dynamic object"
+	 - Location: ../../../runner/.rustup/toolchains/nightly-2026-08-21-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/alloc/src/boxed.rs:1995:19 in function <std::boxed::Box<serde_json::error::ErrorImpl> as std::ops::Drop>::drop
+
+Check 266: <std::boxed::Box<serde_json::error::ErrorImpl> as std::ops::Drop>::drop.pointer_dereference.4
+	 - Status: SUCCESS
+	 - Description: "dereference failure: dead object"
+	 - Location: ../../../runner/.rustup/toolchains/nightly-2026-08-21-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/alloc/src/boxed.rs:1995:19 in function <std::boxed::Box<serde_json::error::ErrorImpl> as std::ops::Drop>::drop
+
+Check 267: <std::boxed::Box<serde_json::error::ErrorImpl> as std::ops::Drop>::drop.pointer_dereference.5
+	 - Status: SUCCESS
+	 - Description: "dereference failure: pointer outside object bounds"
+	 - Location: ../../../runner/.rustup/toolchains/nightly-2026-08-21-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/alloc/src/boxed.rs:1995:19 in function <std::boxed::Box<serde_json::error::ErrorImpl> as std::ops::Drop>::drop
+
+Check 268: <std::boxed::Box<serde_json::error::ErrorImpl> as std::ops::Drop>::drop.pointer_dereference.6
+	 - Status: SUCCESS
+	 - Description: "dereference failure: invalid integer address"
+	 - Location: ../../../runner/.rustup/toolchains/nightly-2026-08-21-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/alloc/src/boxed.rs:1995:19 in function <std::boxed::Box<serde_json::error::ErrorImpl> as std::ops::Drop>::drop
+
+Check 269: <std::boxed::Box<str> as std::ops::Drop>::drop.pointer_dereference.1
+	 - Status: SUCCESS
+	 - Description: "dereference failure: pointer NULL"
+	 - Location: ../../../runner/.rustup/toolchains/nightly-2026-08-21-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/alloc/src/boxed.rs:1995:19 in function <std::boxed::Box<str> as std::ops::Drop>::drop
+
+Check 270: <std::boxed::Box<str> as std::ops::Drop>::drop.pointer_dereference.2
+	 - Status: SUCCESS
+	 - Description: "dereference failure: pointer invalid"
+	 - Location: ../../../runner/.rustup/toolchains/nightly-2026-08-21-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/alloc/src/boxed.rs:1995:19 in function <std::boxed::Box<str> as std::ops::Drop>::drop
+
+Check 271: <std::boxed::Box<str> as std::ops::Drop>::drop.pointer_dereference.3
+	 - Status: SUCCESS
+	 - Description: "dereference failure: deallocated dynamic object"
+	 - Location: ../../../runner/.rustup/toolchains/nightly-2026-08-21-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/alloc/src/boxed.rs:1995:19 in function <std::boxed::Box<str> as std::ops::Drop>::drop
+
+Check 272: <std::boxed::Box<str> as std::ops::Drop>::drop.pointer_dereference.4
+	 - Status: SUCCESS
+	 - Description: "dereference failure: dead object"
+	 - Location: ../../../runner/.rustup/toolchains/nightly-2026-08-21-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/alloc/src/boxed.rs:1995:19 in function <std::boxed::Box<str> as std::ops::Drop>::drop
+
+Check 273: <std::boxed::Box<str> as std::ops::Drop>::drop.pointer_dereference.5
+	 - Status: SUCCESS
+	 - Description: "dereference failure: pointer outside object bounds"
+	 - Location: ../../../runner/.rustup/toolchains/nightly-2026-08-21-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/alloc/src/boxed.rs:1995:19 in function <std::boxed::Box<str> as std::ops::Drop>::drop
+
+Check 274: <std::boxed::Box<str> as std::ops::Drop>::drop.pointer_dereference.6
+	 - Status: SUCCESS
+	 - Description: "dereference failure: invalid integer address"
+	 - Location: ../../../runner/.rustup/toolchains/nightly-2026-08-21-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/alloc/src/boxed.rs:1995:19 in function <std::boxed::Box<str> as std::ops::Drop>::drop
+
+Check 275: <core::io::CustomOwner as std::ops::Drop>::drop.pointer_dereference.1
+	 - Status: SUCCESS
+	 - Description: "dereference failure: pointer NULL"
+	 - Location: ../../../runner/.rustup/toolchains/nightly-2026-08-21-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/io/error.rs:685:13 in function <core::io::CustomOwner as std::ops::Drop>::drop
+
+Check 276: <core::io::CustomOwner as std::ops::Drop>::drop.pointer_dereference.2
+	 - Status: SUCCESS
+	 - Description: "dereference failure: pointer invalid"
+	 - Location: ../../../runner/.rustup/toolchains/nightly-2026-08-21-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/io/error.rs:685:13 in function <core::io::CustomOwner as std::ops::Drop>::drop
+
+Check 277: <core::io::CustomOwner as std::ops::Drop>::drop.pointer_dereference.3
+	 - Status: SUCCESS
+	 - Description: "dereference failure: deallocated dynamic object"
+	 - Location: ../../../runner/.rustup/toolchains/nightly-2026-08-21-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/io/error.rs:685:13 in function <core::io::CustomOwner as std::ops::Drop>::drop
+
+Check 278: <core::io::CustomOwner as std::ops::Drop>::drop.pointer_dereference.4
+	 - Status: SUCCESS
+	 - Description: "dereference failure: dead object"
+	 - Location: ../../../runner/.rustup/toolchains/nightly-2026-08-21-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/io/error.rs:685:13 in function <core::io::CustomOwner as std::ops::Drop>::drop
+
+Check 279: <core::io::CustomOwner as std::ops::Drop>::drop.pointer_dereference.5
+	 - Status: SUCCESS
+	 - Description: "dereference failure: pointer outside object bounds"
+	 - Location: ../../../runner/.rustup/toolchains/nightly-2026-08-21-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/io/error.rs:685:13 in function <core::io::CustomOwner as std::ops::Drop>::drop
+
+Check 280: <core::io::CustomOwner as std::ops::Drop>::drop.pointer_dereference.6
+	 - Status: SUCCESS
+	 - Description: "dereference failure: invalid integer address"
+	 - Location: ../../../runner/.rustup/toolchains/nightly-2026-08-21-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/io/error.rs:685:13 in function <core::io::CustomOwner as std::ops::Drop>::drop
+
+Check 281: <core::io::CustomOwner as std::ops::Drop>::drop.pointer_dereference.7
+	 - Status: SUCCESS
+	 - Description: "dereference failure: pointer NULL"
+	 - Location: ../../../runner/.rustup/toolchains/nightly-2026-08-21-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/io/error.rs:685:42 in function <core::io::CustomOwner as std::ops::Drop>::drop
+
+Check 282: <core::io::CustomOwner as std::ops::Drop>::drop.pointer_dereference.8
+	 - Status: SUCCESS
+	 - Description: "dereference failure: pointer invalid"
+	 - Location: ../../../runner/.rustup/toolchains/nightly-2026-08-21-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/io/error.rs:685:42 in function <core::io::CustomOwner as std::ops::Drop>::drop
+
+Check 283: <core::io::CustomOwner as std::ops::Drop>::drop.pointer_dereference.9
+	 - Status: SUCCESS
+	 - Description: "dereference failure: deallocated dynamic object"
+	 - Location: ../../../runner/.rustup/toolchains/nightly-2026-08-21-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/io/error.rs:685:42 in function <core::io::CustomOwner as std::ops::Drop>::drop
+
+Check 284: <core::io::CustomOwner as std::ops::Drop>::drop.pointer_dereference.10
+	 - Status: SUCCESS
+	 - Description: "dereference failure: dead object"
+	 - Location: ../../../runner/.rustup/toolchains/nightly-2026-08-21-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/io/error.rs:685:42 in function <core::io::CustomOwner as std::ops::Drop>::drop
+
+Check 285: <core::io::CustomOwner as std::ops::Drop>::drop.pointer_dereference.11
+	 - Status: SUCCESS
+	 - Description: "dereference failure: pointer outside object bounds"
+	 - Location: ../../../runner/.rustup/toolchains/nightly-2026-08-21-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/io/error.rs:685:42 in function <core::io::CustomOwner as std::ops::Drop>::drop
+
+Check 286: <core::io::CustomOwner as std::ops::Drop>::drop.pointer_dereference.12
+	 - Status: SUCCESS
+	 - Description: "dereference failure: invalid integer address"
+	 - Location: ../../../runner/.rustup/toolchains/nightly-2026-08-21-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/io/error.rs:685:42 in function <core::io::CustomOwner as std::ops::Drop>::drop
+
+Check 287: pointer_dereference.1
+	 - Status: SUCCESS
+	 - Description: "dereference failure: pointer NULL"
+
+Check 288: pointer_dereference.2
+	 - Status: SUCCESS
+	 - Description: "dereference failure: pointer invalid"
+
+Check 289: pointer_dereference.3
+	 - Status: SUCCESS
+	 - Description: "dereference failure: deallocated dynamic object"
+
+Check 290: pointer_dereference.4
+	 - Status: SUCCESS
+	 - Description: "dereference failure: dead object"
+
+Check 291: pointer_dereference.5
+	 - Status: SUCCESS
+	 - Description: "dereference failure: pointer outside object bounds"
+
+Check 292: pointer_dereference.6
+	 - Status: SUCCESS
+	 - Description: "dereference failure: invalid integer address"
+
+Check 293: <std::result::Result<(), production_proof::verdict::VerdictError> as std::ops::Try>::branch.pointer_dereference.1
+	 - Status: SUCCESS
+	 - Description: "dereference failure: dead object"
+	 - Location: ../../../runner/.rustup/toolchains/nightly-2026-08-21-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/result.rs:2177:15 in function <std::result::Result<(), production_proof::verdict::VerdictError> as std::ops::Try>::branch
+
+Check 294: <std::result::Result<(), production_proof::verdict::VerdictError> as std::ops::Try>::branch.pointer_dereference.2
+	 - Status: SUCCESS
+	 - Description: "dereference failure: dead object"
+	 - Location: ../../../runner/.rustup/toolchains/nightly-2026-08-21-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/result.rs:2178:22 in function <std::result::Result<(), production_proof::verdict::VerdictError> as std::ops::Try>::branch
+
+Check 295: __rust_dealloc.precondition_instance.1
+	 - Status: SUCCESS
+	 - Description: "free argument must be NULL or valid pointer"
+	 - Location: ../../.kani/kani-0.68.0/library/kani/kani_lib.c:87 in function __rust_dealloc
+
+Check 296: __rust_dealloc.precondition_instance.2
+	 - Status: SUCCESS
+	 - Description: "free argument must be dynamic object"
+	 - Location: ../../.kani/kani-0.68.0/library/kani/kani_lib.c:87 in function __rust_dealloc
+
+Check 297: __rust_dealloc.precondition_instance.3
+	 - Status: SUCCESS
+	 - Description: "free argument has offset zero"
+	 - Location: ../../.kani/kani-0.68.0/library/kani/kani_lib.c:87 in function __rust_dealloc
+
+Check 298: __rust_dealloc.precondition_instance.4
+	 - Status: SUCCESS
+	 - Description: "double free"
+	 - Location: ../../.kani/kani-0.68.0/library/kani/kani_lib.c:87 in function __rust_dealloc
+
+Check 299: __rust_dealloc.precondition_instance.5
+	 - Status: SUCCESS
+	 - Description: "free called for new[] object"
+	 - Location: ../../.kani/kani-0.68.0/library/kani/kani_lib.c:87 in function __rust_dealloc
+
+Check 300: __rust_dealloc.precondition_instance.6
+	 - Status: SUCCESS
+	 - Description: "free called for stack-allocated object"
+	 - Location: ../../.kani/kani-0.68.0/library/kani/kani_lib.c:87 in function __rust_dealloc
+
+
+SUMMARY:
+ ** 0 of 296 failed (4 unreachable)
+
+ ** 4 of 4 cover properties satisfied
+
+
+VERIFICATION:- SUCCESSFUL
+Verification Time: 0.43156928s
+
+Manual Harness Summary:
+Complete - 1 successfully verified harnesses, 0 failures, 1 total.

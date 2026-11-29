@@ -1,0 +1,3 @@
+# Regression evidence
+
+The initial cold Moon task failed during dependency bootstrap; the corrected locked fetch/build path passed the subsequent scoped run. An early release fixture did not reach aggregation; the final fixture reaches Release aggregation then proves rejection. The first late-drift driver did not synchronize, observed an unchanged-input PASS, and was repaired. Final records keep the expected native wrong-body failures, missing-tool denial, and all late-drift reasons separate from unexpected failures. The initial xattr advisory remains tracked independently; no dependency-gate pass is claimed.

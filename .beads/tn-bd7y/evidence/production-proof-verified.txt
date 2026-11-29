@@ -1,0 +1,159 @@
++ cargo fmt --all -- --check
++ python3 scripts/dev/comment_free.py --check
++ cargo clippy --frozen -p titania-lanes -p titania-check --lib --bins -- -D warnings
+   Compiling titania-check v1.0.0 (/home/lewis/src/titania-phase1-proof-gate/crates/titania-check)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.23s
++ cargo test --frozen -p titania-lanes --test proof_registry --test production_verdict --test moon_task_graph -p titania-check --test production_proof_cli --test cli_dispatch
+   Compiling titania-check v1.0.0 (/home/lewis/src/titania-phase1-proof-gate/crates/titania-check)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.24s
+     Running tests/cli_dispatch.rs (target/debug/deps/cli_dispatch-135f294fe610f609)
+
+running 56 tests
+test aggregate_missing_scope_lists_accepted_spellings ... ok
+test cli_args_unknown_scope_rejected ... ok
+test check_with_missing_moon_binary_yields_input_error ... ok
+test dispatch_explain_known_rule ... ok
+test dispatch_unknown_lane_lists_accepted_spellings ... ok
+test exit_codes_unknown_subcommand_rejected ... ok
+test help_after_aggregate_subcommand_short_circuits_scope_requirement ... ok
+test dispatch_run_lane_policy_scan_expired_exception_writes_release_findings ... ok
+test help_after_check_subcommand_prints_usage_and_exits_zero ... ok
+test help_long_flag_prints_usage_and_exits_zero ... ok
+test help_short_flag_prints_usage_and_exits_zero ... ok
+test help_bare_subcommand_prints_usage_and_exits_zero ... ok
+test h1_run_lane_missing_lane_exits_3 ... ok
+test exit_codes_run_lane_invalid_lane ... ok
+test m8_emit_human_rejected ... ok
+test exit_codes_clippy_explain_rule ... ok
+test m8_emit_invalid_value_rejected ... ok
+test cli_args_default_scope_edit ... ok
+test dispatch_default_check_aggregates_empty_workspace ... ok
+test cli_args_scope_prepush ... ok
+test cli_args_out_path ... ok
+test h1_aggregate_empty_workspace_exits_1_not_0 ... ok
+test run_lane_rejects_extra_cap_lints_args ... ok
+test cli_args_emit_json_flag ... ok
+test dispatch_aggregate_subcommand_reads_empty_workspace ... ok
+test setup_hermetic_creates_symlinks_and_prints_exports ... ok
+test exit_codes_scope_release_emit_json_out ... ok
+test setup_hermetic_refuses_real_directory_at_link_path ... ok
+test setup_hermetic_rejects_extra_arguments ... ok
+test setup_hermetic_is_idempotent ... ok
+test exit_codes_scope_emit_out_combination ... ok
+test run_lane_policy_scan_clean_with_hermetic_env ... ok
+test check_scope_edit_injects_hermetic_env_to_moon_subprocess ... ok
+test check_scope_edit_preserves_already_correct_env ... ok
+test exit_codes_reject_report_exits_1 ... ok
+test check_scope_edit_does_not_inject_env_without_hermetic_dirs ... ok
+test m7_check_subcommand_default_scope ... ok
+test cli_args_scope_release ... ok
+test m7_check_subcommand_dispatches_to_aggregate ... ok
+test exit_codes_scope_prepush_emit_json ... ok
+test m8_emit_format_changes_output ... ok
+test m8_emit_json_produces_valid_json ... ok
+test m8_out_with_emit_json_writes_json_file ... ok
+test m8_out_path_writes_report_to_file ... ok
+test h1_check_and_aggregate_exit_codes_match ... ok
+test check_invokes_moon_aggregate_does_not ... ok
+test dispatch_run_lane_fmt_writes_typed_clean_artifact ... ok
+test h1_run_lane_clean_fmt_exits_0 ... ok
+test h1_lane_failure_maps_to_internal_error ... ok
+test exit_codes_doctor_emits_json ... ok
+test dispatch_doctor_emits_human_table ... ok
+test cli_args_dispatch_missing_implementation_exit_codes ... ok
+test dispatch_run_lane_test_nonzero_cargo_output_writes_tool_failure_artifact ... ok
+test dispatch_run_lane_test_successful_cargo_output_writes_clean_artifact ... ok
+test h1_run_lane_clean_clippy_exits_0 ... ok
+test dispatch_run_lane_clippy_executes_on_clean_project ... ok
+
+test result: ok. 56 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.19s
+
+     Running tests/production_proof_cli.rs (target/debug/deps/production_proof_cli-fbb6c300088fcf5d)
+
+running 25 tests
+test shared_writable_checkout_parent_denies_before_recording ... ok
+test evidence_out_file_denies_without_record ... ok
+test evidence_out_symlink_denies_without_redirection ... ok
+test registry_empty_denies_durably ... ok
+test evidence_production_proof_file_denies_without_record ... ok
+test lock_drift_denies_durably ... ok
+test registry_malformed_denies_durably ... ok
+test registry_missing_denies_durably ... ok
+test registry_symlink_denies_durably ... ok
+test registry_near_match_paths_deny_durably ... ok
+test registry_escaping_and_nested_paths_deny_durably ... ok
+test registry_non_utf8_denies_durably ... ok
+test registry_unsupported_version_denies_durably ... ok
+test proof_source_ancestor_symlink_denies_durably ... ok
+test proof_candidate_symlink_denies_durably ... ok
+test tool_root_unset_denies_durably ... ok
+test proof_input_drift_denies_durably ... ok
+test module_redirection_denies_durably ... ok
+test tool_root_relative_denies_durably ... ok
+test registry_wrong_role_denies_durably ... ok
+test tool_payloads_missing_deny_durably ... ok
+test tool_payload_drift_denies_durably ... ok
+test stale_receipt_does_not_authorize ... ok
+test registry_non_clean_inventory_denies_durably ... ok
+test moon_gate_release_denies_after_passing_aggregation ... ok
+
+test result: ok. 25 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.35s
+
+     Running tests/moon_task_graph.rs (target/debug/deps/moon_task_graph-1bd70bc2b355c083)
+
+running 1 test
+test v1_moon_tasks ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/production_verdict.rs (target/debug/deps/production_verdict-9f5a6148d064745f)
+
+running 4 tests
+test duplicate_fields_partial_frames_and_extra_documents_are_denied ... ok
+test positional_arrays_never_substitute_for_a_verdict_object ... ok
+test whole_crate_positive_result_retains_its_verified_count ... ok
+test incorrect_tool_identity_and_incomplete_results_are_denied ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/proof_registry.rs (target/debug/deps/proof_registry-374c2940034de15f)
+
+running 13 tests
+test comment_and_string_mentions_are_not_proof ... ok
+test checked_in_registry_parses_with_smoke_authority ... ok
+test explicit_smoke_tag_wins_over_proof_tokens ... ok
+test extension_alone_is_never_evidence_of_proof ... ok
+test genuine_vr_content_counts_as_proof_by_content ... ok
+test removed_registry_row_hiding_a_required_obligation_blocks ... ok
+test proof_free_replacement_fails_the_named_obligation ... ok
+test deleted_registered_file_fails_the_named_obligation ... ok
+test registered_proofs_are_accounted_for_by_stable_identity ... ok
+test unknown_registry_fields_fail_closed ... ok
+test smoke_fixture_cannot_satisfy_a_production_obligation ... ok
+test unregistered_production_proof_requires_disposition ... ok
+test live_workspace_inventory_is_clean ... ok
+
+test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
++ cargo test --frozen -p titania-lanes --lib production_proof::worker::tests
+   Compiling titania-lanes v1.0.0 (/home/lewis/src/titania-phase1-proof-gate/crates/titania-lanes)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.50s
+     Running unittests src/lib.rs (target/debug/deps/titania_lanes-4812b96b69eeb6a4)
+
+running 2 tests
+test production_proof::worker::tests::output_cap_denies_even_when_the_child_exits_zero ... ok
+test production_proof::worker::tests::timeout_reaps_group_and_preserves_both_partial_streams ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 235 filtered out; finished in 0.76s
+
++ cargo test --frozen -p titania-check --test production_proof_cli moon_gate_release_denies_after_passing_aggregation -- --exact
+   Compiling titania-lanes v1.0.0 (/home/lewis/src/titania-phase1-proof-gate/crates/titania-lanes)
+   Compiling titania-check v1.0.0 (/home/lewis/src/titania-phase1-proof-gate/crates/titania-check)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.93s
+     Running tests/production_proof_cli.rs (target/debug/deps/production_proof_cli-ce3fff87cd3c23ce)
+
+running 1 test
+test moon_gate_release_denies_after_passing_aggregation ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 24 filtered out; finished in 0.24s
+

@@ -1,0 +1,1 @@
+{"argv": ["/home/lewis/.local/share/mise/installs/npm-moonrepo-cli/2.2.4/bin/moon", "run", "--no-actions", "--upstream", "none", ":gate-release"], "cwd": "/tmp/tn-bd7y-moon-release-kdd50a51", "preseeded_release_lanes": ["fmt", "compile", "clippy", "ast-grep", "dylint", "panic-scan", "policy-scan", "test", "deny", "build"]}

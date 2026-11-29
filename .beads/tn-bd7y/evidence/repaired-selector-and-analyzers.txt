@@ -1,0 +1,563 @@
++ cargo fmt --all -- --check
++ printf '%s\n' crates/titania-lanes/src/proof_registry/audit.rs
++ moon ci --stdin --downstream none --summary minimal :titania-ast-grep :titania-dylint
+▮▮▮▮ titania:fetch-locked (f425c95d)
+▮▮▮▮ titania:fetch-locked (42ms, f425c95d)
+▮▮▮▮ titania:titania-dylint (2c6e2c1f)
+▮▮▮▮ titania:titania-ast-grep (4809c03b)
+▮▮▮▮ titania:titania-dylint (1s 669ms, 2c6e2c1f)
+▮▮▮▮ titania:titania-ast-grep (4s 871ms, 4809c03b)
+
+ STATS 
+
+Tasks: 6 completed, 3 skipped
+ Time: 5s 11ms
+
++ systemd-run --user --scope --collect -p MemoryHigh=20G -p MemoryMax=24G -p MemorySwapMax=0 cargo kani -j 1 -p titania-lanes --harness required_receipt_has_exact_production_authority --output-format=regular
+Running as unit: run-p297012-i84157311.scope; invocation ID: 0b834cad7ba247e688a6c4aad34e9e88
+Kani Rust Verifier 0.68.0 (cargo plugin)
+CBMC 6.11.0
+warning: use of an unstable feature
+ --> <crate attribute>:1:12
+  |
+1 | #![feature(register_tool)]
+  |            ^^^^^^^^^^^^^
+  |
+  = note: requested on the command line with `--force-warn unstable-features`
+  = note: the `unstable_features` lint ignores `-D warnings`
+
+warning: use of an unstable feature
+ --> <crate attribute>:1:12
+  |
+1 | #![feature(register_tool)]
+  |            ^^^^^^^^^^^^^
+  |
+  = note: requested on the command line with `--force-warn unstable-features`
+  = note: the `unstable_features` lint ignores `-D warnings`
+
+   Compiling titania-lanes v1.0.0 (/home/lewis/src/titania-phase1-proof-gate/crates/titania-lanes)
+warning: use of an unstable feature
+ --> <crate attribute>:1:12
+  |
+1 | #![feature(register_tool)]
+  |            ^^^^^^^^^^^^^
+  |
+  = note: requested on the command line with `--force-warn unstable-features`
+  = note: the `unstable_features` lint ignores `-D warnings`
+
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 1.05s
+Checking harness proof_registry::audit::kani_proofs::required_receipt_has_exact_production_authority...
+CBMC 6.11.0 (cbmc-6.11.0)
+CBMC version 6.11.0 (cbmc-6.11.0) 64-bit x86_64 linux
+Reading GOTO program from file /home/lewis/src/titania-phase1-proof-gate/target/kani/x86_64-unknown-linux-gnu/debug/build/titania-lanes/1bed36bda21dcc14/out/titania_lanes-1bed36bda21dcc14__RNvNtNtNtCscd9QqZSXEXt_13titania_lanes14proof_registry5audit11kani_proofs47required_receipt_has_exact_production_authority.out
+Generating GOTO Program
+Adding CPROVER library (x86_64)
+Removal of function pointers and virtual functions
+Generic Property Instrumentation
+Running with 16 object bits, 48 offset bits (user-specified)
+Starting Bounded Model Checking
+Unwinding loop memcmp.0 iteration 1 file <builtin-library-memcmp> line 25 function memcmp thread 0
+Unwinding loop memcmp.0 iteration 2 file <builtin-library-memcmp> line 25 function memcmp thread 0
+Unwinding loop memcmp.0 iteration 3 file <builtin-library-memcmp> line 25 function memcmp thread 0
+Unwinding loop memcmp.0 iteration 4 file <builtin-library-memcmp> line 25 function memcmp thread 0
+Unwinding loop memcmp.0 iteration 5 file <builtin-library-memcmp> line 25 function memcmp thread 0
+Unwinding loop memcmp.0 iteration 6 file <builtin-library-memcmp> line 25 function memcmp thread 0
+Unwinding loop memcmp.0 iteration 7 file <builtin-library-memcmp> line 25 function memcmp thread 0
+Unwinding loop memcmp.0 iteration 8 file <builtin-library-memcmp> line 25 function memcmp thread 0
+Unwinding loop memcmp.0 iteration 9 file <builtin-library-memcmp> line 25 function memcmp thread 0
+Unwinding loop memcmp.0 iteration 10 file <builtin-library-memcmp> line 25 function memcmp thread 0
+Unwinding loop memcmp.0 iteration 11 file <builtin-library-memcmp> line 25 function memcmp thread 0
+Unwinding loop memcmp.0 iteration 12 file <builtin-library-memcmp> line 25 function memcmp thread 0
+Unwinding loop memcmp.0 iteration 13 file <builtin-library-memcmp> line 25 function memcmp thread 0
+Unwinding loop memcmp.0 iteration 14 file <builtin-library-memcmp> line 25 function memcmp thread 0
+Unwinding loop memcmp.0 iteration 15 file <builtin-library-memcmp> line 25 function memcmp thread 0
+Unwinding loop memcmp.0 iteration 16 file <builtin-library-memcmp> line 25 function memcmp thread 0
+Unwinding loop memcmp.0 iteration 17 file <builtin-library-memcmp> line 25 function memcmp thread 0
+Unwinding loop memcmp.0 iteration 18 file <builtin-library-memcmp> line 25 function memcmp thread 0
+Unwinding loop memcmp.0 iteration 19 file <builtin-library-memcmp> line 25 function memcmp thread 0
+Unwinding loop memcmp.0 iteration 20 file <builtin-library-memcmp> line 25 function memcmp thread 0
+Unwinding loop memcmp.0 iteration 21 file <builtin-library-memcmp> line 25 function memcmp thread 0
+Unwinding loop memcmp.0 iteration 22 file <builtin-library-memcmp> line 25 function memcmp thread 0
+Unwinding loop memcmp.0 iteration 23 file <builtin-library-memcmp> line 25 function memcmp thread 0
+Unwinding loop memcmp.0 iteration 24 file <builtin-library-memcmp> line 25 function memcmp thread 0
+Unwinding loop memcmp.0 iteration 25 file <builtin-library-memcmp> line 25 function memcmp thread 0
+Unwinding loop memcmp.0 iteration 26 file <builtin-library-memcmp> line 25 function memcmp thread 0
+Unwinding loop memcmp.0 iteration 27 file <builtin-library-memcmp> line 25 function memcmp thread 0
+Unwinding loop memcmp.0 iteration 28 file <builtin-library-memcmp> line 25 function memcmp thread 0
+Unwinding loop memcmp.0 iteration 29 file <builtin-library-memcmp> line 25 function memcmp thread 0
+Unwinding loop memcmp.0 iteration 30 file <builtin-library-memcmp> line 25 function memcmp thread 0
+Unwinding loop memcmp.0 iteration 31 file <builtin-library-memcmp> line 25 function memcmp thread 0
+Unwinding loop memcmp.0 iteration 32 file <builtin-library-memcmp> line 25 function memcmp thread 0
+Unwinding loop memcmp.0 iteration 33 file <builtin-library-memcmp> line 25 function memcmp thread 0
+Unwinding loop memcmp.0 iteration 34 file <builtin-library-memcmp> line 25 function memcmp thread 0
+Unwinding loop memcmp.0 iteration 35 file <builtin-library-memcmp> line 25 function memcmp thread 0
+Unwinding loop memcmp.0 iteration 36 file <builtin-library-memcmp> line 25 function memcmp thread 0
+Runtime Symex: 0.0232739s
+size of program expression: 1673 steps
+slicing removed 811 assignments
+Generated 509 VCC(s), 14 remaining after simplification
+Runtime Postprocess Equation: 0.000196239s
+Passing problem to propositional reduction
+converting SSA
+Runtime Convert SSA: 0.00316238s
+Running propositional reduction
+Post-processing
+Runtime Post-process: 4.32e-06s
+Solving with CaDiCaL 3.0.0
+4841 variables, 17674 clauses
+SAT checker: instance is SATISFIABLE
+Runtime Solver: 0.000212399s
+Runtime decision procedure: 0.00345581s
+Running propositional reduction
+Solving with CaDiCaL 3.0.0
+4842 variables, 17675 clauses
+SAT checker: instance is SATISFIABLE
+Runtime Solver: 6.2499e-05s
+Runtime decision procedure: 8.9719e-05s
+Running propositional reduction
+Solving with CaDiCaL 3.0.0
+4843 variables, 17676 clauses
+SAT checker: instance is SATISFIABLE
+Runtime Solver: 0.000571817s
+Runtime decision procedure: 0.000594287s
+Running propositional reduction
+Solving with CaDiCaL 3.0.0
+4844 variables, 17677 clauses
+SAT checker: instance is SATISFIABLE
+Runtime Solver: 0.00115305s
+Runtime decision procedure: 0.00117933s
+Running propositional reduction
+Solving with CaDiCaL 3.0.0
+4845 variables, 17678 clauses
+SAT checker: instance is UNSATISFIABLE
+Runtime Solver: 0.00633365s
+Runtime decision procedure: 0.00634903s
+
+RESULTS:
+Check 1: memcmp.precondition.1
+	 - Status: SUCCESS
+	 - Description: "memcmp region 1 readable"
+	 - Location: <builtin-library-memcmp>:19 in function memcmp
+
+Check 2: memcmp.precondition.2
+	 - Status: SUCCESS
+	 - Description: "memcpy region 2 readable"
+	 - Location: <builtin-library-memcmp>:21 in function memcmp
+
+Check 3: <u8 as core::slice::cmp::SlicePartialEq<u8>>::equal_same_length.arithmetic_overflow.1
+	 - Status: SUCCESS
+	 - Description: "attempt to compute `unchecked_mul` which would overflow"
+	 - Location: ../../../runner/.rustup/toolchains/nightly-2026-08-21-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/slice/cmp.rs:156:24 in function <u8 as core::slice::cmp::SlicePartialEq<u8>>::equal_same_length
+
+Check 4: proof_registry::audit::kani_proofs::required_receipt_has_exact_production_authority.assertion.1
+	 - Status: SUCCESS
+	 - Description: "index out of bounds: the length is less than or equal to the given index"
+	 - Location: crates/titania-lanes/src/proof_registry/audit.rs:126:13 in function proof_registry::audit::kani_proofs::required_receipt_has_exact_production_authority
+
+Check 5: proof_registry::audit::kani_proofs::required_receipt_has_exact_production_authority.cover.1
+	 - Status: SATISFIED
+	 - Description: "a near match with production authority"
+	 - Location: crates/titania-lanes/src/proof_registry/audit.rs:133:9 in function proof_registry::audit::kani_proofs::required_receipt_has_exact_production_authority
+
+Check 6: proof_registry::audit::kani_proofs::required_receipt_has_exact_production_authority.cover.2
+	 - Status: SATISFIED
+	 - Description: "exact path without production authority"
+	 - Location: crates/titania-lanes/src/proof_registry/audit.rs:134:9 in function proof_registry::audit::kani_proofs::required_receipt_has_exact_production_authority
+
+Check 7: proof_registry::audit::kani_proofs::required_receipt_has_exact_production_authority.cover.3
+	 - Status: SATISFIED
+	 - Description: "exact production row"
+	 - Location: crates/titania-lanes/src/proof_registry/audit.rs:135:9 in function proof_registry::audit::kani_proofs::required_receipt_has_exact_production_authority
+
+Check 8: proof_registry::audit::kani_proofs::required_receipt_has_exact_production_authority.assertion.2
+	 - Status: SUCCESS
+	 - Description: "only the exact selected path with production authority matches"
+	 - Location: crates/titania-lanes/src/proof_registry/audit.rs:136:9 in function proof_registry::audit::kani_proofs::required_receipt_has_exact_production_authority
+
+Check 9: proof_registry::audit::kani_proofs::required_receipt_has_exact_production_authority::{closure#1}.assertion.1
+	 - Status: SUCCESS
+	 - Description: "index out of bounds: the length is less than or equal to the given index"
+	 - Location: crates/titania-lanes/src/proof_registry/audit.rs:125:87 in function proof_registry::audit::kani_proofs::required_receipt_has_exact_production_authority::{closure#1}
+
+Check 10: proof_registry::audit::kani_proofs::required_receipt_has_exact_production_authority::{closure#0}.pointer_dereference.1
+	 - Status: SUCCESS
+	 - Description: "dereference failure: pointer NULL"
+	 - Location: crates/titania-lanes/src/proof_registry/audit.rs:124:63 in function proof_registry::audit::kani_proofs::required_receipt_has_exact_production_authority::{closure#0}
+
+Check 11: proof_registry::audit::kani_proofs::required_receipt_has_exact_production_authority::{closure#0}.pointer_dereference.2
+	 - Status: SUCCESS
+	 - Description: "dereference failure: pointer invalid"
+	 - Location: crates/titania-lanes/src/proof_registry/audit.rs:124:63 in function proof_registry::audit::kani_proofs::required_receipt_has_exact_production_authority::{closure#0}
+
+Check 12: proof_registry::audit::kani_proofs::required_receipt_has_exact_production_authority::{closure#0}.pointer_dereference.3
+	 - Status: SUCCESS
+	 - Description: "dereference failure: deallocated dynamic object"
+	 - Location: crates/titania-lanes/src/proof_registry/audit.rs:124:63 in function proof_registry::audit::kani_proofs::required_receipt_has_exact_production_authority::{closure#0}
+
+Check 13: proof_registry::audit::kani_proofs::required_receipt_has_exact_production_authority::{closure#0}.pointer_dereference.4
+	 - Status: SUCCESS
+	 - Description: "dereference failure: dead object"
+	 - Location: crates/titania-lanes/src/proof_registry/audit.rs:124:63 in function proof_registry::audit::kani_proofs::required_receipt_has_exact_production_authority::{closure#0}
+
+Check 14: proof_registry::audit::kani_proofs::required_receipt_has_exact_production_authority::{closure#0}.pointer_dereference.5
+	 - Status: SUCCESS
+	 - Description: "dereference failure: pointer outside object bounds"
+	 - Location: crates/titania-lanes/src/proof_registry/audit.rs:124:63 in function proof_registry::audit::kani_proofs::required_receipt_has_exact_production_authority::{closure#0}
+
+Check 15: proof_registry::audit::kani_proofs::required_receipt_has_exact_production_authority::{closure#0}.pointer_dereference.6
+	 - Status: SUCCESS
+	 - Description: "dereference failure: invalid integer address"
+	 - Location: crates/titania-lanes/src/proof_registry/audit.rs:124:63 in function proof_registry::audit::kani_proofs::required_receipt_has_exact_production_authority::{closure#0}
+
+Check 16: proof_registry::audit::kani_proofs::required_receipt_has_exact_production_authority::{closure#1}.pointer_dereference.1
+	 - Status: SUCCESS
+	 - Description: "dereference failure: pointer NULL"
+	 - Location: crates/titania-lanes/src/proof_registry/audit.rs:125:63 in function proof_registry::audit::kani_proofs::required_receipt_has_exact_production_authority::{closure#1}
+
+Check 17: proof_registry::audit::kani_proofs::required_receipt_has_exact_production_authority::{closure#1}.pointer_dereference.2
+	 - Status: SUCCESS
+	 - Description: "dereference failure: pointer invalid"
+	 - Location: crates/titania-lanes/src/proof_registry/audit.rs:125:63 in function proof_registry::audit::kani_proofs::required_receipt_has_exact_production_authority::{closure#1}
+
+Check 18: proof_registry::audit::kani_proofs::required_receipt_has_exact_production_authority::{closure#1}.pointer_dereference.3
+	 - Status: SUCCESS
+	 - Description: "dereference failure: deallocated dynamic object"
+	 - Location: crates/titania-lanes/src/proof_registry/audit.rs:125:63 in function proof_registry::audit::kani_proofs::required_receipt_has_exact_production_authority::{closure#1}
+
+Check 19: proof_registry::audit::kani_proofs::required_receipt_has_exact_production_authority::{closure#1}.pointer_dereference.4
+	 - Status: SUCCESS
+	 - Description: "dereference failure: dead object"
+	 - Location: crates/titania-lanes/src/proof_registry/audit.rs:125:63 in function proof_registry::audit::kani_proofs::required_receipt_has_exact_production_authority::{closure#1}
+
+Check 20: proof_registry::audit::kani_proofs::required_receipt_has_exact_production_authority::{closure#1}.pointer_dereference.5
+	 - Status: SUCCESS
+	 - Description: "dereference failure: pointer outside object bounds"
+	 - Location: crates/titania-lanes/src/proof_registry/audit.rs:125:63 in function proof_registry::audit::kani_proofs::required_receipt_has_exact_production_authority::{closure#1}
+
+Check 21: proof_registry::audit::kani_proofs::required_receipt_has_exact_production_authority::{closure#1}.pointer_dereference.6
+	 - Status: SUCCESS
+	 - Description: "dereference failure: invalid integer address"
+	 - Location: crates/titania-lanes/src/proof_registry/audit.rs:125:63 in function proof_registry::audit::kani_proofs::required_receipt_has_exact_production_authority::{closure#1}
+
+Check 22: proof_registry::audit::kani_proofs::required_receipt_has_exact_production_authority::{closure#1}.pointer_dereference.7
+	 - Status: SUCCESS
+	 - Description: "dereference failure: pointer NULL"
+	 - Location: crates/titania-lanes/src/proof_registry/audit.rs:125:78 in function proof_registry::audit::kani_proofs::required_receipt_has_exact_production_authority::{closure#1}
+
+Check 23: proof_registry::audit::kani_proofs::required_receipt_has_exact_production_authority::{closure#1}.pointer_dereference.8
+	 - Status: SUCCESS
+	 - Description: "dereference failure: pointer invalid"
+	 - Location: crates/titania-lanes/src/proof_registry/audit.rs:125:78 in function proof_registry::audit::kani_proofs::required_receipt_has_exact_production_authority::{closure#1}
+
+Check 24: proof_registry::audit::kani_proofs::required_receipt_has_exact_production_authority::{closure#1}.pointer_dereference.9
+	 - Status: SUCCESS
+	 - Description: "dereference failure: deallocated dynamic object"
+	 - Location: crates/titania-lanes/src/proof_registry/audit.rs:125:78 in function proof_registry::audit::kani_proofs::required_receipt_has_exact_production_authority::{closure#1}
+
+Check 25: proof_registry::audit::kani_proofs::required_receipt_has_exact_production_authority::{closure#1}.pointer_dereference.10
+	 - Status: SUCCESS
+	 - Description: "dereference failure: dead object"
+	 - Location: crates/titania-lanes/src/proof_registry/audit.rs:125:78 in function proof_registry::audit::kani_proofs::required_receipt_has_exact_production_authority::{closure#1}
+
+Check 26: proof_registry::audit::kani_proofs::required_receipt_has_exact_production_authority::{closure#1}.pointer_dereference.11
+	 - Status: SUCCESS
+	 - Description: "dereference failure: pointer outside object bounds"
+	 - Location: crates/titania-lanes/src/proof_registry/audit.rs:125:78 in function proof_registry::audit::kani_proofs::required_receipt_has_exact_production_authority::{closure#1}
+
+Check 27: proof_registry::audit::kani_proofs::required_receipt_has_exact_production_authority::{closure#1}.pointer_dereference.12
+	 - Status: SUCCESS
+	 - Description: "dereference failure: invalid integer address"
+	 - Location: crates/titania-lanes/src/proof_registry/audit.rs:125:78 in function proof_registry::audit::kani_proofs::required_receipt_has_exact_production_authority::{closure#1}
+
+Check 28: proof_registry::audit::kani_proofs::required_receipt_has_exact_production_authority::{closure#1}.pointer_dereference.13
+	 - Status: SUCCESS
+	 - Description: "dereference failure: pointer NULL"
+	 - Location: crates/titania-lanes/src/proof_registry/audit.rs:125:92 in function proof_registry::audit::kani_proofs::required_receipt_has_exact_production_authority::{closure#1}
+
+Check 29: proof_registry::audit::kani_proofs::required_receipt_has_exact_production_authority::{closure#1}.pointer_dereference.14
+	 - Status: SUCCESS
+	 - Description: "dereference failure: pointer invalid"
+	 - Location: crates/titania-lanes/src/proof_registry/audit.rs:125:92 in function proof_registry::audit::kani_proofs::required_receipt_has_exact_production_authority::{closure#1}
+
+Check 30: proof_registry::audit::kani_proofs::required_receipt_has_exact_production_authority::{closure#1}.pointer_dereference.15
+	 - Status: SUCCESS
+	 - Description: "dereference failure: deallocated dynamic object"
+	 - Location: crates/titania-lanes/src/proof_registry/audit.rs:125:92 in function proof_registry::audit::kani_proofs::required_receipt_has_exact_production_authority::{closure#1}
+
+Check 31: proof_registry::audit::kani_proofs::required_receipt_has_exact_production_authority::{closure#1}.pointer_dereference.16
+	 - Status: SUCCESS
+	 - Description: "dereference failure: dead object"
+	 - Location: crates/titania-lanes/src/proof_registry/audit.rs:125:92 in function proof_registry::audit::kani_proofs::required_receipt_has_exact_production_authority::{closure#1}
+
+Check 32: proof_registry::audit::kani_proofs::required_receipt_has_exact_production_authority::{closure#1}.pointer_dereference.17
+	 - Status: SUCCESS
+	 - Description: "dereference failure: pointer outside object bounds"
+	 - Location: crates/titania-lanes/src/proof_registry/audit.rs:125:92 in function proof_registry::audit::kani_proofs::required_receipt_has_exact_production_authority::{closure#1}
+
+Check 33: proof_registry::audit::kani_proofs::required_receipt_has_exact_production_authority::{closure#1}.pointer_dereference.18
+	 - Status: SUCCESS
+	 - Description: "dereference failure: invalid integer address"
+	 - Location: crates/titania-lanes/src/proof_registry/audit.rs:125:92 in function proof_registry::audit::kani_proofs::required_receipt_has_exact_production_authority::{closure#1}
+
+Check 34: proof_registry::audit::kani_proofs::required_receipt_has_exact_production_authority::{closure#1}.pointer_dereference.19
+	 - Status: SUCCESS
+	 - Description: "dereference failure: pointer NULL"
+	 - Location: crates/titania-lanes/src/proof_registry/audit.rs:125:87 in function proof_registry::audit::kani_proofs::required_receipt_has_exact_production_authority::{closure#1}
+
+Check 35: proof_registry::audit::kani_proofs::required_receipt_has_exact_production_authority::{closure#1}.pointer_dereference.20
+	 - Status: SUCCESS
+	 - Description: "dereference failure: pointer invalid"
+	 - Location: crates/titania-lanes/src/proof_registry/audit.rs:125:87 in function proof_registry::audit::kani_proofs::required_receipt_has_exact_production_authority::{closure#1}
+
+Check 36: proof_registry::audit::kani_proofs::required_receipt_has_exact_production_authority::{closure#1}.pointer_dereference.21
+	 - Status: SUCCESS
+	 - Description: "dereference failure: deallocated dynamic object"
+	 - Location: crates/titania-lanes/src/proof_registry/audit.rs:125:87 in function proof_registry::audit::kani_proofs::required_receipt_has_exact_production_authority::{closure#1}
+
+Check 37: proof_registry::audit::kani_proofs::required_receipt_has_exact_production_authority::{closure#1}.pointer_dereference.22
+	 - Status: SUCCESS
+	 - Description: "dereference failure: dead object"
+	 - Location: crates/titania-lanes/src/proof_registry/audit.rs:125:87 in function proof_registry::audit::kani_proofs::required_receipt_has_exact_production_authority::{closure#1}
+
+Check 38: proof_registry::audit::kani_proofs::required_receipt_has_exact_production_authority::{closure#1}.pointer_dereference.23
+	 - Status: SUCCESS
+	 - Description: "dereference failure: pointer outside object bounds"
+	 - Location: crates/titania-lanes/src/proof_registry/audit.rs:125:87 in function proof_registry::audit::kani_proofs::required_receipt_has_exact_production_authority::{closure#1}
+
+Check 39: proof_registry::audit::kani_proofs::required_receipt_has_exact_production_authority::{closure#1}.pointer_dereference.24
+	 - Status: SUCCESS
+	 - Description: "dereference failure: invalid integer address"
+	 - Location: crates/titania-lanes/src/proof_registry/audit.rs:125:87 in function proof_registry::audit::kani_proofs::required_receipt_has_exact_production_authority::{closure#1}
+
+Check 40: proof_registry::audit::kani_proofs::required_receipt_has_exact_production_authority::{closure#1}.array_bounds.1
+	 - Status: SUCCESS
+	 - Description: "index out of bounds: the length is less than or equal to the given index"
+	 - Location: crates/titania-lanes/src/proof_registry/audit.rs:125:87 in function proof_registry::audit::kani_proofs::required_receipt_has_exact_production_authority::{closure#1}
+
+Check 41: proof_registry::audit::kani_proofs::required_receipt_has_exact_production_authority.pointer_dereference.1
+	 - Status: SUCCESS
+	 - Description: "dereference failure: pointer NULL"
+	 - Location: crates/titania-lanes/src/proof_registry/audit.rs:120:24 in function proof_registry::audit::kani_proofs::required_receipt_has_exact_production_authority
+
+Check 42: proof_registry::audit::kani_proofs::required_receipt_has_exact_production_authority.pointer_dereference.2
+	 - Status: SUCCESS
+	 - Description: "dereference failure: pointer invalid"
+	 - Location: crates/titania-lanes/src/proof_registry/audit.rs:120:24 in function proof_registry::audit::kani_proofs::required_receipt_has_exact_production_authority
+
+Check 43: proof_registry::audit::kani_proofs::required_receipt_has_exact_production_authority.pointer_dereference.3
+	 - Status: SUCCESS
+	 - Description: "dereference failure: deallocated dynamic object"
+	 - Location: crates/titania-lanes/src/proof_registry/audit.rs:120:24 in function proof_registry::audit::kani_proofs::required_receipt_has_exact_production_authority
+
+Check 44: proof_registry::audit::kani_proofs::required_receipt_has_exact_production_authority.pointer_dereference.4
+	 - Status: SUCCESS
+	 - Description: "dereference failure: dead object"
+	 - Location: crates/titania-lanes/src/proof_registry/audit.rs:120:24 in function proof_registry::audit::kani_proofs::required_receipt_has_exact_production_authority
+
+Check 45: proof_registry::audit::kani_proofs::required_receipt_has_exact_production_authority.pointer_dereference.5
+	 - Status: SUCCESS
+	 - Description: "dereference failure: pointer outside object bounds"
+	 - Location: crates/titania-lanes/src/proof_registry/audit.rs:120:24 in function proof_registry::audit::kani_proofs::required_receipt_has_exact_production_authority
+
+Check 46: proof_registry::audit::kani_proofs::required_receipt_has_exact_production_authority.pointer_dereference.6
+	 - Status: SUCCESS
+	 - Description: "dereference failure: invalid integer address"
+	 - Location: crates/titania-lanes/src/proof_registry/audit.rs:120:24 in function proof_registry::audit::kani_proofs::required_receipt_has_exact_production_authority
+
+Check 47: proof_registry::audit::kani_proofs::required_receipt_has_exact_production_authority.array_bounds.1
+	 - Status: SUCCESS
+	 - Description: "index out of bounds: the length is less than or equal to the given index"
+	 - Location: crates/titania-lanes/src/proof_registry/audit.rs:126:13 in function proof_registry::audit::kani_proofs::required_receipt_has_exact_production_authority
+
+Check 48: <proof_registry::registry::RegistryAuthority as std::cmp::PartialEq>::eq.pointer_dereference.1
+	 - Status: SUCCESS
+	 - Description: "dereference failure: pointer NULL"
+	 - Location: crates/titania-lanes/src/proof_registry/registry.rs:7:30 in function <proof_registry::registry::RegistryAuthority as std::cmp::PartialEq>::eq
+
+Check 49: <proof_registry::registry::RegistryAuthority as std::cmp::PartialEq>::eq.pointer_dereference.2
+	 - Status: SUCCESS
+	 - Description: "dereference failure: pointer invalid"
+	 - Location: crates/titania-lanes/src/proof_registry/registry.rs:7:30 in function <proof_registry::registry::RegistryAuthority as std::cmp::PartialEq>::eq
+
+Check 50: <proof_registry::registry::RegistryAuthority as std::cmp::PartialEq>::eq.pointer_dereference.3
+	 - Status: SUCCESS
+	 - Description: "dereference failure: deallocated dynamic object"
+	 - Location: crates/titania-lanes/src/proof_registry/registry.rs:7:30 in function <proof_registry::registry::RegistryAuthority as std::cmp::PartialEq>::eq
+
+Check 51: <proof_registry::registry::RegistryAuthority as std::cmp::PartialEq>::eq.pointer_dereference.4
+	 - Status: SUCCESS
+	 - Description: "dereference failure: dead object"
+	 - Location: crates/titania-lanes/src/proof_registry/registry.rs:7:30 in function <proof_registry::registry::RegistryAuthority as std::cmp::PartialEq>::eq
+
+Check 52: <proof_registry::registry::RegistryAuthority as std::cmp::PartialEq>::eq.pointer_dereference.5
+	 - Status: SUCCESS
+	 - Description: "dereference failure: pointer outside object bounds"
+	 - Location: crates/titania-lanes/src/proof_registry/registry.rs:7:30 in function <proof_registry::registry::RegistryAuthority as std::cmp::PartialEq>::eq
+
+Check 53: <proof_registry::registry::RegistryAuthority as std::cmp::PartialEq>::eq.pointer_dereference.6
+	 - Status: SUCCESS
+	 - Description: "dereference failure: invalid integer address"
+	 - Location: crates/titania-lanes/src/proof_registry/registry.rs:7:30 in function <proof_registry::registry::RegistryAuthority as std::cmp::PartialEq>::eq
+
+Check 54: <proof_registry::registry::RegistryAuthority as std::cmp::PartialEq>::eq.pointer_dereference.7
+	 - Status: SUCCESS
+	 - Description: "dereference failure: pointer NULL"
+	 - Location: crates/titania-lanes/src/proof_registry/registry.rs:7:30 in function <proof_registry::registry::RegistryAuthority as std::cmp::PartialEq>::eq
+
+Check 55: <proof_registry::registry::RegistryAuthority as std::cmp::PartialEq>::eq.pointer_dereference.8
+	 - Status: SUCCESS
+	 - Description: "dereference failure: pointer invalid"
+	 - Location: crates/titania-lanes/src/proof_registry/registry.rs:7:30 in function <proof_registry::registry::RegistryAuthority as std::cmp::PartialEq>::eq
+
+Check 56: <proof_registry::registry::RegistryAuthority as std::cmp::PartialEq>::eq.pointer_dereference.9
+	 - Status: SUCCESS
+	 - Description: "dereference failure: deallocated dynamic object"
+	 - Location: crates/titania-lanes/src/proof_registry/registry.rs:7:30 in function <proof_registry::registry::RegistryAuthority as std::cmp::PartialEq>::eq
+
+Check 57: <proof_registry::registry::RegistryAuthority as std::cmp::PartialEq>::eq.pointer_dereference.10
+	 - Status: SUCCESS
+	 - Description: "dereference failure: dead object"
+	 - Location: crates/titania-lanes/src/proof_registry/registry.rs:7:30 in function <proof_registry::registry::RegistryAuthority as std::cmp::PartialEq>::eq
+
+Check 58: <proof_registry::registry::RegistryAuthority as std::cmp::PartialEq>::eq.pointer_dereference.11
+	 - Status: SUCCESS
+	 - Description: "dereference failure: pointer outside object bounds"
+	 - Location: crates/titania-lanes/src/proof_registry/registry.rs:7:30 in function <proof_registry::registry::RegistryAuthority as std::cmp::PartialEq>::eq
+
+Check 59: <proof_registry::registry::RegistryAuthority as std::cmp::PartialEq>::eq.pointer_dereference.12
+	 - Status: SUCCESS
+	 - Description: "dereference failure: invalid integer address"
+	 - Location: crates/titania-lanes/src/proof_registry/registry.rs:7:30 in function <proof_registry::registry::RegistryAuthority as std::cmp::PartialEq>::eq
+
+Check 60: std::cmp::impls::<impl std::cmp::PartialEq for &[u8]>::eq.pointer_dereference.1
+	 - Status: SUCCESS
+	 - Description: "dereference failure: pointer NULL"
+	 - Location: ../../../runner/.rustup/toolchains/nightly-2026-08-21-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/cmp.rs:2399:27 in function std::cmp::impls::<impl std::cmp::PartialEq for &[u8]>::eq
+
+Check 61: std::cmp::impls::<impl std::cmp::PartialEq for &[u8]>::eq.pointer_dereference.2
+	 - Status: SUCCESS
+	 - Description: "dereference failure: pointer invalid"
+	 - Location: ../../../runner/.rustup/toolchains/nightly-2026-08-21-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/cmp.rs:2399:27 in function std::cmp::impls::<impl std::cmp::PartialEq for &[u8]>::eq
+
+Check 62: std::cmp::impls::<impl std::cmp::PartialEq for &[u8]>::eq.pointer_dereference.3
+	 - Status: SUCCESS
+	 - Description: "dereference failure: deallocated dynamic object"
+	 - Location: ../../../runner/.rustup/toolchains/nightly-2026-08-21-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/cmp.rs:2399:27 in function std::cmp::impls::<impl std::cmp::PartialEq for &[u8]>::eq
+
+Check 63: std::cmp::impls::<impl std::cmp::PartialEq for &[u8]>::eq.pointer_dereference.4
+	 - Status: SUCCESS
+	 - Description: "dereference failure: dead object"
+	 - Location: ../../../runner/.rustup/toolchains/nightly-2026-08-21-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/cmp.rs:2399:27 in function std::cmp::impls::<impl std::cmp::PartialEq for &[u8]>::eq
+
+Check 64: std::cmp::impls::<impl std::cmp::PartialEq for &[u8]>::eq.pointer_dereference.5
+	 - Status: SUCCESS
+	 - Description: "dereference failure: pointer outside object bounds"
+	 - Location: ../../../runner/.rustup/toolchains/nightly-2026-08-21-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/cmp.rs:2399:27 in function std::cmp::impls::<impl std::cmp::PartialEq for &[u8]>::eq
+
+Check 65: std::cmp::impls::<impl std::cmp::PartialEq for &[u8]>::eq.pointer_dereference.6
+	 - Status: SUCCESS
+	 - Description: "dereference failure: invalid integer address"
+	 - Location: ../../../runner/.rustup/toolchains/nightly-2026-08-21-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/cmp.rs:2399:27 in function std::cmp::impls::<impl std::cmp::PartialEq for &[u8]>::eq
+
+Check 66: std::cmp::impls::<impl std::cmp::PartialEq for &[u8]>::eq.pointer_dereference.7
+	 - Status: SUCCESS
+	 - Description: "dereference failure: pointer NULL"
+	 - Location: ../../../runner/.rustup/toolchains/nightly-2026-08-21-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/cmp.rs:2399:34 in function std::cmp::impls::<impl std::cmp::PartialEq for &[u8]>::eq
+
+Check 67: std::cmp::impls::<impl std::cmp::PartialEq for &[u8]>::eq.pointer_dereference.8
+	 - Status: SUCCESS
+	 - Description: "dereference failure: pointer invalid"
+	 - Location: ../../../runner/.rustup/toolchains/nightly-2026-08-21-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/cmp.rs:2399:34 in function std::cmp::impls::<impl std::cmp::PartialEq for &[u8]>::eq
+
+Check 68: std::cmp::impls::<impl std::cmp::PartialEq for &[u8]>::eq.pointer_dereference.9
+	 - Status: SUCCESS
+	 - Description: "dereference failure: deallocated dynamic object"
+	 - Location: ../../../runner/.rustup/toolchains/nightly-2026-08-21-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/cmp.rs:2399:34 in function std::cmp::impls::<impl std::cmp::PartialEq for &[u8]>::eq
+
+Check 69: std::cmp::impls::<impl std::cmp::PartialEq for &[u8]>::eq.pointer_dereference.10
+	 - Status: SUCCESS
+	 - Description: "dereference failure: dead object"
+	 - Location: ../../../runner/.rustup/toolchains/nightly-2026-08-21-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/cmp.rs:2399:34 in function std::cmp::impls::<impl std::cmp::PartialEq for &[u8]>::eq
+
+Check 70: std::cmp::impls::<impl std::cmp::PartialEq for &[u8]>::eq.pointer_dereference.11
+	 - Status: SUCCESS
+	 - Description: "dereference failure: pointer outside object bounds"
+	 - Location: ../../../runner/.rustup/toolchains/nightly-2026-08-21-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/cmp.rs:2399:34 in function std::cmp::impls::<impl std::cmp::PartialEq for &[u8]>::eq
+
+Check 71: std::cmp::impls::<impl std::cmp::PartialEq for &[u8]>::eq.pointer_dereference.12
+	 - Status: SUCCESS
+	 - Description: "dereference failure: invalid integer address"
+	 - Location: ../../../runner/.rustup/toolchains/nightly-2026-08-21-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/cmp.rs:2399:34 in function std::cmp::impls::<impl std::cmp::PartialEq for &[u8]>::eq
+
+Check 72: memcmp.pointer_dereference.1
+	 - Status: SUCCESS
+	 - Description: "dereference failure: pointer NULL"
+	 - Location: <builtin-library-memcmp>:27 in function memcmp
+
+Check 73: memcmp.pointer_dereference.2
+	 - Status: SUCCESS
+	 - Description: "dereference failure: pointer invalid"
+	 - Location: <builtin-library-memcmp>:27 in function memcmp
+
+Check 74: memcmp.pointer_dereference.3
+	 - Status: SUCCESS
+	 - Description: "dereference failure: deallocated dynamic object"
+	 - Location: <builtin-library-memcmp>:27 in function memcmp
+
+Check 75: memcmp.pointer_dereference.4
+	 - Status: SUCCESS
+	 - Description: "dereference failure: dead object"
+	 - Location: <builtin-library-memcmp>:27 in function memcmp
+
+Check 76: memcmp.pointer_dereference.5
+	 - Status: SUCCESS
+	 - Description: "dereference failure: pointer outside object bounds"
+	 - Location: <builtin-library-memcmp>:27 in function memcmp
+
+Check 77: memcmp.pointer_dereference.6
+	 - Status: SUCCESS
+	 - Description: "dereference failure: invalid integer address"
+	 - Location: <builtin-library-memcmp>:27 in function memcmp
+
+Check 78: memcmp.pointer_dereference.7
+	 - Status: SUCCESS
+	 - Description: "dereference failure: pointer NULL"
+	 - Location: <builtin-library-memcmp>:27 in function memcmp
+
+Check 79: memcmp.pointer_dereference.8
+	 - Status: SUCCESS
+	 - Description: "dereference failure: pointer invalid"
+	 - Location: <builtin-library-memcmp>:27 in function memcmp
+
+Check 80: memcmp.pointer_dereference.9
+	 - Status: SUCCESS
+	 - Description: "dereference failure: deallocated dynamic object"
+	 - Location: <builtin-library-memcmp>:27 in function memcmp
+
+Check 81: memcmp.pointer_dereference.10
+	 - Status: SUCCESS
+	 - Description: "dereference failure: dead object"
+	 - Location: <builtin-library-memcmp>:27 in function memcmp
+
+Check 82: memcmp.pointer_dereference.11
+	 - Status: SUCCESS
+	 - Description: "dereference failure: pointer outside object bounds"
+	 - Location: <builtin-library-memcmp>:27 in function memcmp
+
+Check 83: memcmp.pointer_dereference.12
+	 - Status: SUCCESS
+	 - Description: "dereference failure: invalid integer address"
+	 - Location: <builtin-library-memcmp>:27 in function memcmp
+
+
+SUMMARY:
+ ** 0 of 80 failed
+
+ ** 3 of 3 cover properties satisfied
+
+
+VERIFICATION:- SUCCESSFUL
+Verification Time: 0.05768344s
+
+Manual Harness Summary:
+Complete - 1 successfully verified harnesses, 0 failures, 1 total.

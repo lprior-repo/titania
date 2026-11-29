@@ -1,0 +1,1743 @@
+▮▮▮▮ Loading changed files
+Base revision: N/A
+Head revision: HEAD
+Changed files:
+
+▮▮▮▮ Building action graph
+Action count: 19
+Requested targets: 2
+	:build
+	:verus
+Resolved targets: 2
+	titania:build
+	titania:verus
+▮▮▮▮ Executing action pipeline
+▮▮▮▮ installing rust nightly-2026-04-27
+▮▮▮▮ cargo install cargo-binstall --force
+    Updating crates.io index
+error: cannot install package `cargo-binstall 1.29.0`, it requires rustc 1.100.0 or newer, while the currently active rustc version is 1.97.0-nightly
+`cargo-binstall 1.27.0` supports rustc 1.96.1
+▮▮▮▮ titania:build (f40afade)
+▮▮▮▮ titania:fmt (37881071)
+titania:build | error: failed to download `anyhow v1.0.103`
+
+titania:build | Caused by:
+titania:build |   attempting to make an HTTP request, but --frozen was specified
+▮▮▮▮ titania:build (46ms, f40afade)
+▮▮▮▮ titania:comment-free (830b8055)
+▮▮▮▮ titania:fmt (208ms, 37881071)
+▮▮▮▮ titania:lint-src (da2faa6e)
+titania:lint-src | error: failed to download `anyhow v1.0.103`
+
+titania:lint-src | Caused by:
+titania:lint-src |   attempting to make an HTTP request, but --frozen was specified
+▮▮▮▮ titania:lint-src (113ms, da2faa6e)
+▮▮▮▮ titania:clippy-all (dabf9554)
+▮▮▮▮ titania:comment-free (298ms, 830b8055)
+▮▮▮▮ titania:check (c92ad3d5)
+titania:check |     Blocking waiting for file lock on package cache
+titania:clippy-all |     Blocking waiting for file lock on package cache
+titania:check |     Blocking waiting for file lock on package cache
+titania:clippy-all |     Blocking waiting for file lock on package cache
+titania:check |     Blocking waiting for file lock on package cache
+titania:clippy-all | error: failed to download `anyhow v1.0.103`
+
+titania:clippy-all | Caused by:
+titania:clippy-all |   attempting to make an HTTP request, but --frozen was specified
+titania:check | error: failed to download `anyhow v1.0.103`
+
+titania:check | Caused by:
+titania:check |   attempting to make an HTTP request, but --frozen was specified
+▮▮▮▮ titania:check (39ms, c92ad3d5)
+titania:audit |     Fetching advisory database from `https://github.com/RustSec/advisory-db.git`
+ titania:test | error: failed to download `anyhow v1.0.103`
+
+ titania:test | Caused by:
+ titania:test |   attempting to make an HTTP request, but --frozen was specified
+▮▮▮▮ titania:clippy-all (61ms, dabf9554)
+▮▮▮▮ titania:audit (e5f07f47)
+▮▮▮▮ titania:test (2d6e1355)
+▮▮▮▮ titania:test (44ms, 2d6e1355)
+▮▮▮▮ titania:deny (12c363f6)
+titania:audit |       Loaded 1571 security advisories (from /cache/cargo-shared/advisory-db)
+titania:audit |     Updating crates.io index
+titania:audit |     Scanning Cargo.lock for vulnerabilities (122 crate dependencies)
+titania:audit | Crate:     rustix
+titania:audit | Version:   1.1.4
+titania:audit | Warning:   unsound
+titania:audit | Title:     xattr functions mark unwritten bytes as initialized when given a zero-length buffer
+titania:audit | Date:      2026-10-27
+titania:audit | ID:        RUSTSEC-2026-0486
+titania:audit | URL:       https://rustsec.org/advisories/RUSTSEC-2026-0486
+titania:audit | Dependency tree:
+titania:audit | rustix 1.1.4
+titania:audit | └── tempfile 3.27.0
+titania:audit |     ├── titania-lanes 1.0.0
+titania:audit |     │   └── titania-check 1.0.0
+titania:audit |     ├── titania-core 1.0.0
+titania:audit |     │   ├── titania-policy 1.0.0
+titania:audit |     │   │   ├── titania-lanes 1.0.0
+titania:audit |     │   │   └── titania-check 1.0.0
+titania:audit |     │   ├── titania-output 1.0.0
+titania:audit |     │   │   └── titania-check 1.0.0
+titania:audit |     │   ├── titania-lanes 1.0.0
+titania:audit |     │   ├── titania-check 1.0.0
+titania:audit |     │   └── titania-aggregate 1.0.0
+titania:audit |     │       └── titania-check 1.0.0
+titania:audit |     ├── titania-check 1.0.0
+titania:audit |     ├── titania-aggregate 1.0.0
+titania:audit |     ├── rusty-fork 0.3.1
+titania:audit |     │   └── proptest 1.11.0
+titania:audit |     │       ├── titania-lanes 1.0.0
+titania:audit |     │       ├── titania-dylint 1.0.0
+titania:audit |     │       └── titania-core 1.0.0
+titania:audit |     └── proptest 1.11.0
+
+titania:audit | warning: 1 allowed warning found
+▮▮▮▮ titania:audit (720ms, e5f07f47)
+▮▮▮▮ titania:vet (04a23f34)
+ titania:deny | advisories ok, bans ok, licenses ok, sources ok
+▮▮▮▮ titania:deny (765ms, 12c363f6)
+▮▮▮▮ titania:geiger (f0c107eb)
+titania:geiger | Failed to match (ignoring source) package: registry+https://github.com/rust-lang/crates.io-index#serde_spanned@1.1.1 
+titania:geiger | Failed to match (ignoring source) package: registry+https://github.com/rust-lang/crates.io-index#serde_spanned@1.1.1 
+titania:geiger | Failed to match (ignoring source) package: registry+https://github.com/rust-lang/crates.io-index#serde_spanned@1.1.1 
+titania:geiger | Failed to match (ignoring source) package: registry+https://github.com/rust-lang/crates.io-index#serde_spanned@1.1.1 
+titania:geiger | Failed to match (ignoring source) package: registry+https://github.com/rust-lang/crates.io-index#serde_spanned@1.1.1 
+titania:geiger | Failed to match (ignoring source) package: registry+https://github.com/rust-lang/crates.io-index#serde_spanned@1.1.1 
+titania:geiger | Failed to match (ignoring source) package: registry+https://github.com/rust-lang/crates.io-index#serde_spanned@1.1.1 
+titania:geiger | Failed to match (ignoring source) package: registry+https://github.com/rust-lang/crates.io-index#serde_spanned@1.1.1 
+titania:geiger | Failed to match (ignoring source) package: registry+https://github.com/rust-lang/crates.io-index#serde_spanned@1.1.1 
+titania:geiger | Failed to match (ignoring source) package: registry+https://github.com/rust-lang/crates.io-index#serde_spanned@1.1.1 
+titania:geiger | Failed to match (ignoring source) package: registry+https://github.com/rust-lang/crates.io-index#serde_spanned@1.1.1 
+titania:geiger | Failed to match (ignoring source) package: registry+https://github.com/rust-lang/crates.io-index#serde_spanned@1.1.1 
+titania:geiger | Failed to match (ignoring source) package: registry+https://github.com/rust-lang/crates.io-index#serde_spanned@1.1.1 
+titania:geiger | Failed to match (ignoring source) package: registry+https://github.com/rust-lang/crates.io-index#serde_spanned@1.1.1 
+titania:geiger | Failed to match (ignoring source) package: registry+https://github.com/rust-lang/crates.io-index#serde_spanned@1.1.1 
+titania:geiger | Failed to match (ignoring source) package: registry+https://github.com/rust-lang/crates.io-index#serde_spanned@1.1.1 
+titania:geiger | Failed to match (ignoring source) package: registry+https://github.com/rust-lang/crates.io-index#serde_spanned@1.1.1 
+titania:geiger | Failed to match (ignoring source) package: registry+https://github.com/rust-lang/crates.io-index#log@0.4.33 
+titania:geiger | Failed to match (ignoring source) package: registry+https://github.com/rust-lang/crates.io-index#log@0.4.33 
+titania:geiger | Failed to match (ignoring source) package: registry+https://github.com/rust-lang/crates.io-index#log@0.4.33 
+titania:geiger | Failed to match (ignoring source) package: registry+https://github.com/rust-lang/crates.io-index#zerocopy-derive@0.8.52 
+titania:geiger | Failed to match (ignoring source) package: registry+https://github.com/rust-lang/crates.io-index#zerocopy-derive@0.8.52 
+titania:geiger | Failed to match (ignoring source) package: registry+https://github.com/rust-lang/crates.io-index#zerocopy-derive@0.8.52 
+titania:geiger | Failed to match (ignoring source) package: registry+https://github.com/rust-lang/crates.io-index#zerocopy-derive@0.8.52 
+titania:geiger | Failed to match (ignoring source) package: registry+https://github.com/rust-lang/crates.io-index#zerocopy-derive@0.8.52 
+titania:geiger | Failed to match (ignoring source) package: registry+https://github.com/rust-lang/crates.io-index#zerocopy-derive@0.8.52 
+titania:geiger | Failed to match (ignoring source) package: registry+https://github.com/rust-lang/crates.io-index#zerocopy-derive@0.8.52 
+titania:geiger | Failed to match (ignoring source) package: registry+https://github.com/rust-lang/crates.io-index#zerocopy-derive@0.8.52 
+titania:geiger | Failed to match (ignoring source) package: registry+https://github.com/rust-lang/crates.io-index#zerocopy-derive@0.8.52 
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+  titania:vet | Vetting Succeeded (60 fully audited, 1 partially audited, 54 exempted)
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+  titania:vet |  WARN Your supply-chain has unnecessary exemptions which could be relaxed or pruned.
+  titania:vet |  WARN   Consider running `cargo vet prune` to prune unnecessary exemptions and imports.
+▮▮▮▮ titania:vet (1s 102ms, 04a23f34)
+▮▮▮▮ titania:verus (2b2a12ef)
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:verus | verification results:: 3 verified, 0 errors
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:verus | verification results:: 1 verified, 0 errors
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:verus | verification results:: 3 verified, 0 errors
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+▮▮▮▮ titania:verus (991ms, 2b2a12ef)
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+
+titania:geiger | Symbols:
+titania:geiger |     :) = All entry point .rs files declare #![forbid(unsafe_code)].
+titania:geiger |     ?  = This crate may use unsafe code.
+
+titania:geiger | :) titania-aggregate 1.0.0
+titania:geiger | :) ├── titania-core 1.0.0
+titania:geiger | ? │   ├── blake3 1.8.5
+titania:geiger | ? │   │   ├── arrayref 0.3.9
+titania:geiger | ? │   │   ├── arrayvec 0.7.8
+titania:geiger | ? │   │   │   └── serde 1.0.228
+titania:geiger | ? │   │   │       ├── serde_core 1.0.228
+titania:geiger | ? │   │   │       └── serde_derive 1.0.228
+titania:geiger | ? │   │   │           ├── proc-macro2 1.0.106
+titania:geiger | ? │   │   │           │   └── unicode-ident 1.0.24
+titania:geiger | ? │   │   │           ├── quote 1.0.46
+titania:geiger | ? │   │   │           │   └── proc-macro2 1.0.106
+titania:geiger | ? │   │   │           └── syn 2.0.118
+titania:geiger | ? │   │   │               ├── proc-macro2 1.0.106
+titania:geiger | ? │   │   │               ├── quote 1.0.46
+titania:geiger | ? │   │   │               └── unicode-ident 1.0.24
+titania:geiger | ? │   │   ├── cfg-if 1.0.4
+titania:geiger | ? │   │   ├── constant_time_eq 0.4.2
+titania:geiger | ? │   │   ├── cpufeatures 0.3.0
+titania:geiger | ? │   │   └── serde 1.0.228
+titania:geiger | ? │   ├── camino 1.2.4
+titania:geiger | ? │   │   ├── proptest 1.11.0
+titania:geiger | ? │   │   │   ├── bit-set 0.8.0
+titania:geiger | ? │   │   │   │   ├── bit-vec 0.8.0
+titania:geiger | ? │   │   │   │   │   └── serde 1.0.228
+titania:geiger | ? │   │   │   │   └── serde 1.0.228
+titania:geiger | ? │   │   │   ├── bit-vec 0.8.0
+titania:geiger | ? │   │   │   ├── bitflags 2.13.0
+titania:geiger | ? │   │   │   │   └── serde_core 1.0.228
+titania:geiger | ? │   │   │   ├── num-traits 0.2.19
+titania:geiger | ? │   │   │   ├── rand 0.9.4
+titania:geiger | :) │   │   │   │   ├── rand_chacha 0.9.0
+titania:geiger | ? │   │   │   │   │   ├── ppv-lite86 0.2.21
+titania:geiger | ? │   │   │   │   │   │   └── zerocopy 0.8.52
+titania:geiger | ? │   │   │   │   │   ├── rand_core 0.9.5
+titania:geiger | ? │   │   │   │   │   │   ├── getrandom 0.3.4
+titania:geiger | ? │   │   │   │   │   │   │   ├── cfg-if 1.0.4
+titania:geiger | ? │   │   │   │   │   │   │   └── libc 0.2.186
+titania:geiger | ? │   │   │   │   │   │   └── serde 1.0.228
+titania:geiger | ? │   │   │   │   │   └── serde 1.0.228
+titania:geiger | ? │   │   │   │   ├── rand_core 0.9.5
+titania:geiger | ? │   │   │   │   └── serde 1.0.228
+titania:geiger | :) │   │   │   ├── rand_chacha 0.9.0
+titania:geiger | :) │   │   │   ├── rand_xorshift 0.4.0
+titania:geiger | ? │   │   │   │   ├── rand_core 0.9.5
+titania:geiger | ? │   │   │   │   └── serde 1.0.228
+titania:geiger | :) │   │   │   ├── regex-syntax 0.8.11
+titania:geiger | ? │   │   │   ├── rusty-fork 0.3.1
+titania:geiger | ? │   │   │   │   ├── fnv 1.0.7
+titania:geiger | ? │   │   │   │   ├── quick-error 1.2.3
+titania:geiger | ? │   │   │   │   ├── tempfile 3.27.0
+titania:geiger | :) │   │   │   │   │   ├── fastrand 2.4.1
+titania:geiger | ? │   │   │   │   │   ├── getrandom 0.4.3
+titania:geiger | ? │   │   │   │   │   │   ├── cfg-if 1.0.4
+titania:geiger | ? │   │   │   │   │   │   └── libc 0.2.186
+titania:geiger | ? │   │   │   │   │   ├── once_cell 1.21.4
+titania:geiger | ? │   │   │   │   │   └── rustix 1.1.4
+titania:geiger | ? │   │   │   │   │       ├── bitflags 2.13.0
+titania:geiger | ? │   │   │   │   │       ├── errno 0.3.14
+titania:geiger | ? │   │   │   │   │       │   └── libc 0.2.186
+titania:geiger | ? │   │   │   │   │       ├── libc 0.2.186
+titania:geiger | ? │   │   │   │   │       └── linux-raw-sys 0.12.1
+titania:geiger | ? │   │   │   │   └── wait-timeout 0.2.1
+titania:geiger | ? │   │   │   │       └── libc 0.2.186
+titania:geiger | ? │   │   │   ├── tempfile 3.27.0
+titania:geiger | ? │   │   │   └── unarray 0.1.4
+titania:geiger | ? │   │   └── serde_core 1.0.228
+titania:geiger | ? │   ├── serde 1.0.228
+titania:geiger | ? │   ├── serde_json 1.0.150
+titania:geiger | ? │   │   ├── indexmap 2.14.0
+titania:geiger | ? │   │   │   ├── equivalent 1.0.2
+titania:geiger | ? │   │   │   ├── hashbrown 0.17.1
+titania:geiger | ? │   │   │   │   ├── equivalent 1.0.2
+titania:geiger | ? │   │   │   │   └── serde_core 1.0.228
+titania:geiger | ? │   │   │   └── serde_core 1.0.228
+titania:geiger | ? │   │   ├── itoa 1.0.18
+titania:geiger | ? │   │   ├── memchr 2.8.2
+titania:geiger | ? │   │   ├── serde_core 1.0.228
+titania:geiger | ? │   │   └── zmij 1.0.21
+titania:geiger | ? │   ├── thiserror 2.0.18
+titania:geiger | ? │   │   └── thiserror-impl 2.0.18
+titania:geiger | ? │   │       ├── proc-macro2 1.0.106
+titania:geiger | ? │   │       ├── quote 1.0.46
+titania:geiger | ? │   │       └── syn 2.0.118
+titania:geiger | ? │   ├── toml_edit 0.25.12+spec-1.1.0
+titania:geiger | ? │   │   ├── indexmap 2.14.0
+titania:geiger | ? │   │   ├── serde_core 1.0.228
+titania:geiger | :) │   │   ├── toml_datetime 1.1.1+spec-1.1.0
+titania:geiger | ? │   │   │   └── serde_core 1.0.228
+titania:geiger | ? │   │   ├── toml_parser 1.1.2+spec-1.1.0
+titania:geiger | ? │   │   │   └── winnow 1.0.3
+titania:geiger | ? │   │   │       └── memchr 2.8.2
+titania:geiger | :) │   │   ├── toml_writer 1.1.1+spec-1.1.0
+titania:geiger | ? │   │   └── winnow 1.0.3
+titania:geiger | ? │   └── unicode-normalization 0.1.25
+titania:geiger | :) │       └── tinyvec 1.11.0
+titania:geiger | ? │           ├── serde_core 1.0.228
+titania:geiger | :) │           └── tinyvec_macros 0.1.1
+titania:geiger | ? ├── serde 1.0.228
+titania:geiger | ? ├── serde_json 1.0.150
+titania:geiger | ? └── thiserror 2.0.18
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger | Failed to match (ignoring source) package: registry+https://github.com/rust-lang/crates.io-index#zerocopy-derive@0.8.52 
+titania:geiger | Failed to match (ignoring source) package: registry+https://github.com/rust-lang/crates.io-index#zerocopy-derive@0.8.52 
+titania:geiger | Failed to match (ignoring source) package: registry+https://github.com/rust-lang/crates.io-index#zerocopy-derive@0.8.52 
+titania:geiger | Failed to match (ignoring source) package: registry+https://github.com/rust-lang/crates.io-index#zerocopy-derive@0.8.52 
+titania:geiger | Failed to match (ignoring source) package: registry+https://github.com/rust-lang/crates.io-index#zerocopy-derive@0.8.52 
+titania:geiger | Failed to match (ignoring source) package: registry+https://github.com/rust-lang/crates.io-index#zerocopy-derive@0.8.52 
+titania:geiger | Failed to match (ignoring source) package: registry+https://github.com/rust-lang/crates.io-index#zerocopy-derive@0.8.52 
+titania:geiger | Failed to match (ignoring source) package: registry+https://github.com/rust-lang/crates.io-index#zerocopy-derive@0.8.52 
+titania:geiger | Failed to match (ignoring source) package: registry+https://github.com/rust-lang/crates.io-index#zerocopy-derive@0.8.52 
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+
+titania:geiger | Symbols:
+titania:geiger |     :) = All entry point .rs files declare #![forbid(unsafe_code)].
+titania:geiger |     ?  = This crate may use unsafe code.
+
+titania:geiger | :) titania-check 1.0.0
+titania:geiger | :) ├── titania-aggregate 1.0.0
+titania:geiger | :) │   ├── titania-core 1.0.0
+titania:geiger | ? │   │   ├── blake3 1.8.5
+titania:geiger | ? │   │   │   ├── arrayref 0.3.9
+titania:geiger | ? │   │   │   ├── arrayvec 0.7.8
+titania:geiger | ? │   │   │   │   └── serde 1.0.228
+titania:geiger | ? │   │   │   │       ├── serde_core 1.0.228
+titania:geiger | ? │   │   │   │       └── serde_derive 1.0.228
+titania:geiger | ? │   │   │   │           ├── proc-macro2 1.0.106
+titania:geiger | ? │   │   │   │           │   └── unicode-ident 1.0.24
+titania:geiger | ? │   │   │   │           ├── quote 1.0.46
+titania:geiger | ? │   │   │   │           │   └── proc-macro2 1.0.106
+titania:geiger | ? │   │   │   │           └── syn 2.0.118
+titania:geiger | ? │   │   │   │               ├── proc-macro2 1.0.106
+titania:geiger | ? │   │   │   │               ├── quote 1.0.46
+titania:geiger | ? │   │   │   │               └── unicode-ident 1.0.24
+titania:geiger | ? │   │   │   ├── cfg-if 1.0.4
+titania:geiger | ? │   │   │   ├── constant_time_eq 0.4.2
+titania:geiger | ? │   │   │   ├── cpufeatures 0.3.0
+titania:geiger | ? │   │   │   └── serde 1.0.228
+titania:geiger | ? │   │   ├── camino 1.2.4
+titania:geiger | ? │   │   │   ├── proptest 1.11.0
+titania:geiger | ? │   │   │   │   ├── bit-set 0.8.0
+titania:geiger | ? │   │   │   │   │   ├── bit-vec 0.8.0
+titania:geiger | ? │   │   │   │   │   │   └── serde 1.0.228
+titania:geiger | ? │   │   │   │   │   └── serde 1.0.228
+titania:geiger | ? │   │   │   │   ├── bit-vec 0.8.0
+titania:geiger | ? │   │   │   │   ├── bitflags 2.13.0
+titania:geiger | ? │   │   │   │   │   └── serde_core 1.0.228
+titania:geiger | ? │   │   │   │   ├── num-traits 0.2.19
+titania:geiger | ? │   │   │   │   ├── rand 0.9.4
+titania:geiger | :) │   │   │   │   │   ├── rand_chacha 0.9.0
+titania:geiger | ? │   │   │   │   │   │   ├── ppv-lite86 0.2.21
+titania:geiger | ? │   │   │   │   │   │   │   └── zerocopy 0.8.52
+titania:geiger | ? │   │   │   │   │   │   ├── rand_core 0.9.5
+titania:geiger | ? │   │   │   │   │   │   │   ├── getrandom 0.3.4
+titania:geiger | ? │   │   │   │   │   │   │   │   ├── cfg-if 1.0.4
+titania:geiger | ? │   │   │   │   │   │   │   │   └── libc 0.2.186
+titania:geiger | ? │   │   │   │   │   │   │   └── serde 1.0.228
+titania:geiger | ? │   │   │   │   │   │   └── serde 1.0.228
+titania:geiger | ? │   │   │   │   │   ├── rand_core 0.9.5
+titania:geiger | ? │   │   │   │   │   └── serde 1.0.228
+titania:geiger | :) │   │   │   │   ├── rand_chacha 0.9.0
+titania:geiger | :) │   │   │   │   ├── rand_xorshift 0.4.0
+titania:geiger | ? │   │   │   │   │   ├── rand_core 0.9.5
+titania:geiger | ? │   │   │   │   │   └── serde 1.0.228
+titania:geiger | :) │   │   │   │   ├── regex-syntax 0.8.11
+titania:geiger | ? │   │   │   │   ├── rusty-fork 0.3.1
+titania:geiger | ? │   │   │   │   │   ├── fnv 1.0.7
+titania:geiger | ? │   │   │   │   │   ├── quick-error 1.2.3
+titania:geiger | ? │   │   │   │   │   ├── tempfile 3.27.0
+titania:geiger | :) │   │   │   │   │   │   ├── fastrand 2.4.1
+titania:geiger | ? │   │   │   │   │   │   ├── getrandom 0.4.3
+titania:geiger | ? │   │   │   │   │   │   │   ├── cfg-if 1.0.4
+titania:geiger | ? │   │   │   │   │   │   │   └── libc 0.2.186
+titania:geiger | ? │   │   │   │   │   │   ├── once_cell 1.21.4
+titania:geiger | ? │   │   │   │   │   │   └── rustix 1.1.4
+titania:geiger | ? │   │   │   │   │   │       ├── bitflags 2.13.0
+titania:geiger | ? │   │   │   │   │   │       ├── errno 0.3.14
+titania:geiger | ? │   │   │   │   │   │       │   └── libc 0.2.186
+titania:geiger | ? │   │   │   │   │   │       ├── libc 0.2.186
+titania:geiger | ? │   │   │   │   │   │       └── linux-raw-sys 0.12.1
+titania:geiger | ? │   │   │   │   │   └── wait-timeout 0.2.1
+titania:geiger | ? │   │   │   │   │       └── libc 0.2.186
+titania:geiger | ? │   │   │   │   ├── tempfile 3.27.0
+titania:geiger | ? │   │   │   │   └── unarray 0.1.4
+titania:geiger | ? │   │   │   └── serde_core 1.0.228
+titania:geiger | ? │   │   ├── serde 1.0.228
+titania:geiger | ? │   │   ├── serde_json 1.0.150
+titania:geiger | ? │   │   │   ├── indexmap 2.14.0
+titania:geiger | ? │   │   │   │   ├── equivalent 1.0.2
+titania:geiger | ? │   │   │   │   ├── hashbrown 0.17.1
+titania:geiger | ? │   │   │   │   │   ├── equivalent 1.0.2
+titania:geiger | ? │   │   │   │   │   └── serde_core 1.0.228
+titania:geiger | ? │   │   │   │   └── serde_core 1.0.228
+titania:geiger | ? │   │   │   ├── itoa 1.0.18
+titania:geiger | ? │   │   │   ├── memchr 2.8.2
+titania:geiger | ? │   │   │   │   └── log 0.4.33
+titania:geiger | ? │   │   │   │       └── serde_core 1.0.228
+titania:geiger | ? │   │   │   ├── serde_core 1.0.228
+titania:geiger | ? │   │   │   └── zmij 1.0.21
+titania:geiger | ? │   │   ├── thiserror 2.0.18
+titania:geiger | ? │   │   │   └── thiserror-impl 2.0.18
+titania:geiger | ? │   │   │       ├── proc-macro2 1.0.106
+titania:geiger | ? │   │   │       ├── quote 1.0.46
+titania:geiger | ? │   │   │       └── syn 2.0.118
+titania:geiger | ? │   │   ├── toml_edit 0.25.12+spec-1.1.0
+titania:geiger | ? │   │   │   ├── indexmap 2.14.0
+titania:geiger | ? │   │   │   ├── serde_core 1.0.228
+titania:geiger | :) │   │   │   ├── serde_spanned 1.1.1
+titania:geiger | ? │   │   │   │   └── serde_core 1.0.228
+titania:geiger | :) │   │   │   ├── toml_datetime 1.1.1+spec-1.1.0
+titania:geiger | ? │   │   │   │   └── serde_core 1.0.228
+titania:geiger | ? │   │   │   ├── toml_parser 1.1.2+spec-1.1.0
+titania:geiger | ? │   │   │   │   └── winnow 1.0.3
+titania:geiger | ? │   │   │   │       └── memchr 2.8.2
+titania:geiger | :) │   │   │   ├── toml_writer 1.1.1+spec-1.1.0
+titania:geiger | ? │   │   │   └── winnow 1.0.3
+titania:geiger | ? │   │   └── unicode-normalization 0.1.25
+titania:geiger | :) │   │       └── tinyvec 1.11.0
+titania:geiger | ? │   │           ├── serde_core 1.0.228
+titania:geiger | :) │   │           └── tinyvec_macros 0.1.1
+titania:geiger | ? │   ├── serde 1.0.228
+titania:geiger | ? │   ├── serde_json 1.0.150
+titania:geiger | ? │   └── thiserror 2.0.18
+titania:geiger | :) ├── titania-core 1.0.0
+titania:geiger | :) ├── titania-lanes 1.0.0
+titania:geiger | :) │   ├── titania-core 1.0.0
+titania:geiger | :) │   ├── titania-policy 1.0.0
+titania:geiger | :) │   │   ├── titania-core 1.0.0
+titania:geiger | ? │   │   ├── serde 1.0.228
+titania:geiger | ? │   │   └── toml_edit 0.25.12+spec-1.1.0
+titania:geiger | ? │   ├── ast-grep-core 0.44.1
+titania:geiger | ? │   │   ├── bit-set 0.10.0
+titania:geiger | ? │   │   │   ├── bit-vec 0.9.1
+titania:geiger | ? │   │   │   │   └── serde 1.0.228
+titania:geiger | ? │   │   │   └── serde 1.0.228
+titania:geiger | ? │   │   ├── regex 1.12.4
+titania:geiger | ? │   │   │   ├── aho-corasick 1.1.4
+titania:geiger | ? │   │   │   │   ├── log 0.4.33
+titania:geiger | ? │   │   │   │   └── memchr 2.8.2
+titania:geiger | ? │   │   │   ├── memchr 2.8.2
+titania:geiger | ? │   │   │   ├── regex-automata 0.4.14
+titania:geiger | ? │   │   │   │   ├── aho-corasick 1.1.4
+titania:geiger | ? │   │   │   │   ├── log 0.4.33
+titania:geiger | ? │   │   │   │   ├── memchr 2.8.2
+titania:geiger | :) │   │   │   │   └── regex-syntax 0.8.11
+titania:geiger | :) │   │   │   └── regex-syntax 0.8.11
+titania:geiger | ? │   │   ├── thiserror 2.0.18
+titania:geiger | ? │   │   └── tree-sitter 0.26.10
+titania:geiger | :) │   │       ├── regex-syntax 0.8.11
+titania:geiger | ? │   │       ├── regex 1.12.4
+titania:geiger | ? │   │       ├── streaming-iterator 0.1.9
+titania:geiger | ? │   │       └── tree-sitter-language 0.1.7
+titania:geiger | ? │   ├── ast-grep-language 0.44.1
+titania:geiger | ? │   │   ├── ast-grep-core 0.44.1
+titania:geiger | ? │   │   ├── ignore 0.4.27
+titania:geiger | ? │   │   │   ├── crossbeam-deque 0.8.6
+titania:geiger | ? │   │   │   │   ├── crossbeam-epoch 0.9.20
+titania:geiger | ? │   │   │   │   │   └── crossbeam-utils 0.8.21
+titania:geiger | ? │   │   │   │   └── crossbeam-utils 0.8.21
+titania:geiger | ? │   │   │   ├── globset 0.4.18
+titania:geiger | ? │   │   │   │   ├── aho-corasick 1.1.4
+titania:geiger | ? │   │   │   │   ├── bstr 1.12.3
+titania:geiger | ? │   │   │   │   │   ├── memchr 2.8.2
+titania:geiger | ? │   │   │   │   │   ├── regex-automata 0.4.14
+titania:geiger | ? │   │   │   │   │   └── serde_core 1.0.228
+titania:geiger | ? │   │   │   │   ├── log 0.4.33
+titania:geiger | ? │   │   │   │   ├── regex-automata 0.4.14
+titania:geiger | :) │   │   │   │   ├── regex-syntax 0.8.11
+titania:geiger | ? │   │   │   │   └── serde 1.0.228
+titania:geiger | ? │   │   │   ├── log 0.4.33
+titania:geiger | ? │   │   │   ├── memchr 2.8.2
+titania:geiger | ? │   │   │   ├── regex-automata 0.4.14
+titania:geiger | ? │   │   │   ├── same-file 1.0.6
+titania:geiger | ? │   │   │   └── walkdir 2.5.0
+titania:geiger | ? │   │   │       └── same-file 1.0.6
+titania:geiger | ? │   │   ├── serde 1.0.228
+titania:geiger | ? │   │   ├── tree-sitter-rust 0.24.2
+titania:geiger | ? │   │   │   └── tree-sitter-language 0.1.7
+titania:geiger | ? │   │   └── tree-sitter 0.26.10
+titania:geiger | ? │   ├── camino 1.2.4
+titania:geiger | ? │   ├── serde 1.0.228
+titania:geiger | ? │   ├── serde_json 1.0.150
+titania:geiger | ? │   ├── smallvec 1.15.2
+titania:geiger | ? │   │   └── serde 1.0.228
+titania:geiger | ? │   ├── thiserror 2.0.18
+titania:geiger | ? │   ├── toml_edit 0.25.12+spec-1.1.0
+titania:geiger | ? │   └── wait-timeout 0.2.1
+titania:geiger | :) ├── titania-output 1.0.0
+titania:geiger | :) │   ├── titania-core 1.0.0
+titania:geiger | ? │   └── thiserror 2.0.18
+titania:geiger | :) ├── titania-policy 1.0.0
+titania:geiger | ? ├── serde 1.0.228
+titania:geiger | ? ├── serde_json 1.0.150
+titania:geiger | ? ├── toml_edit 0.25.12+spec-1.1.0
+titania:geiger | ? └── wait-timeout 0.2.1
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger | Failed to match (ignoring source) package: registry+https://github.com/rust-lang/crates.io-index#serde_spanned@1.1.1 
+titania:geiger | Failed to match (ignoring source) package: registry+https://github.com/rust-lang/crates.io-index#serde_spanned@1.1.1 
+titania:geiger | Failed to match (ignoring source) package: registry+https://github.com/rust-lang/crates.io-index#serde_spanned@1.1.1 
+titania:geiger | Failed to match (ignoring source) package: registry+https://github.com/rust-lang/crates.io-index#serde_spanned@1.1.1 
+titania:geiger | Failed to match (ignoring source) package: registry+https://github.com/rust-lang/crates.io-index#serde_spanned@1.1.1 
+titania:geiger | Failed to match (ignoring source) package: registry+https://github.com/rust-lang/crates.io-index#serde_spanned@1.1.1 
+titania:geiger | Failed to match (ignoring source) package: registry+https://github.com/rust-lang/crates.io-index#serde_spanned@1.1.1 
+titania:geiger | Failed to match (ignoring source) package: registry+https://github.com/rust-lang/crates.io-index#serde_spanned@1.1.1 
+titania:geiger | Failed to match (ignoring source) package: registry+https://github.com/rust-lang/crates.io-index#serde_spanned@1.1.1 
+titania:geiger | Failed to match (ignoring source) package: registry+https://github.com/rust-lang/crates.io-index#serde_spanned@1.1.1 
+titania:geiger | Failed to match (ignoring source) package: registry+https://github.com/rust-lang/crates.io-index#serde_spanned@1.1.1 
+titania:geiger | Failed to match (ignoring source) package: registry+https://github.com/rust-lang/crates.io-index#serde_spanned@1.1.1 
+titania:geiger | Failed to match (ignoring source) package: registry+https://github.com/rust-lang/crates.io-index#serde_spanned@1.1.1 
+titania:geiger | Failed to match (ignoring source) package: registry+https://github.com/rust-lang/crates.io-index#serde_spanned@1.1.1 
+titania:geiger | Failed to match (ignoring source) package: registry+https://github.com/rust-lang/crates.io-index#serde_spanned@1.1.1 
+titania:geiger | Failed to match (ignoring source) package: registry+https://github.com/rust-lang/crates.io-index#serde_spanned@1.1.1 
+titania:geiger | Failed to match (ignoring source) package: registry+https://github.com/rust-lang/crates.io-index#serde_spanned@1.1.1 
+titania:geiger | Failed to match (ignoring source) package: registry+https://github.com/rust-lang/crates.io-index#log@0.4.33 
+titania:geiger | Failed to match (ignoring source) package: registry+https://github.com/rust-lang/crates.io-index#log@0.4.33 
+titania:geiger | Failed to match (ignoring source) package: registry+https://github.com/rust-lang/crates.io-index#log@0.4.33 
+titania:geiger | Failed to match (ignoring source) package: registry+https://github.com/rust-lang/crates.io-index#zerocopy-derive@0.8.52 
+titania:geiger | Failed to match (ignoring source) package: registry+https://github.com/rust-lang/crates.io-index#zerocopy-derive@0.8.52 
+titania:geiger | Failed to match (ignoring source) package: registry+https://github.com/rust-lang/crates.io-index#zerocopy-derive@0.8.52 
+titania:geiger | Failed to match (ignoring source) package: registry+https://github.com/rust-lang/crates.io-index#zerocopy-derive@0.8.52 
+titania:geiger | Failed to match (ignoring source) package: registry+https://github.com/rust-lang/crates.io-index#zerocopy-derive@0.8.52 
+titania:geiger | Failed to match (ignoring source) package: registry+https://github.com/rust-lang/crates.io-index#zerocopy-derive@0.8.52 
+titania:geiger | Failed to match (ignoring source) package: registry+https://github.com/rust-lang/crates.io-index#zerocopy-derive@0.8.52 
+titania:geiger | Failed to match (ignoring source) package: registry+https://github.com/rust-lang/crates.io-index#zerocopy-derive@0.8.52 
+titania:geiger | Failed to match (ignoring source) package: registry+https://github.com/rust-lang/crates.io-index#zerocopy-derive@0.8.52 
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+
+titania:geiger | Symbols:
+titania:geiger |     :) = All entry point .rs files declare #![forbid(unsafe_code)].
+titania:geiger |     ?  = This crate may use unsafe code.
+
+titania:geiger | :) titania-core 1.0.0
+titania:geiger | ? ├── blake3 1.8.5
+titania:geiger | ? │   ├── arrayref 0.3.9
+titania:geiger | ? │   ├── arrayvec 0.7.8
+titania:geiger | ? │   │   └── serde 1.0.228
+titania:geiger | ? │   │       ├── serde_core 1.0.228
+titania:geiger | ? │   │       └── serde_derive 1.0.228
+titania:geiger | ? │   │           ├── proc-macro2 1.0.106
+titania:geiger | ? │   │           │   └── unicode-ident 1.0.24
+titania:geiger | ? │   │           ├── quote 1.0.46
+titania:geiger | ? │   │           │   └── proc-macro2 1.0.106
+titania:geiger | ? │   │           └── syn 2.0.118
+titania:geiger | ? │   │               ├── proc-macro2 1.0.106
+titania:geiger | ? │   │               ├── quote 1.0.46
+titania:geiger | ? │   │               └── unicode-ident 1.0.24
+titania:geiger | ? │   ├── cfg-if 1.0.4
+titania:geiger | ? │   ├── constant_time_eq 0.4.2
+titania:geiger | ? │   ├── cpufeatures 0.3.0
+titania:geiger | ? │   └── serde 1.0.228
+titania:geiger | ? ├── camino 1.2.4
+titania:geiger | ? │   ├── proptest 1.11.0
+titania:geiger | ? │   │   ├── bit-set 0.8.0
+titania:geiger | ? │   │   │   ├── bit-vec 0.8.0
+titania:geiger | ? │   │   │   │   └── serde 1.0.228
+titania:geiger | ? │   │   │   └── serde 1.0.228
+titania:geiger | ? │   │   ├── bit-vec 0.8.0
+titania:geiger | ? │   │   ├── bitflags 2.13.0
+titania:geiger | ? │   │   │   └── serde_core 1.0.228
+titania:geiger | ? │   │   ├── num-traits 0.2.19
+titania:geiger | ? │   │   ├── rand 0.9.4
+titania:geiger | :) │   │   │   ├── rand_chacha 0.9.0
+titania:geiger | ? │   │   │   │   ├── ppv-lite86 0.2.21
+titania:geiger | ? │   │   │   │   │   └── zerocopy 0.8.52
+titania:geiger | ? │   │   │   │   ├── rand_core 0.9.5
+titania:geiger | ? │   │   │   │   │   ├── getrandom 0.3.4
+titania:geiger | ? │   │   │   │   │   │   ├── cfg-if 1.0.4
+titania:geiger | ? │   │   │   │   │   │   └── libc 0.2.186
+titania:geiger | ? │   │   │   │   │   └── serde 1.0.228
+titania:geiger | ? │   │   │   │   └── serde 1.0.228
+titania:geiger | ? │   │   │   ├── rand_core 0.9.5
+titania:geiger | ? │   │   │   └── serde 1.0.228
+titania:geiger | :) │   │   ├── rand_chacha 0.9.0
+titania:geiger | :) │   │   ├── rand_xorshift 0.4.0
+titania:geiger | ? │   │   │   ├── rand_core 0.9.5
+titania:geiger | ? │   │   │   └── serde 1.0.228
+titania:geiger | :) │   │   ├── regex-syntax 0.8.11
+titania:geiger | ? │   │   ├── rusty-fork 0.3.1
+titania:geiger | ? │   │   │   ├── fnv 1.0.7
+titania:geiger | ? │   │   │   ├── quick-error 1.2.3
+titania:geiger | ? │   │   │   ├── tempfile 3.27.0
+titania:geiger | :) │   │   │   │   ├── fastrand 2.4.1
+titania:geiger | ? │   │   │   │   ├── getrandom 0.4.3
+titania:geiger | ? │   │   │   │   │   ├── cfg-if 1.0.4
+titania:geiger | ? │   │   │   │   │   └── libc 0.2.186
+titania:geiger | ? │   │   │   │   ├── once_cell 1.21.4
+titania:geiger | ? │   │   │   │   └── rustix 1.1.4
+titania:geiger | ? │   │   │   │       ├── bitflags 2.13.0
+titania:geiger | ? │   │   │   │       ├── errno 0.3.14
+titania:geiger | ? │   │   │   │       │   └── libc 0.2.186
+titania:geiger | ? │   │   │   │       ├── libc 0.2.186
+titania:geiger | ? │   │   │   │       └── linux-raw-sys 0.12.1
+titania:geiger | ? │   │   │   └── wait-timeout 0.2.1
+titania:geiger | ? │   │   │       └── libc 0.2.186
+titania:geiger | ? │   │   ├── tempfile 3.27.0
+titania:geiger | ? │   │   └── unarray 0.1.4
+titania:geiger | ? │   └── serde_core 1.0.228
+titania:geiger | ? ├── serde 1.0.228
+titania:geiger | ? ├── serde_json 1.0.150
+titania:geiger | ? │   ├── indexmap 2.14.0
+titania:geiger | ? │   │   ├── equivalent 1.0.2
+titania:geiger | ? │   │   ├── hashbrown 0.17.1
+titania:geiger | ? │   │   │   ├── equivalent 1.0.2
+titania:geiger | ? │   │   │   └── serde_core 1.0.228
+titania:geiger | ? │   │   └── serde_core 1.0.228
+titania:geiger | ? │   ├── itoa 1.0.18
+titania:geiger | ? │   ├── memchr 2.8.2
+titania:geiger | ? │   ├── serde_core 1.0.228
+titania:geiger | ? │   └── zmij 1.0.21
+titania:geiger | ? ├── thiserror 2.0.18
+titania:geiger | ? │   └── thiserror-impl 2.0.18
+titania:geiger | ? │       ├── proc-macro2 1.0.106
+titania:geiger | ? │       ├── quote 1.0.46
+titania:geiger | ? │       └── syn 2.0.118
+titania:geiger | ? ├── toml_edit 0.25.12+spec-1.1.0
+titania:geiger | ? │   ├── indexmap 2.14.0
+titania:geiger | ? │   ├── serde_core 1.0.228
+titania:geiger | :) │   ├── toml_datetime 1.1.1+spec-1.1.0
+titania:geiger | ? │   │   └── serde_core 1.0.228
+titania:geiger | ? │   ├── toml_parser 1.1.2+spec-1.1.0
+titania:geiger | ? │   │   └── winnow 1.0.3
+titania:geiger | ? │   │       └── memchr 2.8.2
+titania:geiger | :) │   ├── toml_writer 1.1.1+spec-1.1.0
+titania:geiger | ? │   └── winnow 1.0.3
+titania:geiger | ? └── unicode-normalization 0.1.25
+titania:geiger | :)     └── tinyvec 1.11.0
+titania:geiger | ?         ├── serde_core 1.0.228
+titania:geiger | :)         └── tinyvec_macros 0.1.1
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger | Failed to match (ignoring source) package: registry+https://github.com/rust-lang/crates.io-index#zerocopy-derive@0.8.52 
+titania:geiger | Failed to match (ignoring source) package: registry+https://github.com/rust-lang/crates.io-index#zerocopy-derive@0.8.52 
+titania:geiger | Failed to match (ignoring source) package: registry+https://github.com/rust-lang/crates.io-index#zerocopy-derive@0.8.52 
+titania:geiger | Failed to match (ignoring source) package: registry+https://github.com/rust-lang/crates.io-index#zerocopy-derive@0.8.52 
+titania:geiger | Failed to match (ignoring source) package: registry+https://github.com/rust-lang/crates.io-index#zerocopy-derive@0.8.52 
+titania:geiger | Failed to match (ignoring source) package: registry+https://github.com/rust-lang/crates.io-index#zerocopy-derive@0.8.52 
+titania:geiger | Failed to match (ignoring source) package: registry+https://github.com/rust-lang/crates.io-index#zerocopy-derive@0.8.52 
+titania:geiger | Failed to match (ignoring source) package: registry+https://github.com/rust-lang/crates.io-index#zerocopy-derive@0.8.52 
+titania:geiger | Failed to match (ignoring source) package: registry+https://github.com/rust-lang/crates.io-index#zerocopy-derive@0.8.52 
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+
+titania:geiger | Symbols:
+titania:geiger |     :) = All entry point .rs files declare #![forbid(unsafe_code)].
+titania:geiger |     ?  = This crate may use unsafe code.
+
+titania:geiger | :) titania-lanes 1.0.0
+titania:geiger | :) ├── titania-core 1.0.0
+titania:geiger | ? │   ├── blake3 1.8.5
+titania:geiger | ? │   │   ├── arrayref 0.3.9
+titania:geiger | ? │   │   ├── arrayvec 0.7.8
+titania:geiger | ? │   │   │   └── serde 1.0.228
+titania:geiger | ? │   │   │       ├── serde_core 1.0.228
+titania:geiger | ? │   │   │       └── serde_derive 1.0.228
+titania:geiger | ? │   │   │           ├── proc-macro2 1.0.106
+titania:geiger | ? │   │   │           │   └── unicode-ident 1.0.24
+titania:geiger | ? │   │   │           ├── quote 1.0.46
+titania:geiger | ? │   │   │           │   └── proc-macro2 1.0.106
+titania:geiger | ? │   │   │           └── syn 2.0.118
+titania:geiger | ? │   │   │               ├── proc-macro2 1.0.106
+titania:geiger | ? │   │   │               ├── quote 1.0.46
+titania:geiger | ? │   │   │               └── unicode-ident 1.0.24
+titania:geiger | ? │   │   ├── cfg-if 1.0.4
+titania:geiger | ? │   │   ├── constant_time_eq 0.4.2
+titania:geiger | ? │   │   ├── cpufeatures 0.3.0
+titania:geiger | ? │   │   └── serde 1.0.228
+titania:geiger | ? │   ├── camino 1.2.4
+titania:geiger | ? │   │   ├── proptest 1.11.0
+titania:geiger | ? │   │   │   ├── bit-set 0.8.0
+titania:geiger | ? │   │   │   │   ├── bit-vec 0.8.0
+titania:geiger | ? │   │   │   │   │   └── serde 1.0.228
+titania:geiger | ? │   │   │   │   └── serde 1.0.228
+titania:geiger | ? │   │   │   ├── bit-vec 0.8.0
+titania:geiger | ? │   │   │   ├── bitflags 2.13.0
+titania:geiger | ? │   │   │   │   └── serde_core 1.0.228
+titania:geiger | ? │   │   │   ├── num-traits 0.2.19
+titania:geiger | ? │   │   │   ├── rand 0.9.4
+titania:geiger | :) │   │   │   │   ├── rand_chacha 0.9.0
+titania:geiger | ? │   │   │   │   │   ├── ppv-lite86 0.2.21
+titania:geiger | ? │   │   │   │   │   │   └── zerocopy 0.8.52
+titania:geiger | ? │   │   │   │   │   ├── rand_core 0.9.5
+titania:geiger | ? │   │   │   │   │   │   ├── getrandom 0.3.4
+titania:geiger | ? │   │   │   │   │   │   │   ├── cfg-if 1.0.4
+titania:geiger | ? │   │   │   │   │   │   │   └── libc 0.2.186
+titania:geiger | ? │   │   │   │   │   │   └── serde 1.0.228
+titania:geiger | ? │   │   │   │   │   └── serde 1.0.228
+titania:geiger | ? │   │   │   │   ├── rand_core 0.9.5
+titania:geiger | ? │   │   │   │   └── serde 1.0.228
+titania:geiger | :) │   │   │   ├── rand_chacha 0.9.0
+titania:geiger | :) │   │   │   ├── rand_xorshift 0.4.0
+titania:geiger | ? │   │   │   │   ├── rand_core 0.9.5
+titania:geiger | ? │   │   │   │   └── serde 1.0.228
+titania:geiger | :) │   │   │   ├── regex-syntax 0.8.11
+titania:geiger | ? │   │   │   ├── rusty-fork 0.3.1
+titania:geiger | ? │   │   │   │   ├── fnv 1.0.7
+titania:geiger | ? │   │   │   │   ├── quick-error 1.2.3
+titania:geiger | ? │   │   │   │   ├── tempfile 3.27.0
+titania:geiger | :) │   │   │   │   │   ├── fastrand 2.4.1
+titania:geiger | ? │   │   │   │   │   ├── getrandom 0.4.3
+titania:geiger | ? │   │   │   │   │   │   ├── cfg-if 1.0.4
+titania:geiger | ? │   │   │   │   │   │   └── libc 0.2.186
+titania:geiger | ? │   │   │   │   │   ├── once_cell 1.21.4
+titania:geiger | ? │   │   │   │   │   └── rustix 1.1.4
+titania:geiger | ? │   │   │   │   │       ├── bitflags 2.13.0
+titania:geiger | ? │   │   │   │   │       ├── errno 0.3.14
+titania:geiger | ? │   │   │   │   │       │   └── libc 0.2.186
+titania:geiger | ? │   │   │   │   │       ├── libc 0.2.186
+titania:geiger | ? │   │   │   │   │       └── linux-raw-sys 0.12.1
+titania:geiger | ? │   │   │   │   └── wait-timeout 0.2.1
+titania:geiger | ? │   │   │   │       └── libc 0.2.186
+titania:geiger | ? │   │   │   ├── tempfile 3.27.0
+titania:geiger | ? │   │   │   └── unarray 0.1.4
+titania:geiger | ? │   │   └── serde_core 1.0.228
+titania:geiger | ? │   ├── serde 1.0.228
+titania:geiger | ? │   ├── serde_json 1.0.150
+titania:geiger | ? │   │   ├── indexmap 2.14.0
+titania:geiger | ? │   │   │   ├── equivalent 1.0.2
+titania:geiger | ? │   │   │   ├── hashbrown 0.17.1
+titania:geiger | ? │   │   │   │   ├── equivalent 1.0.2
+titania:geiger | ? │   │   │   │   └── serde_core 1.0.228
+titania:geiger | ? │   │   │   └── serde_core 1.0.228
+titania:geiger | ? │   │   ├── itoa 1.0.18
+titania:geiger | ? │   │   ├── memchr 2.8.2
+titania:geiger | ? │   │   │   └── log 0.4.33
+titania:geiger | ? │   │   │       └── serde_core 1.0.228
+titania:geiger | ? │   │   ├── serde_core 1.0.228
+titania:geiger | ? │   │   └── zmij 1.0.21
+titania:geiger | ? │   ├── thiserror 2.0.18
+titania:geiger | ? │   │   └── thiserror-impl 2.0.18
+titania:geiger | ? │   │       ├── proc-macro2 1.0.106
+titania:geiger | ? │   │       ├── quote 1.0.46
+titania:geiger | ? │   │       └── syn 2.0.118
+titania:geiger | ? │   ├── toml_edit 0.25.12+spec-1.1.0
+titania:geiger | ? │   │   ├── indexmap 2.14.0
+titania:geiger | ? │   │   ├── serde_core 1.0.228
+titania:geiger | :) │   │   ├── serde_spanned 1.1.1
+titania:geiger | ? │   │   │   └── serde_core 1.0.228
+titania:geiger | :) │   │   ├── toml_datetime 1.1.1+spec-1.1.0
+titania:geiger | ? │   │   │   └── serde_core 1.0.228
+titania:geiger | ? │   │   ├── toml_parser 1.1.2+spec-1.1.0
+titania:geiger | ? │   │   │   └── winnow 1.0.3
+titania:geiger | ? │   │   │       └── memchr 2.8.2
+titania:geiger | :) │   │   ├── toml_writer 1.1.1+spec-1.1.0
+titania:geiger | ? │   │   └── winnow 1.0.3
+titania:geiger | ? │   └── unicode-normalization 0.1.25
+titania:geiger | :) │       └── tinyvec 1.11.0
+titania:geiger | ? │           ├── serde_core 1.0.228
+titania:geiger | :) │           └── tinyvec_macros 0.1.1
+titania:geiger | :) ├── titania-policy 1.0.0
+titania:geiger | :) │   ├── titania-core 1.0.0
+titania:geiger | ? │   ├── serde 1.0.228
+titania:geiger | ? │   └── toml_edit 0.25.12+spec-1.1.0
+titania:geiger | ? ├── ast-grep-core 0.44.1
+titania:geiger | ? │   ├── bit-set 0.10.0
+titania:geiger | ? │   │   ├── bit-vec 0.9.1
+titania:geiger | ? │   │   │   └── serde 1.0.228
+titania:geiger | ? │   │   └── serde 1.0.228
+titania:geiger | ? │   ├── regex 1.12.4
+titania:geiger | ? │   │   ├── aho-corasick 1.1.4
+titania:geiger | ? │   │   │   ├── log 0.4.33
+titania:geiger | ? │   │   │   └── memchr 2.8.2
+titania:geiger | ? │   │   ├── memchr 2.8.2
+titania:geiger | ? │   │   ├── regex-automata 0.4.14
+titania:geiger | ? │   │   │   ├── aho-corasick 1.1.4
+titania:geiger | ? │   │   │   ├── log 0.4.33
+titania:geiger | ? │   │   │   ├── memchr 2.8.2
+titania:geiger | :) │   │   │   └── regex-syntax 0.8.11
+titania:geiger | :) │   │   └── regex-syntax 0.8.11
+titania:geiger | ? │   ├── thiserror 2.0.18
+titania:geiger | ? │   └── tree-sitter 0.26.10
+titania:geiger | :) │       ├── regex-syntax 0.8.11
+titania:geiger | ? │       ├── regex 1.12.4
+titania:geiger | ? │       ├── streaming-iterator 0.1.9
+titania:geiger | ? │       └── tree-sitter-language 0.1.7
+titania:geiger | ? ├── ast-grep-language 0.44.1
+titania:geiger | ? │   ├── ast-grep-core 0.44.1
+titania:geiger | ? │   ├── ignore 0.4.27
+titania:geiger | ? │   │   ├── crossbeam-deque 0.8.6
+titania:geiger | ? │   │   │   ├── crossbeam-epoch 0.9.20
+titania:geiger | ? │   │   │   │   └── crossbeam-utils 0.8.21
+titania:geiger | ? │   │   │   └── crossbeam-utils 0.8.21
+titania:geiger | ? │   │   ├── globset 0.4.18
+titania:geiger | ? │   │   │   ├── aho-corasick 1.1.4
+titania:geiger | ? │   │   │   ├── bstr 1.12.3
+titania:geiger | ? │   │   │   │   ├── memchr 2.8.2
+titania:geiger | ? │   │   │   │   ├── regex-automata 0.4.14
+titania:geiger | ? │   │   │   │   └── serde_core 1.0.228
+titania:geiger | ? │   │   │   ├── log 0.4.33
+titania:geiger | ? │   │   │   ├── regex-automata 0.4.14
+titania:geiger | :) │   │   │   ├── regex-syntax 0.8.11
+titania:geiger | ? │   │   │   └── serde 1.0.228
+titania:geiger | ? │   │   ├── log 0.4.33
+titania:geiger | ? │   │   ├── memchr 2.8.2
+titania:geiger | ? │   │   ├── regex-automata 0.4.14
+titania:geiger | ? │   │   ├── same-file 1.0.6
+titania:geiger | ? │   │   └── walkdir 2.5.0
+titania:geiger | ? │   │       └── same-file 1.0.6
+titania:geiger | ? │   ├── serde 1.0.228
+titania:geiger | ? │   ├── tree-sitter-rust 0.24.2
+titania:geiger | ? │   │   └── tree-sitter-language 0.1.7
+titania:geiger | ? │   └── tree-sitter 0.26.10
+titania:geiger | ? ├── camino 1.2.4
+titania:geiger | ? ├── serde 1.0.228
+titania:geiger | ? ├── serde_json 1.0.150
+titania:geiger | ? ├── smallvec 1.15.2
+titania:geiger | ? │   └── serde 1.0.228
+titania:geiger | ? ├── thiserror 2.0.18
+titania:geiger | ? ├── toml_edit 0.25.12+spec-1.1.0
+titania:geiger | ? └── wait-timeout 0.2.1
+titania:geiger |     Scanning done
+titania:geiger | Failed to match (ignoring source) package: registry+https://github.com/rust-lang/crates.io-index#serde_spanned@1.1.1 
+titania:geiger | Failed to match (ignoring source) package: registry+https://github.com/rust-lang/crates.io-index#serde_spanned@1.1.1 
+titania:geiger | Failed to match (ignoring source) package: registry+https://github.com/rust-lang/crates.io-index#serde_spanned@1.1.1 
+titania:geiger | Failed to match (ignoring source) package: registry+https://github.com/rust-lang/crates.io-index#serde_spanned@1.1.1 
+titania:geiger | Failed to match (ignoring source) package: registry+https://github.com/rust-lang/crates.io-index#serde_spanned@1.1.1 
+titania:geiger | Failed to match (ignoring source) package: registry+https://github.com/rust-lang/crates.io-index#serde_spanned@1.1.1 
+titania:geiger | Failed to match (ignoring source) package: registry+https://github.com/rust-lang/crates.io-index#serde_spanned@1.1.1 
+titania:geiger | Failed to match (ignoring source) package: registry+https://github.com/rust-lang/crates.io-index#serde_spanned@1.1.1 
+titania:geiger | Failed to match (ignoring source) package: registry+https://github.com/rust-lang/crates.io-index#serde_spanned@1.1.1 
+titania:geiger | Failed to match (ignoring source) package: registry+https://github.com/rust-lang/crates.io-index#serde_spanned@1.1.1 
+titania:geiger | Failed to match (ignoring source) package: registry+https://github.com/rust-lang/crates.io-index#serde_spanned@1.1.1 
+titania:geiger | Failed to match (ignoring source) package: registry+https://github.com/rust-lang/crates.io-index#serde_spanned@1.1.1 
+titania:geiger | Failed to match (ignoring source) package: registry+https://github.com/rust-lang/crates.io-index#serde_spanned@1.1.1 
+titania:geiger | Failed to match (ignoring source) package: registry+https://github.com/rust-lang/crates.io-index#serde_spanned@1.1.1 
+titania:geiger | Failed to match (ignoring source) package: registry+https://github.com/rust-lang/crates.io-index#serde_spanned@1.1.1 
+titania:geiger | Failed to match (ignoring source) package: registry+https://github.com/rust-lang/crates.io-index#serde_spanned@1.1.1 
+titania:geiger | Failed to match (ignoring source) package: registry+https://github.com/rust-lang/crates.io-index#serde_spanned@1.1.1 
+titania:geiger | Failed to match (ignoring source) package: registry+https://github.com/rust-lang/crates.io-index#log@0.4.33 
+titania:geiger | Failed to match (ignoring source) package: registry+https://github.com/rust-lang/crates.io-index#log@0.4.33 
+titania:geiger | Failed to match (ignoring source) package: registry+https://github.com/rust-lang/crates.io-index#log@0.4.33 
+titania:geiger | Failed to match (ignoring source) package: registry+https://github.com/rust-lang/crates.io-index#zerocopy-derive@0.8.52 
+titania:geiger | Failed to match (ignoring source) package: registry+https://github.com/rust-lang/crates.io-index#zerocopy-derive@0.8.52 
+titania:geiger | Failed to match (ignoring source) package: registry+https://github.com/rust-lang/crates.io-index#zerocopy-derive@0.8.52 
+titania:geiger | Failed to match (ignoring source) package: registry+https://github.com/rust-lang/crates.io-index#zerocopy-derive@0.8.52 
+titania:geiger | Failed to match (ignoring source) package: registry+https://github.com/rust-lang/crates.io-index#zerocopy-derive@0.8.52 
+titania:geiger | Failed to match (ignoring source) package: registry+https://github.com/rust-lang/crates.io-index#zerocopy-derive@0.8.52 
+titania:geiger | Failed to match (ignoring source) package: registry+https://github.com/rust-lang/crates.io-index#zerocopy-derive@0.8.52 
+titania:geiger | Failed to match (ignoring source) package: registry+https://github.com/rust-lang/crates.io-index#zerocopy-derive@0.8.52 
+titania:geiger | Failed to match (ignoring source) package: registry+https://github.com/rust-lang/crates.io-index#zerocopy-derive@0.8.52 
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+
+titania:geiger | Symbols:
+titania:geiger |     :) = All entry point .rs files declare #![forbid(unsafe_code)].
+titania:geiger |     ?  = This crate may use unsafe code.
+
+titania:geiger | :) titania-output 1.0.0
+titania:geiger | :) ├── titania-core 1.0.0
+titania:geiger | ? │   ├── blake3 1.8.5
+titania:geiger | ? │   │   ├── arrayref 0.3.9
+titania:geiger | ? │   │   ├── arrayvec 0.7.8
+titania:geiger | ? │   │   │   └── serde 1.0.228
+titania:geiger | ? │   │   │       ├── serde_core 1.0.228
+titania:geiger | ? │   │   │       └── serde_derive 1.0.228
+titania:geiger | ? │   │   │           ├── proc-macro2 1.0.106
+titania:geiger | ? │   │   │           │   └── unicode-ident 1.0.24
+titania:geiger | ? │   │   │           ├── quote 1.0.46
+titania:geiger | ? │   │   │           │   └── proc-macro2 1.0.106
+titania:geiger | ? │   │   │           └── syn 2.0.118
+titania:geiger | ? │   │   │               ├── proc-macro2 1.0.106
+titania:geiger | ? │   │   │               ├── quote 1.0.46
+titania:geiger | ? │   │   │               └── unicode-ident 1.0.24
+titania:geiger | ? │   │   ├── cfg-if 1.0.4
+titania:geiger | ? │   │   ├── constant_time_eq 0.4.2
+titania:geiger | ? │   │   ├── cpufeatures 0.3.0
+titania:geiger | ? │   │   └── serde 1.0.228
+titania:geiger | ? │   ├── camino 1.2.4
+titania:geiger | ? │   │   ├── proptest 1.11.0
+titania:geiger | ? │   │   │   ├── bit-set 0.8.0
+titania:geiger | ? │   │   │   │   ├── bit-vec 0.8.0
+titania:geiger | ? │   │   │   │   │   └── serde 1.0.228
+titania:geiger | ? │   │   │   │   └── serde 1.0.228
+titania:geiger | ? │   │   │   ├── bit-vec 0.8.0
+titania:geiger | ? │   │   │   ├── bitflags 2.13.0
+titania:geiger | ? │   │   │   │   └── serde_core 1.0.228
+titania:geiger | ? │   │   │   ├── num-traits 0.2.19
+titania:geiger | ? │   │   │   ├── rand 0.9.4
+titania:geiger | :) │   │   │   │   ├── rand_chacha 0.9.0
+titania:geiger | ? │   │   │   │   │   ├── ppv-lite86 0.2.21
+titania:geiger | ? │   │   │   │   │   │   └── zerocopy 0.8.52
+titania:geiger | ? │   │   │   │   │   ├── rand_core 0.9.5
+titania:geiger | ? │   │   │   │   │   │   ├── getrandom 0.3.4
+titania:geiger | ? │   │   │   │   │   │   │   ├── cfg-if 1.0.4
+titania:geiger | ? │   │   │   │   │   │   │   └── libc 0.2.186
+titania:geiger | ? │   │   │   │   │   │   └── serde 1.0.228
+titania:geiger | ? │   │   │   │   │   └── serde 1.0.228
+titania:geiger | ? │   │   │   │   ├── rand_core 0.9.5
+titania:geiger | ? │   │   │   │   └── serde 1.0.228
+titania:geiger | :) │   │   │   ├── rand_chacha 0.9.0
+titania:geiger | :) │   │   │   ├── rand_xorshift 0.4.0
+titania:geiger | ? │   │   │   │   ├── rand_core 0.9.5
+titania:geiger | ? │   │   │   │   └── serde 1.0.228
+titania:geiger | :) │   │   │   ├── regex-syntax 0.8.11
+titania:geiger | ? │   │   │   ├── rusty-fork 0.3.1
+titania:geiger | ? │   │   │   │   ├── fnv 1.0.7
+titania:geiger | ? │   │   │   │   ├── quick-error 1.2.3
+titania:geiger | ? │   │   │   │   ├── tempfile 3.27.0
+titania:geiger | :) │   │   │   │   │   ├── fastrand 2.4.1
+titania:geiger | ? │   │   │   │   │   ├── getrandom 0.4.3
+titania:geiger | ? │   │   │   │   │   │   ├── cfg-if 1.0.4
+titania:geiger | ? │   │   │   │   │   │   └── libc 0.2.186
+titania:geiger | ? │   │   │   │   │   ├── once_cell 1.21.4
+titania:geiger | ? │   │   │   │   │   └── rustix 1.1.4
+titania:geiger | ? │   │   │   │   │       ├── bitflags 2.13.0
+titania:geiger | ? │   │   │   │   │       ├── errno 0.3.14
+titania:geiger | ? │   │   │   │   │       │   └── libc 0.2.186
+titania:geiger | ? │   │   │   │   │       ├── libc 0.2.186
+titania:geiger | ? │   │   │   │   │       └── linux-raw-sys 0.12.1
+titania:geiger | ? │   │   │   │   └── wait-timeout 0.2.1
+titania:geiger | ? │   │   │   │       └── libc 0.2.186
+titania:geiger | ? │   │   │   ├── tempfile 3.27.0
+titania:geiger | ? │   │   │   └── unarray 0.1.4
+titania:geiger | ? │   │   └── serde_core 1.0.228
+titania:geiger | ? │   ├── serde 1.0.228
+titania:geiger | ? │   ├── serde_json 1.0.150
+titania:geiger | ? │   │   ├── indexmap 2.14.0
+titania:geiger | ? │   │   │   ├── equivalent 1.0.2
+titania:geiger | ? │   │   │   ├── hashbrown 0.17.1
+titania:geiger | ? │   │   │   │   ├── equivalent 1.0.2
+titania:geiger | ? │   │   │   │   └── serde_core 1.0.228
+titania:geiger | ? │   │   │   └── serde_core 1.0.228
+titania:geiger | ? │   │   ├── itoa 1.0.18
+titania:geiger | ? │   │   ├── memchr 2.8.2
+titania:geiger | ? │   │   ├── serde_core 1.0.228
+titania:geiger | ? │   │   └── zmij 1.0.21
+titania:geiger | ? │   ├── thiserror 2.0.18
+titania:geiger | ? │   │   └── thiserror-impl 2.0.18
+titania:geiger | ? │   │       ├── proc-macro2 1.0.106
+titania:geiger | ? │   │       ├── quote 1.0.46
+titania:geiger | ? │   │       └── syn 2.0.118
+titania:geiger | ? │   ├── toml_edit 0.25.12+spec-1.1.0
+titania:geiger | ? │   │   ├── indexmap 2.14.0
+titania:geiger | ? │   │   ├── serde_core 1.0.228
+titania:geiger | :) │   │   ├── toml_datetime 1.1.1+spec-1.1.0
+titania:geiger | ? │   │   │   └── serde_core 1.0.228
+titania:geiger | ? │   │   ├── toml_parser 1.1.2+spec-1.1.0
+titania:geiger | ? │   │   │   └── winnow 1.0.3
+titania:geiger | ? │   │   │       └── memchr 2.8.2
+titania:geiger | :) │   │   ├── toml_writer 1.1.1+spec-1.1.0
+titania:geiger | ? │   │   └── winnow 1.0.3
+titania:geiger | ? │   └── unicode-normalization 0.1.25
+titania:geiger | :) │       └── tinyvec 1.11.0
+titania:geiger | ? │           ├── serde_core 1.0.228
+titania:geiger | :) │           └── tinyvec_macros 0.1.1
+titania:geiger | ? └── thiserror 2.0.18
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger | Failed to match (ignoring source) package: registry+https://github.com/rust-lang/crates.io-index#log@0.4.33 
+titania:geiger | Failed to match (ignoring source) package: registry+https://github.com/rust-lang/crates.io-index#log@0.4.33 
+titania:geiger | Failed to match (ignoring source) package: registry+https://github.com/rust-lang/crates.io-index#log@0.4.33 
+titania:geiger | Failed to match (ignoring source) package: registry+https://github.com/rust-lang/crates.io-index#zerocopy-derive@0.8.52 
+titania:geiger | Failed to match (ignoring source) package: registry+https://github.com/rust-lang/crates.io-index#zerocopy-derive@0.8.52 
+titania:geiger | Failed to match (ignoring source) package: registry+https://github.com/rust-lang/crates.io-index#zerocopy-derive@0.8.52 
+titania:geiger | Failed to match (ignoring source) package: registry+https://github.com/rust-lang/crates.io-index#zerocopy-derive@0.8.52 
+titania:geiger | Failed to match (ignoring source) package: registry+https://github.com/rust-lang/crates.io-index#zerocopy-derive@0.8.52 
+titania:geiger | Failed to match (ignoring source) package: registry+https://github.com/rust-lang/crates.io-index#zerocopy-derive@0.8.52 
+titania:geiger | Failed to match (ignoring source) package: registry+https://github.com/rust-lang/crates.io-index#zerocopy-derive@0.8.52 
+titania:geiger | Failed to match (ignoring source) package: registry+https://github.com/rust-lang/crates.io-index#zerocopy-derive@0.8.52 
+titania:geiger | Failed to match (ignoring source) package: registry+https://github.com/rust-lang/crates.io-index#zerocopy-derive@0.8.52 
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+titania:geiger |     Scanning done
+
+titania:geiger | Symbols:
+titania:geiger |     :) = All entry point .rs files declare #![forbid(unsafe_code)].
+titania:geiger |     ?  = This crate may use unsafe code.
+
+titania:geiger | :) titania-policy 1.0.0
+titania:geiger | :) ├── titania-core 1.0.0
+titania:geiger | ? │   ├── blake3 1.8.5
+titania:geiger | ? │   │   ├── arrayref 0.3.9
+titania:geiger | ? │   │   ├── arrayvec 0.7.8
+titania:geiger | ? │   │   │   └── serde 1.0.228
+titania:geiger | ? │   │   │       ├── serde_core 1.0.228
+titania:geiger | ? │   │   │       └── serde_derive 1.0.228
+titania:geiger | ? │   │   │           ├── proc-macro2 1.0.106
+titania:geiger | ? │   │   │           │   └── unicode-ident 1.0.24
+titania:geiger | ? │   │   │           ├── quote 1.0.46
+titania:geiger | ? │   │   │           │   └── proc-macro2 1.0.106
+titania:geiger | ? │   │   │           └── syn 2.0.118
+titania:geiger | ? │   │   │               ├── proc-macro2 1.0.106
+titania:geiger | ? │   │   │               ├── quote 1.0.46
+titania:geiger | ? │   │   │               └── unicode-ident 1.0.24
+titania:geiger | ? │   │   ├── cfg-if 1.0.4
+titania:geiger | ? │   │   ├── constant_time_eq 0.4.2
+titania:geiger | ? │   │   ├── cpufeatures 0.3.0
+titania:geiger | ? │   │   └── serde 1.0.228
+titania:geiger | ? │   ├── camino 1.2.4
+titania:geiger | ? │   │   ├── proptest 1.11.0
+titania:geiger | ? │   │   │   ├── bit-set 0.8.0
+titania:geiger | ? │   │   │   │   ├── bit-vec 0.8.0
+titania:geiger | ? │   │   │   │   │   └── serde 1.0.228
+titania:geiger | ? │   │   │   │   └── serde 1.0.228
+titania:geiger | ? │   │   │   ├── bit-vec 0.8.0
+titania:geiger | ? │   │   │   ├── bitflags 2.13.0
+titania:geiger | ? │   │   │   │   └── serde_core 1.0.228
+titania:geiger | ? │   │   │   ├── num-traits 0.2.19
+titania:geiger | ? │   │   │   ├── rand 0.9.4
+titania:geiger | :) │   │   │   │   ├── rand_chacha 0.9.0
+titania:geiger | ? │   │   │   │   │   ├── ppv-lite86 0.2.21
+titania:geiger | ? │   │   │   │   │   │   └── zerocopy 0.8.52
+titania:geiger | ? │   │   │   │   │   ├── rand_core 0.9.5
+titania:geiger | ? │   │   │   │   │   │   ├── getrandom 0.3.4
+titania:geiger | ? │   │   │   │   │   │   │   ├── cfg-if 1.0.4
+titania:geiger | ? │   │   │   │   │   │   │   └── libc 0.2.186
+titania:geiger | ? │   │   │   │   │   │   └── serde 1.0.228
+titania:geiger | ? │   │   │   │   │   └── serde 1.0.228
+titania:geiger | ? │   │   │   │   ├── rand_core 0.9.5
+titania:geiger | ? │   │   │   │   └── serde 1.0.228
+titania:geiger | :) │   │   │   ├── rand_chacha 0.9.0
+titania:geiger | :) │   │   │   ├── rand_xorshift 0.4.0
+titania:geiger | ? │   │   │   │   ├── rand_core 0.9.5
+titania:geiger | ? │   │   │   │   └── serde 1.0.228
+titania:geiger | :) │   │   │   ├── regex-syntax 0.8.11
+titania:geiger | ? │   │   │   ├── rusty-fork 0.3.1
+titania:geiger | ? │   │   │   │   ├── fnv 1.0.7
+titania:geiger | ? │   │   │   │   ├── quick-error 1.2.3
+titania:geiger | ? │   │   │   │   ├── tempfile 3.27.0
+titania:geiger | :) │   │   │   │   │   ├── fastrand 2.4.1
+titania:geiger | ? │   │   │   │   │   ├── getrandom 0.4.3
+titania:geiger | ? │   │   │   │   │   │   ├── cfg-if 1.0.4
+titania:geiger | ? │   │   │   │   │   │   └── libc 0.2.186
+titania:geiger | ? │   │   │   │   │   ├── once_cell 1.21.4
+titania:geiger | ? │   │   │   │   │   └── rustix 1.1.4
+titania:geiger | ? │   │   │   │   │       ├── bitflags 2.13.0
+titania:geiger | ? │   │   │   │   │       ├── errno 0.3.14
+titania:geiger | ? │   │   │   │   │       │   └── libc 0.2.186
+titania:geiger | ? │   │   │   │   │       ├── libc 0.2.186
+titania:geiger | ? │   │   │   │   │       └── linux-raw-sys 0.12.1
+titania:geiger | ? │   │   │   │   └── wait-timeout 0.2.1
+titania:geiger | ? │   │   │   │       └── libc 0.2.186
+titania:geiger | ? │   │   │   ├── tempfile 3.27.0
+titania:geiger | ? │   │   │   └── unarray 0.1.4
+titania:geiger | ? │   │   └── serde_core 1.0.228
+titania:geiger | ? │   ├── serde 1.0.228
+titania:geiger | ? │   ├── serde_json 1.0.150
+titania:geiger | ? │   │   ├── indexmap 2.14.0
+titania:geiger | ? │   │   │   ├── equivalent 1.0.2
+titania:geiger | ? │   │   │   ├── hashbrown 0.17.1
+titania:geiger | ? │   │   │   │   ├── equivalent 1.0.2
+titania:geiger | ? │   │   │   │   └── serde_core 1.0.228
+titania:geiger | ? │   │   │   └── serde_core 1.0.228
+titania:geiger | ? │   │   ├── itoa 1.0.18
+titania:geiger | ? │   │   ├── memchr 2.8.2
+titania:geiger | ? │   │   ├── serde_core 1.0.228
+titania:geiger | ? │   │   └── zmij 1.0.21
+titania:geiger | ? │   ├── thiserror 2.0.18
+titania:geiger | ? │   │   └── thiserror-impl 2.0.18
+titania:geiger | ? │   │       ├── proc-macro2 1.0.106
+titania:geiger | ? │   │       ├── quote 1.0.46
+titania:geiger | ? │   │       └── syn 2.0.118
+titania:geiger | ? │   ├── toml_edit 0.25.12+spec-1.1.0
+titania:geiger | ? │   │   ├── indexmap 2.14.0
+titania:geiger | ? │   │   ├── serde_core 1.0.228
+titania:geiger | :) │   │   ├── serde_spanned 1.1.1
+titania:geiger | ? │   │   │   └── serde_core 1.0.228
+titania:geiger | :) │   │   ├── toml_datetime 1.1.1+spec-1.1.0
+titania:geiger | ? │   │   │   └── serde_core 1.0.228
+titania:geiger | ? │   │   ├── toml_parser 1.1.2+spec-1.1.0
+titania:geiger | ? │   │   │   └── winnow 1.0.3
+titania:geiger | ? │   │   │       └── memchr 2.8.2
+titania:geiger | :) │   │   ├── toml_writer 1.1.1+spec-1.1.0
+titania:geiger | ? │   │   └── winnow 1.0.3
+titania:geiger | ? │   └── unicode-normalization 0.1.25
+titania:geiger | :) │       └── tinyvec 1.11.0
+titania:geiger | ? │           ├── serde_core 1.0.228
+titania:geiger | :) │           └── tinyvec_macros 0.1.1
+titania:geiger | ? ├── serde 1.0.228
+titania:geiger | ? └── toml_edit 0.25.12+spec-1.1.0
+titania:geiger |     Scanning done
+▮▮▮▮ titania:geiger (22s 761ms, f0c107eb)
+▮▮▮▮ titania:ci (skipped)
+
+Tasks: 7 completed, 5 failed, 1 skipped
+ Time: 24s 789ms
+

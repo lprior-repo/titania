@@ -1,0 +1,5 @@
+/tmp/tn-bd7y-native-proof.7Iceoj/native
+25660219474a84911d2f5cafc9365aa6c3f473b7445d759b0a66e3eb5da4eafe  verification/flux/receipt_schema.rs
+f5b2f512c25b050ce5f003a3e84569137e12130e2aee28c64612ff38f87407c5  crates/titania-core/src/receipt/schema.rs
+1a4f1346dd25e394a55676c482cac25c808defc6dfc6bf3eeddf094ac62bd680  /home/lewis/.cargo/bin/flux
+rustc 1.97.0-nightly (ca9a134e0 2026-04-26)

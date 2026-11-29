@@ -1,0 +1,1 @@
+Authorized fallback omp main applied only ghost annotations in crates/titania-core/src/receipt/schema.rs and workspace expected cfg declarations in Cargo.toml. The constant literal, function visibility/signature and executable comparison are unchanged. No native serde caller edit. Independent review and smoke are separate.

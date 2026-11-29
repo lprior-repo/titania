@@ -1,0 +1,71 @@
++ printf '%s\n' Cargo.lock crates/titania-lanes/Cargo.toml
++ moon ci --stdin --downstream none --summary minimal :audit :deny :vet :titania-deny :titania-compile :check
+▮▮▮▮ titania:deny (679ef2ca)
+▮▮▮▮ titania:audit (a604d475)
+▮▮▮▮ titania:vet (e984f6e7)
+▮▮▮▮ titania:fetch-locked (a9ca31b4)
+          titania:audit |     Fetching advisory database from `https://github.com/RustSec/advisory-db.git`
+   titania:fetch-locked |     Blocking waiting for file lock on package cache
+▮▮▮▮ titania:fetch-locked (49ms, a9ca31b4)
+▮▮▮▮ titania:check (3e33890c)
+▮▮▮▮ titania:titania-compile (dcc88829)
+▮▮▮▮ titania:titania-deny (5b655577)
+          titania:check |    Compiling rustix v1.1.6
+          titania:check |     Checking titania-core v1.0.0 (/home/lewis/src/titania-phase1-proof-gate/crates/titania-core)
+          titania:audit |       Loaded 1571 security advisories (from /cache/cargo-shared/advisory-db)
+          titania:audit |     Updating crates.io index
+          titania:audit |     Scanning Cargo.lock for vulnerabilities (122 crate dependencies)
+▮▮▮▮ titania:audit (457ms, a604d475)
+          titania:check |     Checking titania-policy v1.0.0 (/home/lewis/src/titania-phase1-proof-gate/crates/titania-policy)
+          titania:check |     Checking titania-aggregate v1.0.0 (/home/lewis/src/titania-phase1-proof-gate/crates/titania-aggregate)
+          titania:check |     Checking titania-output v1.0.0 (/home/lewis/src/titania-phase1-proof-gate/crates/titania-output)
+           titania:deny | advisories ok, bans ok, licenses ok, sources ok
+▮▮▮▮ titania:deny (507ms, 679ef2ca)
+            titania:vet | Vetting Failed!
+
+            titania:vet | 8 unvetted dependencies:
+            titania:vet |   bitflags:2.13.0 missing ["safe-to-deploy"]
+            titania:vet |   fastrand:2.4.1 missing ["safe-to-deploy"]
+            titania:vet |   getrandom:0.4.3 missing ["safe-to-deploy"]
+            titania:vet |   linux-raw-sys:0.12.1 missing ["safe-to-deploy"]
+            titania:vet |   once_cell:1.21.4 missing ["safe-to-deploy"]
+            titania:vet |   r-efi:6.0.0 missing ["safe-to-deploy"]
+            titania:vet |   rustix:1.1.6 missing ["safe-to-deploy"]
+            titania:vet |   tempfile:3.27.0 missing ["safe-to-deploy"]
+
+            titania:vet | recommended audits for safe-to-deploy:
+            titania:vet |     Command                                    Publisher                     Used By                              Audit Size
+            titania:vet |     cargo vet diff fastrand 2.3.0 2.4.1        taiki-e                       tempfile                             7 files changed, 346 insertions(+), 46 deletions(-)
+            titania:vet |       NOTE: this project trusts Taiki Endo (taiki-e) - consider cargo vet trust fastrand taiki-e
+            titania:vet |     cargo vet diff bitflags 2.11.1 2.13.0      KodrAus                       rustix and proptest                  12 files changed, 589 insertions(+), 92 deletions(-)
+            titania:vet |     cargo vet inspect tempfile 3.3.0           Stebalien                     proptest, rusty-fork, and 4 others   4059 lines
+            titania:vet |     cargo vet inspect getrandom 0.4.1          github:rust-random/getrandom  tempfile                             4565 lines
+            titania:vet |       NOTE: cargo vet import isrg would reduce this to a 2241-line diff
+            titania:vet |     cargo vet inspect once_cell 1.21.4         matklad                       tempfile, tracing-log, and 2 others  4738 lines
+            titania:vet |       NOTE: cargo vet import isrg would reduce this to a 3974-line diff
+            titania:vet |     cargo vet inspect r-efi 6.0.0              dvdhrm                        getrandom                            9953 lines
+            titania:vet |     cargo vet diff rustix 0.37.13 1.1.6        sunfishcode                   tempfile and titania-lanes           364 files changed, 46177 insertions(+), 25029 deletions(-)
+            titania:vet |       NOTE: mozilla and bytecode-alliance trust Dan Gohman (sunfishcode) - consider cargo vet trust rustix or cargo vet trust --all sunfishcode
+            titania:vet |     cargo vet diff linux-raw-sys 0.3.3 0.12.1  sunfishcode                   rustix                               465 files changed, 433309 insertions(+), 98073 deletions(-)
+            titania:vet |       NOTE: mozilla and bytecode-alliance trust Dan Gohman (sunfishcode) - consider cargo vet trust linux-raw-sys or cargo vet trust --all sunfishcode
+
+            titania:vet | estimated audit backlog: 626976 lines
+
+            titania:vet | Use |cargo vet certify| to record the audits.
+▮▮▮▮ titania:vet (1s 107ms, e984f6e7)
+          titania:check |     Checking tempfile v3.27.0
+          titania:check |     Checking rusty-fork v0.3.1
+          titania:check |     Checking titania-lanes v1.0.0 (/home/lewis/src/titania-phase1-proof-gate/crates/titania-lanes)
+          titania:check |     Checking proptest v1.11.0
+          titania:check |     Checking titania-dylint v1.0.0 (/home/lewis/src/titania-phase1-proof-gate/crates/titania-dylint)
+          titania:check |     Checking titania-check v1.0.0 (/home/lewis/src/titania-phase1-proof-gate/crates/titania-check)
+          titania:check |     Finished `dev` profile [unoptimized + debuginfo] target(s) in 2.94s
+▮▮▮▮ titania:check (3s 83ms, 3e33890c)
+▮▮▮▮ titania:titania-deny (6s 960ms, 5b655577)
+▮▮▮▮ titania:titania-compile (7s 627ms, dcc88829)
+
+ STATS 
+
+Tasks: 9 completed, 1 failed, 3 skipped
+ Time: 7s 929ms
+

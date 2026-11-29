@@ -1,0 +1,8 @@
+{"path":".moon/tasks/all.yml","symbols":["verus","ci","gate-release"],"risk_tags":["release","dependency"]}
+{"path":"crates/titania-check/src/aggregate.rs","symbols":["report_json"],"risk_tags":["release","persistence"]}
+{"path":"crates/titania-aggregate/src/report_assembly.rs","symbols":["assemble_report_with_obligations"],"risk_tags":["release"]}
+{"path":"crates/titania-lanes/src/proof_registry/workspace.rs","symbols":["audit_workspace"],"risk_tags":["release","parser"]}
+{"path":"crates/titania-lanes/src/trust_binding/decide.rs","symbols":["audit_one","verdict_for_evidence"],"risk_tags":["release","binding"]}
+{"path":"crates/titania-core/src/receipt/schema.rs","symbols":["is_supported_receipt_schema_version"],"risk_tags":["release","codec"]}
+{"path":"verification/verus/receipt_schema.rs","symbols":["schema_accepts_current","schema_rejects_future"],"risk_tags":["release","binding"]}
+{"path":"crates/titania-lanes/tests/moon_task_graph.rs","symbols":["gate-release"],"risk_tags":["release"]}
