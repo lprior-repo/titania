@@ -10,7 +10,7 @@ use std::{
 };
 
 use rustix::{
-    fs::{self as unix, Mode, OFlags, ResolveFlags},
+    fs::{self as unix, MemfdFlags, Mode, OFlags, ResolveFlags},
     io::Errno,
 };
 
@@ -140,13 +140,26 @@ pub(super) fn capture(
     digest(copy)
 }
 
+fn digest_destination() -> Result<File, ProofError> {
+    const NAME: &std::ffi::CStr = c"titania-proof-digest";
+    match unix::memfd_create(NAME, MemfdFlags::CLOEXEC | MemfdFlags::NOEXEC_SEAL) {
+        Ok(fd) => Ok(File::from(fd)),
+        Err(Errno::INVAL) => {
+            let file = File::from(unix::memfd_create(NAME, MemfdFlags::CLOEXEC)?);
+            file.set_permissions(fs::Permissions::from_mode(0o600))?;
+            Ok(file)
+        }
+        Err(error) => Err(error.into()),
+    }
+}
+
 pub(super) fn destination(
     root: Option<&Path>,
     name: &Path,
     executable: bool,
 ) -> Result<File, ProofError> {
     let Some(root) = root else {
-        return Ok(tempfile::tempfile()?);
+        return digest_destination();
     };
     let path = root.join(name);
     if let Some(parent) = path.parent() {

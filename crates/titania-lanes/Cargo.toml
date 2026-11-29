@@ -36,7 +36,6 @@ workspace = true
 
 [target.'cfg(all(target_os = "linux", target_arch = "x86_64"))'.dependencies]
 rustix = { version = "1.1.6", features = ["fs", "process"] }
-tempfile = "3.27.0"
 
 [dev-dependencies]
 tempfile = "3.27.0"

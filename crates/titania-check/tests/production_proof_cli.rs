@@ -370,6 +370,17 @@ fn tool_root_unset_denies_durably() {
     let output = invoke(fixture.root(), None);
     assert_denied(&output, "configure TITANIA_VERUS_ROOT");
     assert_durable_denial(fixture.root(), "configure TITANIA_VERUS_ROOT");
+    let first = attempts(fixture.root());
+    let second_output = invoke(fixture.root(), None);
+    assert_denied(&second_output, "configure TITANIA_VERUS_ROOT");
+    let both = attempts(fixture.root());
+    assert_eq!(both.len(), 2, "two attempts must keep separate records");
+    assert!(both.contains(&first[0]), "the first attempt must remain available");
+    for attempt in both {
+        let permissions = fs::metadata(&attempt).expect("attempt directory exists").permissions();
+        assert_eq!(permissions.mode() & 0o077, 0, "attempt directory must be private");
+        assert!(attempt.join("verdict.json").is_file(), "attempt must have a durable verdict");
+    }
 }
 
 #[test]

@@ -1,7 +1,8 @@
 use std::{
     env,
-    fs::{self, File, Permissions},
-    os::{fd::OwnedFd, unix::fs::PermissionsExt},
+    fs::{self, File},
+    io::{self, Read},
+    os::{fd::OwnedFd, unix::fs::DirBuilderExt},
     path::{Path, PathBuf},
 };
 
@@ -40,7 +41,7 @@ pub(super) fn verify(root: &Path) -> Result<ProofAcceptance, ProofError> {
     let root_fd = files::open_absolute(root)?;
     let output_fd = files::evidence_dir(&root_fd)?;
     let output = files::proc_path(&output_fd);
-    let entry = private_directory("attempt-", &output)?.keep();
+    let entry = private_directory("attempt-", &output)?;
     let name = entry.file_name().ok_or(ProofError::Drift)?;
     let attempt_fd = files::directory(&output_fd, Path::new(name))?;
     let attempt_dir = files::proc_path(&attempt_fd);
@@ -56,11 +57,27 @@ pub(super) fn verify(root: &Path) -> Result<ProofAcceptance, ProofError> {
     result.map(|verified| ProofAcceptance { verified: verified.count, evidence })
 }
 
-fn private_directory(prefix: &str, parent: &Path) -> Result<tempfile::TempDir, ProofError> {
-    Ok(tempfile::Builder::new()
-        .prefix(prefix)
-        .permissions(Permissions::from_mode(0o700))
-        .tempdir_in(parent)?)
+fn private_directory(prefix: &str, parent: &Path) -> Result<PathBuf, ProofError> {
+    let mut random = [0; 16];
+    File::open("/dev/urandom")?.read_exact(&mut random)?;
+    let nonce = u128::from_ne_bytes(random);
+    let path = parent.join(format!("{prefix}{nonce:032x}"));
+    fs::DirBuilder::new().mode(0o700).create(&path)?;
+    Ok(path)
+}
+
+struct ScratchDirectory(Option<PathBuf>);
+
+impl ScratchDirectory {
+    fn close(mut self) -> io::Result<()> {
+        self.0.take().map_or(Ok(()), fs::remove_dir_all)
+    }
+}
+
+impl Drop for ScratchDirectory {
+    fn drop(&mut self) {
+        let _cleanup_result = self.0.take().map_or(Ok(()), fs::remove_dir_all);
+    }
 }
 
 fn publish(attempt: &OwnedFd, output: &OwnedFd, decision: &Decision<'_>) -> Result<(), ProofError> {
@@ -83,8 +100,9 @@ fn record(evidence: &Path, name: &str, value: &impl Serialize) -> Result<(), Pro
 }
 
 fn attempt(root_fd: &OwnedFd, evidence: &Path) -> Result<Verified, ProofError> {
-    let work = private_directory("titania-proof-", Path::new("/tmp"))?;
-    let result = verify_snapshot(root_fd, work.path(), evidence);
+    let work = ScratchDirectory(Some(private_directory("titania-proof-", Path::new("/tmp"))?));
+    let path = work.0.as_deref().ok_or(ProofError::Drift)?;
+    let result = verify_snapshot(root_fd, path, evidence);
     work.close()?;
     result
 }
