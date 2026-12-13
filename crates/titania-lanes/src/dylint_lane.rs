@@ -235,11 +235,11 @@ fn cargo_manifest_names_titania_dylint(content: &str) -> bool {
 fn metadata_libraries(document: &toml_edit::DocumentMut) -> bool {
     document
         .get("workspace")
-        .and_then(Item::as_table)
+        .and_then(Item::as_table_like)
         .and_then(|workspace| workspace.get("metadata"))
-        .and_then(Item::as_table)
+        .and_then(Item::as_table_like)
         .and_then(|metadata| metadata.get("dylint"))
-        .and_then(Item::as_table)
+        .and_then(Item::as_table_like)
         .and_then(|dylint| dylint.get("libraries"))
         .is_some_and(metadata_item_names_titania)
 }

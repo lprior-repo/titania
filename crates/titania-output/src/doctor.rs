@@ -317,16 +317,60 @@ fn workspace_dylint_metadata_available() -> bool {
     std::fs::read_to_string(&manifest).is_ok_and(|content| manifest_names_titania_dylint(&content))
 }
 
-fn manifest_names_titania_dylint(content: &str) -> bool {
-    const METADATA_HEADER: &str = "[workspace.metadata.dylint]";
-    const TITANIA_DYLINT_HYPHEN: &str = "titania-dylint";
-    const TITANIA_DYLINT_UNDERSCORE: &str = "titania_dylint";
-    const LIB_TITANIA_DYLINT: &str = "libtitania_dylint";
+#[must_use]
+pub fn manifest_names_titania_dylint(content: &str) -> bool {
+    content
+        .parse::<toml_edit::DocumentMut>()
+        .is_ok_and(|document| dylint_metadata_names_titania(&document))
+}
 
-    content.contains(METADATA_HEADER)
-        && (content.contains(TITANIA_DYLINT_HYPHEN)
-            || content.contains(TITANIA_DYLINT_UNDERSCORE)
-            || content.contains(LIB_TITANIA_DYLINT))
+fn dylint_metadata_names_titania(document: &toml_edit::DocumentMut) -> bool {
+    document
+        .get("workspace")
+        .and_then(toml_edit::Item::as_table_like)
+        .and_then(|workspace| workspace.get("metadata"))
+        .and_then(toml_edit::Item::as_table_like)
+        .and_then(|metadata| metadata.get("dylint"))
+        .and_then(toml_edit::Item::as_table_like)
+        .and_then(|dylint| dylint.get("libraries"))
+        .is_some_and(dylint_item_names_titania)
+}
+
+fn dylint_item_names_titania(item: &toml_edit::Item) -> bool {
+    if let Some(value) = item.as_value() {
+        return dylint_value_names_titania(value);
+    }
+    if let Some(table) = item.as_table_like() {
+        return table.iter().any(|(_, entry)| dylint_item_names_titania(entry));
+    }
+    item.as_array_of_tables().is_some_and(|tables| {
+        tables.iter().any(|table| table.iter().any(|(_, entry)| dylint_item_names_titania(entry)))
+    })
+}
+
+fn dylint_value_names_titania(value: &toml_edit::Value) -> bool {
+    if let Some(text) = value.as_str() {
+        return text_names_titania_dylint(text);
+    }
+    if let Some(array) = value.as_array() {
+        return array.iter().any(dylint_value_names_titania);
+    }
+    value
+        .as_inline_table()
+        .is_some_and(|table| table.iter().any(|(_, entry)| dylint_value_names_titania(entry)))
+}
+
+fn text_names_titania_dylint(text: &str) -> bool {
+    text.split(['/', '\\', ',']).map(str::trim).any(segment_names_titania_dylint)
+}
+
+fn segment_names_titania_dylint(segment: &str) -> bool {
+    let stem = segment
+        .strip_suffix(".so")
+        .or_else(|| segment.strip_suffix(".dylib"))
+        .or_else(|| segment.strip_suffix(".dll"))
+        .map_or(segment, |trimmed| trimmed);
+    matches!(stem, "titania-dylint" | "titania_dylint" | "libtitania_dylint")
 }
 
 fn missing_dylint_library(required: bool) -> ToolRow {

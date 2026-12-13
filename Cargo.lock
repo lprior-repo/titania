@@ -791,7 +791,7 @@ checksum = "1f3ccbac311fea05f86f61904b462b55fb3df8837a366dfc601a0161d0532f20"
 name = "titania-aggregate"
 version = "1.0.0"
 dependencies = [
- "serde",
+ "proptest",
  "serde_json",
  "tempfile",
  "thiserror",
@@ -863,14 +863,19 @@ dependencies = [
 name = "titania-output"
 version = "1.0.0"
 dependencies = [
+ "proptest",
+ "serde",
+ "serde_json",
  "thiserror",
  "titania-core",
+ "toml_edit",
 ]
 
 [[package]]
 name = "titania-policy"
 version = "1.0.0"
 dependencies = [
+ "proptest",
  "serde",
  "titania-core",
  "toml_edit",

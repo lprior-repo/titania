@@ -132,9 +132,18 @@ fn classify_binary_operator(name: &str) -> MutantOperator {
 }
 
 #[must_use]
+fn strip_leading_dot_slashes(mut path: &str) -> &str {
+    while let Some(rest) = path.strip_prefix("./") {
+        path = rest;
+    }
+    path
+}
+
+#[must_use]
 pub fn relative_mutant_path<'a>(package: &str, file: &'a str) -> Option<&'a str> {
-    if let Some(workspace_path) = file.strip_prefix("crates/") {
+    let normalized = strip_leading_dot_slashes(file);
+    if let Some(workspace_path) = normalized.strip_prefix("crates/") {
         return workspace_path.strip_prefix(package).and_then(|path| path.strip_prefix('/'));
     }
-    file.strip_prefix("./").or(Some(file))
+    Some(normalized)
 }

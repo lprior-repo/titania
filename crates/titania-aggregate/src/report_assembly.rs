@@ -80,17 +80,33 @@ fn required_skip_failures(
     entries: &[PerLaneEntry],
     obligations: &ObligationSet,
 ) -> Box<[LaneFailure]> {
+    let compile_failed = entries
+        .iter()
+        .find(|entry| *entry.lane() == Lane::Compile)
+        .is_some_and(|entry| compile_entry_failed(entry.outcome()));
     entries
         .iter()
         .filter(|entry| obligations.is_required(*entry.lane()))
-        .filter_map(required_skip_failure)
+        .filter_map(|entry| required_skip_failure(entry, compile_failed))
         .collect::<Vec<_>>()
         .into_boxed_slice()
 }
 
-fn required_skip_failure(entry: &PerLaneEntry) -> Option<LaneFailure> {
+fn compile_entry_failed(outcome: &LaneOutcome) -> bool {
+    match outcome {
+        LaneOutcome::Failed { .. } => true,
+        LaneOutcome::Findings { findings } => findings.iter().any(Finding::is_reject),
+        LaneOutcome::Clean { .. } | LaneOutcome::Skipped { .. } => false,
+    }
+}
+
+fn required_skip_failure(entry: &PerLaneEntry, compile_failed: bool) -> Option<LaneFailure> {
     match entry.outcome() {
-        LaneOutcome::Skipped { reason: SkipReason::PriorCompilationFailure } => None,
+        LaneOutcome::Skipped { reason: SkipReason::PriorCompilationFailure }
+            if compile_failed && entry.lane().depends_on_compile() =>
+        {
+            None
+        }
         LaneOutcome::Skipped { reason } => Some(LaneFailure::Infra {
             tool: entry.lane().name().to_owned(),
             reason: skip_reason_text(*reason),

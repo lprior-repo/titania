@@ -125,6 +125,12 @@ fi
 if [[ -z "${REASON}" ]]; then
     die "--reason is required (use --help)"
 fi
+if [[ "${OWNER}" == */* || "${OWNER}" =~ [[:cntrl:]] ]]; then
+    die "--owner must not contain '/' or control characters"
+fi
+if [[ "${REASON}" == */* || "${REASON}" =~ [[:cntrl:]] ]]; then
+    die "--reason must not contain '/' or control characters"
+fi
 
 command -v cargo >/dev/null 2>&1 \
     || die "cargo not found in PATH"
@@ -229,6 +235,8 @@ for pkg in "${PACKAGES[@]}"; do
 
     pkg_log="$(mktemp -t "mutants-log.XXXXXX")"
 
+    rm -rf "${MUTANTS_OUTPUT_DIR}"
+
     set +e
     cargo mutants --no-shuffle --output "${MUTANTS_OUTPUT_DIR}" -p "${pkg}" \
         >"${pkg_log}" 2>&1
@@ -239,7 +247,10 @@ for pkg in "${PACKAGES[@]}"; do
         log_warn "cargo mutants exited non-zero (rc=${rc}) for ${pkg}; log: ${pkg_log}"
     fi
 
-    outcomes_path="${MUTANTS_OUTPUT_DIR}/outcomes.json"
+    outcomes_path="${MUTANTS_OUTPUT_DIR}/mutants.out/outcomes.json"
+    if [[ ! -f "${outcomes_path}" ]]; then
+        outcomes_path="${MUTANTS_OUTPUT_DIR}/outcomes.json"
+    fi
     if [[ ! -f "${outcomes_path}" ]]; then
         log_warn "no outcomes.json at ${outcomes_path} for ${pkg}; skipping"
         PER_PKG_GENERATED["${pkg}"]=0
@@ -251,12 +262,13 @@ for pkg in "${PACKAGES[@]}"; do
     pkg_generated="$(count_generated_mutants "${outcomes_path}" | tr -d '[:space:]')"
     PER_PKG_GENERATED["${pkg}"]="${pkg_generated:-0}"
 
+    pkg_survivors_raw="$(extract_survivors "${outcomes_path}")" || exit $?
     pkg_survivor_count=0
     while IFS= read -r mid; do
         [[ -n "${mid}" ]] || continue
         ALL_SURVIVORS+=("${mid}")
         pkg_survivor_count=$(( pkg_survivor_count + 1 ))
-    done < <(extract_survivors "${outcomes_path}")
+    done <<< "${pkg_survivors_raw}"
     PER_PKG_SURVIVORS["${pkg}"]="${pkg_survivor_count}"
 
     rm -f "${pkg_log}"
@@ -361,6 +373,9 @@ def load_baseline(path):
 
 
 def save_baseline_atomic(data, tmp_path, final_path):
+    parent = os.path.dirname(final_path)
+    if parent:
+        os.makedirs(parent, exist_ok=True)
     with open(tmp_path, "w", encoding="utf-8") as fh:
         json.dump(data, fh, indent=2, ensure_ascii=False, sort_keys=False)
         fh.write("\n")

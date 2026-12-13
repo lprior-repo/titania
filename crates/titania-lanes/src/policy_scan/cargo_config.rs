@@ -11,6 +11,25 @@ const RULE_PARENT: &str = "BYPASS_CARGO_CONFIG_PARENT";
 const RULE_READ_ERROR: &str = "BYPASS_CARGO_CONFIG_READ_ERROR";
 const RULE_PARSE_ERROR: &str = "BYPASS_CARGO_CONFIG_PARSE_ERROR";
 
+const WRAPPER_KEYS: &[&str] =
+    &["rustc-wrapper", "rustc_wrapper", "rustc-workspace-wrapper", "rustc_workspace_wrapper"];
+const FLAG_KEYS: &[&str] = &["rustflags", "rustdocflags"];
+const ENV_FLAG_KEYS: &[&str] = &[
+    "RUSTFLAGS",
+    "CARGO_ENCODED_RUSTFLAGS",
+    "RUSTDOCFLAGS",
+    "CARGO_BUILD_RUSTFLAGS",
+    "CARGO_BUILD_RUSTDOCFLAGS",
+    "RUSTUP_TOOLCHAIN",
+];
+const ENV_RUSTC_KEYS: &[&str] = &["RUSTC", "CARGO_BUILD_RUSTC"];
+const ENV_WRAPPER_KEYS: &[&str] = &[
+    "RUSTC_WRAPPER",
+    "RUSTC_WORKSPACE_WRAPPER",
+    "CARGO_BUILD_RUSTC_WRAPPER",
+    "CARGO_BUILD_RUSTC_WORKSPACE_WRAPPER",
+];
+
 #[derive(Debug, Clone)]
 struct CargoConfigRules {
     flags: RuleId,
@@ -112,45 +131,100 @@ fn document_findings(
     };
     let build_findings =
         build_item(&document).map_or_else(Vec::new, |build| build_findings(build, path, rules));
-    build_findings.into_iter().chain(target_findings(&document, path, rules)).collect()
+    build_findings
+        .into_iter()
+        .chain(target_findings(&document, path, rules))
+        .chain(env_findings(&document, path, rules))
+        .collect()
 }
 
 fn build_item(document: &DocumentMut) -> Option<&Item> {
     document.get("build")
 }
+
 fn target_findings(document: &DocumentMut, path: &str, rules: &CargoConfigRules) -> Vec<Finding> {
     document.get("target").and_then(Item::as_table_like).map_or_else(Vec::new, |target| {
-        target.iter().flat_map(|(_, item)| collect_inline_rustflags(item, path, rules)).collect()
+        target.iter().flat_map(|(_, item)| collect_target_findings(item, path, rules)).collect()
     })
 }
 
-fn collect_inline_rustflags(item: &Item, path: &str, rules: &CargoConfigRules) -> Vec<Finding> {
-    rustflags_values(item).into_iter().map(|flag| rustflag_finding(&flag, path, rules)).collect()
-}
-fn build_findings(build: &Item, path: &str, rules: &CargoConfigRules) -> Vec<Finding> {
-    let wrappers = [
-        wrapper_finding(wrapper_value(build, "rustc-wrapper"), path, rules),
-        wrapper_finding(wrapper_value(build, "rustc-workspace-wrapper"), path, rules),
-    ];
-    wrappers
+fn collect_target_findings(item: &Item, path: &str, rules: &CargoConfigRules) -> Vec<Finding> {
+    rustc_override_finding(string_value(item, "rustc"), path, rules)
         .into_iter()
-        .flatten()
-        .chain(rustflags_values(build).into_iter().map(|flag| rustflag_finding(&flag, path, rules)))
+        .chain(
+            FLAG_KEYS
+                .iter()
+                .flat_map(|key| flags_values(item, key))
+                .map(|flag| rustflag_finding(&flag, path, rules)),
+        )
         .collect()
 }
 
-fn wrapper_value<'a>(build: &'a Item, key: &str) -> Option<&'a str> {
-    build
+fn build_findings(build: &Item, path: &str, rules: &CargoConfigRules) -> Vec<Finding> {
+    let wrappers = WRAPPER_KEYS
+        .iter()
+        .filter_map(|key| wrapper_finding(string_value(build, key), path, rules));
+    let rustc = rustc_override_finding(string_value(build, "rustc"), path, rules);
+    let flags = FLAG_KEYS
+        .iter()
+        .flat_map(|key| flags_values(build, key))
+        .map(|flag| rustflag_finding(&flag, path, rules));
+    wrappers.chain(rustc).chain(flags).collect()
+}
+
+fn env_findings(document: &DocumentMut, path: &str, rules: &CargoConfigRules) -> Vec<Finding> {
+    document.get("env").and_then(Item::as_table_like).map_or_else(Vec::new, |env_table| {
+        env_table
+            .iter()
+            .filter_map(|(key, item)| env_entry_finding(key, item, path, rules))
+            .collect()
+    })
+}
+
+fn env_entry_finding(
+    key: &str,
+    item: &Item,
+    path: &str,
+    rules: &CargoConfigRules,
+) -> Option<Finding> {
+    let value = env_entry_value(item)?;
+    if key == "RUSTC_BOOTSTRAP" {
+        return Some(env_flag_finding(key, value, path, rules));
+    }
+    if ENV_FLAG_KEYS.contains(&key) && !value.is_empty() {
+        return Some(env_flag_finding(key, value, path, rules));
+    }
+    if ENV_RUSTC_KEYS.contains(&key) && !value.is_empty() {
+        return Some(env_rustc_finding(key, value, path, rules));
+    }
+    if ENV_WRAPPER_KEYS.contains(&key) && !value.is_empty() && value != "sccache" {
+        return Some(env_rustc_finding(key, value, path, rules));
+    }
+    None
+}
+
+fn env_entry_value(item: &Item) -> Option<&str> {
+    if let Some(value) = item.as_value().and_then(Value::as_str) {
+        return Some(value);
+    }
+    item.as_table_like()
+        .and_then(|table| table.get("value"))
+        .and_then(Item::as_value)
+        .and_then(Value::as_str)
+}
+
+fn string_value<'a>(table_item: &'a Item, key: &str) -> Option<&'a str> {
+    table_item
         .as_table_like()
         .and_then(|table| table.get(key))
         .and_then(Item::as_value)
         .and_then(Value::as_str)
 }
 
-fn rustflags_values(build: &Item) -> Vec<String> {
-    build
+fn flags_values(table_item: &Item, key: &str) -> Vec<String> {
+    table_item
         .as_table_like()
-        .and_then(|table| table.get("rustflags"))
+        .and_then(|table| table.get(key))
         .and_then(Item::as_value)
         .map(rustflags_value_to_strings)
         .into_iter()
@@ -177,7 +251,7 @@ fn relative_path(base: &Path, path: &Path) -> String {
 
 fn wrapper_finding(value: Option<&str>, path: &str, rules: &CargoConfigRules) -> Option<Finding> {
     match value {
-        Some(wrapper) if wrapper != "sccache" => Some(Finding::new(
+        Some(wrapper) if !wrapper.is_empty() && wrapper != "sccache" => Some(Finding::new(
             rules.wrapper.clone(),
             path,
             0,
@@ -185,6 +259,44 @@ fn wrapper_finding(value: Option<&str>, path: &str, rules: &CargoConfigRules) ->
         )),
         Some(_) | None => None,
     }
+}
+
+fn rustc_override_finding(
+    value: Option<&str>,
+    path: &str,
+    rules: &CargoConfigRules,
+) -> Option<Finding> {
+    match value {
+        Some(rustc) if !rustc.is_empty() => Some(Finding::new(
+            rules.wrapper.clone(),
+            path,
+            0,
+            format!("custom rustc override {rustc:?} - must not override rustc in .cargo/config"),
+        )),
+        Some(_) | None => None,
+    }
+}
+
+fn env_flag_finding(key: &str, value: &str, path: &str, rules: &CargoConfigRules) -> Finding {
+    Finding::new(
+        rules.flags.clone(),
+        path,
+        0,
+        format!(
+            "forbidden [env] entry {key}={value:?} - policy flags and toolchain overrides belong outside .cargo/config"
+        ),
+    )
+}
+
+fn env_rustc_finding(key: &str, value: &str, path: &str, rules: &CargoConfigRules) -> Finding {
+    Finding::new(
+        rules.wrapper.clone(),
+        path,
+        0,
+        format!(
+            "forbidden [env] compiler override {key}={value:?} - must not replace rustc via .cargo/config"
+        ),
+    )
 }
 
 fn rustflag_finding(flag: &str, path: &str, rules: &CargoConfigRules) -> Finding {
@@ -197,6 +309,7 @@ fn rustflag_finding(flag: &str, path: &str, rules: &CargoConfigRules) -> Finding
         ),
     )
 }
+
 fn read_error_finding(error: &std::io::Error, display: &str, rules: &CargoConfigRules) -> Finding {
     Finding::new(
         rules.read_error.clone(),

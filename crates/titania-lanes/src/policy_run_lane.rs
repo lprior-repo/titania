@@ -2,7 +2,6 @@ use std::{
     ffi::OsStr,
     io,
     path::{Path, PathBuf, StripPrefixError},
-    string::FromUtf8Error,
 };
 
 use thiserror::Error;
@@ -14,8 +13,6 @@ use crate::{
     policy_scan::{exceptions::load_exceptions, scan_policy_inputs_with_exceptions},
 };
 
-const DATE_TOOL: &str = "date";
-const DATE_FORMAT: &str = "+%F";
 const MANIFEST_NAME: &str = "Cargo.toml";
 const SKIP_DIRS: &[&str] = &[".beads", ".git", ".moon", ".titania", ".worktrees", "target"];
 
@@ -35,16 +32,8 @@ pub(super) fn run(target: &TargetProject) -> Result<LaneReport, PolicyRunError> 
     Ok(report)
 }
 
-pub(super) fn policy_date(target: &TargetProject) -> Result<String, PolicyRunError> {
-    let output = crate::command::CommandIn::new(target, DATE_TOOL)
-        .and_then(|mut cmd| cmd.arg(DATE_FORMAT).run_capture_raw())
-        .map_err(PolicyRunError::DateCommand)?;
-    if !output.success() {
-        return Err(PolicyRunError::DateStatus(output.status().to_string()));
-    }
-    String::from_utf8(output.into_stdout())
-        .map_err(PolicyRunError::DateUtf8)
-        .map(|stdout| stdout.trim().to_owned())
+pub(super) fn policy_date(_target: &TargetProject) -> Result<String, PolicyRunError> {
+    crate::time_util::utc_today().map_err(PolicyRunError::Date)
 }
 
 fn collect_manifest_paths(root: &Path) -> Result<Vec<PathBuf>, PolicyRunError> {
@@ -114,12 +103,8 @@ fn is_workspace_boundary(manifest_path: &Path) -> bool {
 
 #[derive(Debug, Error)]
 pub(super) enum PolicyRunError {
-    #[error("policy date command exited with {0}")]
-    DateStatus(String),
-    #[error("policy date command emitted non-UTF-8: {0}")]
-    DateUtf8(#[source] FromUtf8Error),
-    #[error("failed to execute date command: {0}")]
-    DateCommand(crate::command::LaneError),
+    #[error("policy UTC date failed: {0}")]
+    Date(#[source] crate::time_util::UtcDateError),
     #[error("failed to walk manifests at {path}: {source}")]
     ManifestWalk {
         path: PathBuf,

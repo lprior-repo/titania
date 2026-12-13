@@ -31,7 +31,7 @@ impl Detector {
     pub(super) fn run(self, engine: &AstEngine, source: &str) -> Vec<MatchSite> {
         match self {
             Self::Engine(detect) => detect(engine),
-            Self::String(detect) => detect(source),
+            Self::String(detect) => detect(engine.code_only(source)),
         }
     }
 }
@@ -206,7 +206,7 @@ pub(super) const RULES: &[RuleDef] = &[
         message: "ARCHITECTURE_IMPORT_CORE_INFRA: core/domain code must not import infrastructure crates",
         effect: FindingEffect::Reject,
         repair: RepairKind::ReplaceDependency,
-        detect: Detector::String(detectors::detect_core_infra_import),
+        detect: Detector::String(detectors::detect_core_infra_import_in_code),
         scope: RuleScope::CoreDomainRust,
     },
     RuleDef {
@@ -214,7 +214,7 @@ pub(super) const RULES: &[RuleDef] = &[
         message: "ARCHITECTURE_IMPORT_CORE_FS: core/domain code must use typed ports instead of direct filesystem, environment, or network I/O",
         effect: FindingEffect::Reject,
         repair: RepairKind::RequiresHumanReview,
-        detect: Detector::String(detectors::detect_core_fs_import),
+        detect: Detector::String(detectors::detect_core_fs_import_in_code),
         scope: RuleScope::CoreDomainRust,
     },
     RuleDef {
@@ -222,7 +222,7 @@ pub(super) const RULES: &[RuleDef] = &[
         message: "ARCHITECTURE_IMPORT_CORE_TIME: core/domain code must accept time through an injected clock port",
         effect: FindingEffect::Reject,
         repair: RepairKind::RequiresHumanReview,
-        detect: Detector::String(detectors::detect_core_time_import),
+        detect: Detector::String(detectors::detect_core_time_import_in_code),
         scope: RuleScope::CoreDomainRust,
     },
     RuleDef {
@@ -230,7 +230,7 @@ pub(super) const RULES: &[RuleDef] = &[
         message: "ARCHITECTURE_IMPORT_CORE_RANDOM: core/domain code must accept entropy through an injected random source",
         effect: FindingEffect::Reject,
         repair: RepairKind::RequiresHumanReview,
-        detect: Detector::String(detectors::detect_core_random_import),
+        detect: Detector::String(detectors::detect_core_random_import_in_code),
         scope: RuleScope::CoreDomainRust,
     },
     RuleDef {
@@ -238,7 +238,7 @@ pub(super) const RULES: &[RuleDef] = &[
         message: "ARCHITECTURE_IMPORT_CORE_PROCESS: core/domain code must delegate process spawning to the shell through a typed port",
         effect: FindingEffect::Reject,
         repair: RepairKind::RequiresHumanReview,
-        detect: Detector::String(detectors::detect_core_process_import),
+        detect: Detector::String(detectors::detect_core_process_import_in_code),
         scope: RuleScope::CoreDomainRust,
     },
     RuleDef {
@@ -246,7 +246,7 @@ pub(super) const RULES: &[RuleDef] = &[
         message: "ARCHITECTURE_EFFECT_CORE_ASYNC: core/domain code must stay synchronous; async execution belongs to the shell",
         effect: FindingEffect::Reject,
         repair: RepairKind::ReplaceDependency,
-        detect: Detector::String(detectors::detect_core_async_effect),
+        detect: Detector::String(detectors::detect_core_async_effect_in_code),
         scope: RuleScope::CoreDomainRust,
     },
     RuleDef {
@@ -254,7 +254,7 @@ pub(super) const RULES: &[RuleDef] = &[
         message: "ARCHITECTURE_EFFECT_CORE_STATE: core/domain code must not use ambient mutable state; pass explicit values through typed ports",
         effect: FindingEffect::Reject,
         repair: RepairKind::RequiresHumanReview,
-        detect: Detector::String(detectors::detect_core_state_effect),
+        detect: Detector::String(detectors::detect_core_state_effect_in_code),
         scope: RuleScope::CoreDomainRust,
     },
 ];

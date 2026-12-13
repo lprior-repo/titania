@@ -13,9 +13,19 @@
 
 pub mod aggregate;
 pub mod args;
+pub mod baseline_cmd;
+pub mod diff_cmd;
 pub mod doctor;
 pub mod explain;
+pub mod filter_cmd;
+pub mod init_exception;
+pub mod merge_cmd;
 pub mod moon;
+pub mod policy_audit;
+pub mod prune_cmd;
+pub mod stats_cmd;
+pub mod trend_cmd;
+pub mod verify_receipt_cmd;
 pub mod version;
 
 use std::{env, io, io::Write, path::PathBuf, process::ExitCode};
@@ -55,6 +65,22 @@ fn dispatch(cli: Cli) -> CliDisposition {
         Command::RunLane { lane } => run_lane(lane),
         Command::Doctor(options) => doctor_scope(options.scope, options.emit()),
         Command::Explain { rule_id } => explain_rule(&rule_id),
+        Command::ListRules(options) => list_rules(&options),
+        Command::PolicyAudit(options) => run_policy_audit(options),
+        Command::Diff(options) => diff_cmd::run(
+            &options.baseline,
+            &options.current,
+            options.emit(),
+            options.fail_on_regression,
+        ),
+        Command::Stats(options) => stats_cmd::run(&options.report, options.emit()),
+        Command::InitException(options) => run_init_exception(&options),
+        Command::Filter(options) => filter_cmd::run(&options),
+        Command::Merge(options) => merge_cmd::run(&options),
+        Command::PruneExceptions(options) => run_prune_exceptions(options),
+        Command::Baseline(options) => baseline_cmd::run(&options),
+        Command::VerifyReceipt(options) => verify_receipt_cmd::run(&options),
+        Command::Trend(options) => trend_cmd::run(&options),
         Command::SetupHermetic => setup_hermetic(),
         Command::VerifyProductionProofs => verify_production_proofs(),
     }
@@ -279,6 +305,7 @@ fn aggregate_from_root(
 ) -> CliDisposition {
     match aggregate::report_json(target_root, scope) {
         Ok(report) => report_with_opts(&report, emit, out),
+        Err(error) if error.is_internal() => CliDisposition::internal_error(error.diagnostic()),
         Err(error) => CliDisposition::input_error(error.diagnostic()),
     }
 }
@@ -287,9 +314,9 @@ fn report_with_opts(
     emit: args::EmitFormat,
     out: Option<&std::path::PathBuf>,
 ) -> CliDisposition {
-    let stdout = match emit {
-        args::EmitFormat::Human => report.render_human(),
-        args::EmitFormat::Json => report.json().to_owned(),
+    let stdout = match render_report_payload(report, emit) {
+        Ok(text) => text,
+        Err(error) => return CliDisposition::internal_error(error),
     };
 
     if let Some(path) = out {
@@ -418,11 +445,98 @@ fn stdout_is_silent(text: &str) -> io::Result<()> {
 fn write_stdout_line(text: &str) -> io::Result<()> {
     let mut stdout = io::stdout().lock();
     stdout.write_all(text.as_bytes())?;
-    stdout.write_all(b"\n")
+    if !text.ends_with('\n') {
+        stdout.write_all(b"\n")?;
+    }
+    Ok(())
 }
 
 fn write_stderr_line(text: &str) -> io::Result<()> {
     let mut stderr = io::stderr().lock();
     stderr.write_all(text.as_bytes())?;
     stderr.write_all(b"\n")
+}
+
+fn render_report_payload(
+    report: &aggregate::ReportJson,
+    emit: args::EmitFormat,
+) -> Result<String, String> {
+    match emit {
+        args::EmitFormat::Human => Ok(report.render_human()),
+        args::EmitFormat::Json => Ok(report.json().to_owned()),
+        args::EmitFormat::Sarif => report
+            .render_sarif()
+            .map_err(|error| format!("InternalError: cannot render SARIF output: {error}")),
+        args::EmitFormat::Github => report
+            .render_github()
+            .map_err(|error| format!("InternalError: cannot render GitHub annotations: {error}")),
+        args::EmitFormat::Junit => report
+            .render_junit()
+            .map_err(|error| format!("InternalError: cannot render JUnit XML: {error}")),
+        args::EmitFormat::Markdown => report
+            .render_markdown()
+            .map_err(|error| format!("InternalError: cannot render Markdown output: {error}")),
+        args::EmitFormat::CodeClimate => report
+            .render_codeclimate()
+            .map_err(|error| format!("InternalError: cannot render CodeClimate output: {error}")),
+        args::EmitFormat::Checkstyle => report
+            .render_checkstyle()
+            .map_err(|error| format!("InternalError: cannot render Checkstyle XML: {error}")),
+        args::EmitFormat::Csv => report
+            .render_csv()
+            .map_err(|error| format!("InternalError: cannot render CSV output: {error}")),
+        args::EmitFormat::Html => report
+            .render_html()
+            .map_err(|error| format!("InternalError: cannot render HTML output: {error}")),
+    }
+}
+
+fn list_rules(options: &args::ListRulesOptions) -> CliDisposition {
+    let filter = titania_output::catalog_list::RuleListFilter {
+        prefix: options.prefix.clone(),
+        source: options.source.clone(),
+    };
+    match options.emit() {
+        args::EmitFormat::Human => CliDisposition::report(
+            titania_output::catalog_list::render_catalog_human(&filter),
+            EXIT_PASS,
+        ),
+        args::EmitFormat::Json
+        | args::EmitFormat::Sarif
+        | args::EmitFormat::Github
+        | args::EmitFormat::Junit
+        | args::EmitFormat::Markdown
+        | args::EmitFormat::CodeClimate
+        | args::EmitFormat::Checkstyle
+        | args::EmitFormat::Csv
+        | args::EmitFormat::Html => render_catalog_json_disposition(&filter),
+    }
+}
+
+fn render_catalog_json_disposition(
+    filter: &titania_output::catalog_list::RuleListFilter,
+) -> CliDisposition {
+    match titania_output::catalog_list::render_catalog_json(filter) {
+        Ok(json) => CliDisposition::report(json, EXIT_PASS),
+        Err(error) => CliDisposition::internal_error(format!(
+            "InternalError: cannot serialize rule catalog: {error}"
+        )),
+    }
+}
+
+fn run_policy_audit(options: args::PolicyAuditOptions) -> CliDisposition {
+    env::current_dir().map_or_else(
+        |error| current_dir_error(&error),
+        |root| policy_audit::run(&root, options.emit(), options.warn_days),
+    )
+}
+
+fn run_init_exception(options: &args::InitExceptionOptions) -> CliDisposition {
+    env::current_dir()
+        .map_or_else(|error| current_dir_error(&error), |root| init_exception::run(&root, options))
+}
+
+fn run_prune_exceptions(options: args::PruneExceptionsOptions) -> CliDisposition {
+    env::current_dir()
+        .map_or_else(|error| current_dir_error(&error), |root| prune_cmd::run(&root, options))
 }

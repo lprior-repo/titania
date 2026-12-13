@@ -1,7 +1,6 @@
 pub mod audit;
 pub mod classify;
 pub mod registry;
-pub mod scanner;
 pub mod workspace;
 
 pub use audit::{AuditFailure, AuditReport, audit};

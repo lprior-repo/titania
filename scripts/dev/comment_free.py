@@ -71,6 +71,8 @@ def strip_rust(text):
                 i += 2
                 if depth[0] == 0:
                     mode[0] = 0
+                    if current and is_ident(current[-1]) and i < total and is_ident(chars[i]):
+                        current.append(" ")
             else:
                 i += 1
         elif m == 3:
@@ -95,7 +97,7 @@ def strip_rust(text):
                 while k < need and i + 1 + k < total and chars[i + 1 + k] == "#":
                     k += 1
                 after = i + 1 + need
-                if k == need and (after >= total or chars[after] != "#"):
+                if k == need:
                     emit(c)
                     for _ in range(need):
                         emit("#")
@@ -171,14 +173,13 @@ def strip_rust(text):
         elif not seen[0]:
             parts.append("")
     return "".join(parts)
-def split_shell_comment(line, start):
+def scan_line_comment(line, start, triple_quote, python_mode):
     i = start
     total = len(line)
-    quote = ""
-    triple = False
+    quote = triple_quote
+    triple = triple_quote != ""
     while i < total:
         c = line[i]
-        nxt = line[i + 1] if i + 1 < total else ""
         if quote != "":
             if triple:
                 if line.startswith(quote, i):
@@ -186,11 +187,11 @@ def split_shell_comment(line, start):
                     quote = ""
                     triple = False
                 else:
-                    if c == "\\" and not quote.startswith("'"):
+                    if c == "\\" and (python_mode or not quote.startswith("'")):
                         i += 1
                     i += 1
             else:
-                if c == "\\" and quote == '"':
+                if c == "\\" and (quote == '"' or python_mode):
                     i += 2
                 elif c == quote:
                     quote = ""
@@ -199,24 +200,28 @@ def split_shell_comment(line, start):
                     i += 1
         else:
             if c == "'" or c == '"':
-                if line.startswith(c * 3, i):
-                    quote = c
+                if python_mode and line.startswith(c * 3, i):
+                    quote = c * 3
                     triple = True
                     i += 3
                 else:
                     quote = c
                     i += 1
             elif c == "#":
-                if i == 0 or line[i - 1] in " \t;&|()":
-                    return i
+                if python_mode or i == 0 or line[i - 1] in " \t;&|()":
+                    return i, ""
                 i += 1
             else:
                 i += 1
-    return -1
+    return -1, (quote if triple else "")
+def split_shell_comment(line, start):
+    pos, _ = scan_line_comment(line, start, "", False)
+    return pos
 def strip_shell_python_block(lines):
     out = []
+    triple_quote = ""
     for line in lines:
-        pos = split_shell_comment(line, 0)
+        pos, triple_quote = scan_line_comment(line, 0, triple_quote, True)
         if pos == -1:
             out.append(line)
         elif line[:pos].strip() == "":
@@ -225,9 +230,26 @@ def strip_shell_python_block(lines):
             out.append(line[:pos].rstrip())
     return out
 def find_heredocs(line):
+    comment_pos = split_shell_comment(line, 0)
+    limit = comment_pos if comment_pos != -1 else len(line)
     found = []
     k = 0
-    while k < len(line):
+    quote = ""
+    while k < limit:
+        c = line[k]
+        if quote != "":
+            if c == "\\" and quote == '"':
+                k += 2
+            elif c == quote:
+                quote = ""
+                k += 1
+            else:
+                k += 1
+            continue
+        if c == "'" or c == '"':
+            quote = c
+            k += 1
+            continue
         if line.startswith("<<", k):
             k += 2
             dash = False

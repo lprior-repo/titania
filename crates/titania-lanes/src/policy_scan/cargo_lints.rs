@@ -1,7 +1,7 @@
 use std::{collections::BTreeMap, path::Path};
 
 mod line_lookup;
-use toml_edit::{DocumentMut, Item, Table, Value};
+use toml_edit::{DocumentMut, Item, Value};
 
 use crate::{Finding, LaneReport, RuleId, RuleIdError};
 
@@ -448,14 +448,17 @@ fn effective_required_level(
     if parsed.is_weaker_than(expected.required) { parsed } else { expected.required }
 }
 
-fn lint_root_table<'a>(document: &'a DocumentMut, prefix: &str) -> Option<&'a Table> {
+fn lint_root_table<'a>(
+    document: &'a DocumentMut,
+    prefix: &str,
+) -> Option<&'a dyn toml_edit::TableLike> {
     match prefix {
         "workspace.lints" => document
             .get("workspace")
-            .and_then(Item::as_table)
+            .and_then(Item::as_table_like)
             .and_then(|workspace| workspace.get("lints"))
-            .and_then(Item::as_table),
-        _ => document.get("lints").and_then(Item::as_table),
+            .and_then(Item::as_table_like),
+        _ => document.get("lints").and_then(Item::as_table_like),
     }
 }
 
@@ -465,10 +468,13 @@ fn lint_item<'a>(
     category: &str,
     key: &str,
 ) -> Option<&'a Item> {
-    lint_root_table(document, table_prefix)
+    let category_table = lint_root_table(document, table_prefix)
         .and_then(|lints| lints.get(category))
-        .and_then(Item::as_table)
-        .and_then(|category_table| category_table.get(key))
+        .and_then(Item::as_table_like)?;
+    category_table.get(key).or_else(|| {
+        let hyphenated = key.replace('_', "-");
+        category_table.get(&hyphenated)
+    })
 }
 
 fn lint_level_from_item(item: &Item) -> Option<LintLevel> {

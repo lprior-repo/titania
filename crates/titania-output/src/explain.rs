@@ -1,8 +1,8 @@
 use std::borrow::Cow;
 
-use crate::OutputError;
+use titania_core::CatalogRow;
 
-const CATALOG: &str = include_str!("../../titania-core/src/finding/repair_catalog.tsv");
+use crate::OutputError;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RuleExplanation {
@@ -17,19 +17,10 @@ pub struct RuleExplanation {
     pub example_repair: Option<Cow<'static, str>>,
 }
 
-#[derive(Debug, Clone, Copy)]
-struct Row {
-    rule_id: &'static str,
-    source: &'static str,
-    effect: &'static str,
-    pattern: &'static str,
-    description: &'static str,
-}
-
 pub fn explain_rule(rule_id: &str) -> Result<RuleExplanation, OutputError> {
-    CATALOG
-        .lines()
-        .filter_map(parse_row)
+    titania_core::catalog_rows()
+        .iter()
+        .copied()
         .find(|row| row.rule_id == rule_id)
         .map(row_entry)
         .or_else(|| dynamic_clippy_rule(rule_id))
@@ -38,17 +29,14 @@ pub fn explain_rule(rule_id: &str) -> Result<RuleExplanation, OutputError> {
         .ok_or_else(|| OutputError::unknown_rule(rule_id))
 }
 
-fn parse_row(line: &'static str) -> Option<Row> {
-    let mut fields = line.split('\t');
-    let rule_id = fields.next()?;
-    let source = fields.next()?;
-    let effect = fields.next()?;
-    let _repair_class = fields.next()?;
-    let row = Row { rule_id, source, effect, pattern: fields.next()?, description: fields.next()? };
-    fields.next().is_none().then_some(row)
+fn is_valid_rule_suffix(suffix: &str) -> bool {
+    !suffix.is_empty()
+        && suffix
+            .bytes()
+            .all(|byte| byte.is_ascii_uppercase() || byte.is_ascii_digit() || byte == b'_')
 }
 
-fn row_entry(row: Row) -> RuleExplanation {
+fn row_entry(row: CatalogRow) -> RuleExplanation {
     let repair = match titania_core::RepairHint::for_rule(row.rule_id).class() {
         titania_core::RepairHintClass::None => None,
         class => Some(Cow::Owned(class.as_str().to_owned())),
@@ -82,6 +70,16 @@ fn example_violation(rule_id: &str, pattern: &str) -> Cow<'static, str> {
         "BOUNDED_EXECUTION_UNBOUNDED_ITERATOR" => {
             Cow::Borrowed("std::iter::repeat(work).map(|job| run(job))")
         }
+        "OWNERSHIP_ARC_MUTEX" => Cow::Borrowed("struct State { shared: Arc<Mutex<Vec<u8>>> }"),
+        "OWNERSHIP_RC_REFCELL" => Cow::Borrowed("struct Cache { entries: Rc<RefCell<Vec<u8>>> }"),
+        "OWNERSHIP_CLONE_IN_LOOP" => {
+            Cow::Borrowed("for item in items { out.push(prefix.clone()); }")
+        }
+        "OWNERSHIP_CLONE_ON_COPY" => Cow::Borrowed("let copy = count.clone();"),
+        "AI_LAZY_BOX_DYN_ERROR" => {
+            Cow::Borrowed("pub fn load() -> Result<Config, Box<dyn std::error::Error>>")
+        }
+        "AI_SILENT_RESULT_DROP" => Cow::Borrowed("let _ = std::fs::remove_file(path);"),
         _ => Cow::Owned(format!("code matching `{pattern}`")),
     }
 }
@@ -94,12 +92,28 @@ fn example_repair(rule_id: &str, repair: Option<&str>) -> Option<Cow<'static, st
         "BOUNDED_EXECUTION_UNBOUNDED_ITERATOR" => Some(Cow::Borrowed(
             "std::iter::repeat(work).take(max).map(|job| run(job)) // Bound::Capped + cited test",
         )),
+        "OWNERSHIP_ARC_MUTEX" => {
+            Some(Cow::Borrowed("pass `&mut State` or route mutations through a typed channel"))
+        }
+        "OWNERSHIP_RC_REFCELL" => {
+            Some(Cow::Borrowed("pass `&mut Cache` explicitly or split independent owner fields"))
+        }
+        "OWNERSHIP_CLONE_IN_LOOP" => Some(Cow::Borrowed(
+            "borrow `&str` / `&[T]` in the loop or hoist the allocation before it",
+        )),
+        "OWNERSHIP_CLONE_ON_COPY" => Some(Cow::Borrowed("let copy = count;")),
+        "AI_LAZY_BOX_DYN_ERROR" => {
+            Some(Cow::Borrowed("pub fn load() -> Result<Config, LoadError>"))
+        }
+        "AI_SILENT_RESULT_DROP" => {
+            Some(Cow::Borrowed("std::fs::remove_file(path)?; or match on Err(err)"))
+        }
         _ => repair.map(|repair| Cow::Owned(format!("apply `{repair}`"))),
     }
 }
 
 fn dynamic_clippy_rule(rule_id: &str) -> Option<RuleExplanation> {
-    let lint = rule_id.strip_prefix("CLIPPY_").filter(|lint| !lint.is_empty())?;
+    let lint = rule_id.strip_prefix("CLIPPY_").filter(|lint| is_valid_rule_suffix(lint))?;
     let pattern = format!("clippy::{}", lint.to_ascii_lowercase());
     Some(RuleExplanation {
         rule_id: Cow::Owned(rule_id.to_owned()),
@@ -115,49 +129,19 @@ fn dynamic_clippy_rule(rule_id: &str) -> Option<RuleExplanation> {
 }
 
 fn dynamic_proof_kani_rule(rule_id: &str) -> Option<RuleExplanation> {
-    let suffix = rule_id.strip_prefix("PROOF_KANI_").filter(|s| !s.is_empty())?;
-    let (effect, description) = match suffix {
-        "PASS" => ("Informational", "Per-harness Kani verification success."),
-        "FAIL" => ("Reject", "Per-harness Kani verification failure."),
-        "BLOCKED" => ("Reject", "Kani harness blocked by cgroup OOM or wallclock timeout."),
-        "NOT_RUN" => ("Informational", "Kani lane skipped because cargo-kani is missing."),
-        "UNSUPPORTED" => {
-            ("Informational", "Kani harness disabled by an unsupported-feature warning.")
-        }
-        "INFRA" => ("Reject", "Kani infrastructure failure (spawn, parse, or tool version drift)."),
-        _ => {
-            let lower = suffix.to_ascii_lowercase();
-            let pattern = format!("kani::{lower}");
-            return Some(RuleExplanation {
-                rule_id: Cow::Owned(rule_id.to_owned()),
-                description: Cow::Owned(format!(
-                    "Per-harness Kani verification verdict for `{lower}`."
-                )),
-                source: Cow::Borrowed("kani"),
-                pattern: Cow::Owned(pattern),
-                effect: Cow::Borrowed("Reject"),
-                repair: Some(Cow::Borrowed("RequiresHumanReview")),
-                repair_note: Cow::Borrowed(""),
-                example_violation: Cow::Owned(format!(
-                    "Kani harness `{lower}` produced a failing verification verdict."
-                )),
-                example_repair: Some(Cow::Borrowed(
-                    "add a regression test or fix the harness contract so the harness verifies",
-                )),
-            });
-        }
-    };
-    let pattern = format!("kani::{}", suffix.to_ascii_lowercase());
+    let suffix = rule_id.strip_prefix("PROOF_KANI_").filter(|s| is_valid_rule_suffix(s))?;
+    let lower = suffix.to_ascii_lowercase();
+    let pattern = format!("kani::{lower}");
     Some(RuleExplanation {
         rule_id: Cow::Owned(rule_id.to_owned()),
-        description: Cow::Owned(description.to_owned()),
+        description: Cow::Owned(format!("Per-harness Kani verification verdict for `{lower}`.")),
         source: Cow::Borrowed("kani"),
         pattern: Cow::Owned(pattern),
-        effect: Cow::Borrowed(effect),
+        effect: Cow::Borrowed("Reject"),
         repair: Some(Cow::Borrowed("RequiresHumanReview")),
         repair_note: Cow::Borrowed(""),
         example_violation: Cow::Owned(format!(
-            "Kani harness `{suffix}` produced a non-SUCCESSFUL verdict."
+            "Kani harness `{lower}` produced a failing verification verdict."
         )),
         example_repair: Some(Cow::Borrowed(
             "add a regression test or fix the harness contract so the harness verifies",
@@ -166,53 +150,23 @@ fn dynamic_proof_kani_rule(rule_id: &str) -> Option<RuleExplanation> {
 }
 
 fn dynamic_mutant_rule(rule_id: &str) -> Option<RuleExplanation> {
-    if !rule_id.starts_with("MUTANT_") {
-        return None;
-    }
-    if let Some(suffix) = rule_id.strip_prefix("MUTANT_SURVIVED_").filter(|s| !s.is_empty()) {
-        let pattern = format!("cargo-mutants survivor {suffix}");
-        return Some(RuleExplanation {
-            rule_id: Cow::Owned(rule_id.to_owned()),
-            description: Cow::Owned(format!(
-                "cargo-mutants survivor `{suffix}` not covered by the mutants baseline."
-            )),
-            source: Cow::Borrowed("mutants"),
-            pattern: Cow::Owned(pattern),
-            effect: Cow::Borrowed("Reject"),
-            repair: Some(Cow::Borrowed("RequiresHumanReview")),
-            repair_note: Cow::Borrowed(""),
-            example_violation: Cow::Owned(format!(
-                "mutation `{suffix}` survives cargo mutants without a baseline bypass"
-            )),
-            example_repair: Some(Cow::Borrowed(
-                "add a regression test that kills the mutant, or add a mutant-accept/<owner>/<reason>/<expiry> entry to .titania/profiles/strict-ai/mutants.baseline.json",
-            )),
-        });
-    }
-    let (effect, description) = match rule_id {
-        "MUTANT_SURVIVED" => {
-            ("Reject", "cargo-mutants survivor not covered by the mutants baseline.")
-        }
-        "MUTANT_SURVIVED_INFRA" => (
-            "Reject",
-            "cargo-mutants infrastructure failure (spawn, list parse, or version drift).",
-        ),
-        "MUTANT_BASELINE_MISSING" => {
-            ("Reject", "mutants baseline is missing; run scripts/dev/mutants-bootstrap.sh.")
-        }
-        _ => return None,
-    };
+    let suffix = rule_id.strip_prefix("MUTANT_SURVIVED_").filter(|s| is_valid_rule_suffix(s))?;
+    let pattern = format!("cargo-mutants survivor {suffix}");
     Some(RuleExplanation {
         rule_id: Cow::Owned(rule_id.to_owned()),
-        description: Cow::Owned(description.to_owned()),
+        description: Cow::Owned(format!(
+            "cargo-mutants survivor `{suffix}` not covered by the mutants baseline."
+        )),
         source: Cow::Borrowed("mutants"),
-        pattern: Cow::Owned(rule_id.to_owned()),
-        effect: Cow::Borrowed(effect),
+        pattern: Cow::Owned(pattern),
+        effect: Cow::Borrowed("Reject"),
         repair: Some(Cow::Borrowed("RequiresHumanReview")),
         repair_note: Cow::Borrowed(""),
-        example_violation: Cow::Owned(format!("mutant event {rule_id} observed")),
+        example_violation: Cow::Owned(format!(
+            "mutation `{suffix}` survives cargo mutants without a baseline bypass"
+        )),
         example_repair: Some(Cow::Borrowed(
-            "add a regression test that kills the mutant, or bootstrap a baseline entry with owner/reason/expiry",
+            "add a regression test that kills the mutant, or add a mutant-accept/<owner>/<reason>/<expiry> entry to .titania/profiles/strict-ai/mutants.baseline.json",
         )),
     })
 }

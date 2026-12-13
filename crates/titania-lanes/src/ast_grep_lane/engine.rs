@@ -1,3 +1,5 @@
+use std::sync::OnceLock;
+
 use ast_grep_core::{AstGrep, Node, Pattern, tree_sitter::StrDoc};
 use ast_grep_language::Rust;
 
@@ -40,17 +42,24 @@ pub(super) struct AstEngine {
     grep: AstGrep<StrDoc<Rust>>,
     line_offsets: Vec<usize>,
     test_ranges: Vec<(usize, usize)>,
+    code_only: OnceLock<String>,
 }
 
 impl AstEngine {
     pub(super) fn new(source: &str) -> Self {
         let grep = AstGrep::new(source, Rust);
         let test_ranges = collect_test_ranges(&grep.root());
-        Self { grep, line_offsets: line_offsets(source), test_ranges }
+        Self { grep, line_offsets: line_offsets(source), test_ranges, code_only: OnceLock::new() }
     }
 
     pub(super) fn line_offsets(&self) -> &[usize] {
         &self.line_offsets
+    }
+
+    pub(super) fn code_only(&self, source: &str) -> &str {
+        self.code_only
+            .get_or_init(|| crate::rust_syntax::blank_non_code_from_ast(source, &self.grep))
+            .as_str()
     }
 
     fn is_in_test_code(&self, byte_offset: usize) -> bool {
@@ -372,9 +381,7 @@ fn queue_group_members<'s>(
 ) {
     let group_prefix = Some(join_use_path(prefix, head));
     let members = top_level_use_members(inner);
-    for member in members.into_iter().rev() {
-        pending.push((group_prefix.clone(), member));
-    }
+    pending.extend(members.into_iter().rev().map(|member| (group_prefix.clone(), member)));
 }
 
 fn join_use_path(prefix: Option<&str>, segment: &str) -> String {
@@ -925,12 +932,27 @@ fn is_cfg_test_attribute(node: &Node<'_, StrDoc<Rust>>) -> bool {
     if node.kind() != "attribute_item" {
         return false;
     }
-    let text = node.text();
-    text.contains("cfg(test)") || text.contains("cfg(all(test") || text.contains("cfg(any(test")
+    let Some(attr) = node.children().find(|child| child.kind() == "attribute") else {
+        return false;
+    };
+    let mut named = attr.children().filter(Node::is_named);
+    let is_cfg = named.next().is_some_and(|head| head.text().trim() == "cfg");
+    if !is_cfg {
+        return false;
+    }
+    let Some(args) = named.next() else {
+        return false;
+    };
+    let compact: String = args.text().chars().filter(|ch| !ch.is_whitespace()).collect();
+    compact == "(test)"
+        || compact.starts_with("(all(test,")
+        || compact.ends_with(",test))") && compact.starts_with("(all(")
 }
 
 fn decorated_item_range(attr: &Node<'_, StrDoc<Rust>>) -> Option<(usize, usize)> {
     attr.next_all()
-        .find(|sibling| sibling.kind() != "attribute_item")
+        .find(|sibling| {
+            !matches!(sibling.kind().as_ref(), "attribute_item" | "line_comment" | "block_comment")
+        })
         .map(|item| (item.range().start, item.range().end))
 }

@@ -33,13 +33,12 @@ use self::{
 pub(super) fn outcome(target: &TargetProject) -> Result<LaneOutcome, MutantsLaneError> {
     let workspace_root = target.as_std_path();
 
-    let Some(tool_version) = available_tool_version() else {
+    let Some(tool_version) = available_tool_version()? else {
         return Ok(tool_unavailable_outcome());
     };
 
-    let baseline_path_value = baseline_path(workspace_root);
-    if let Err(MutantsLaneError::BaselineMissing(label)) = load_baseline(&baseline_path_value) {
-        return Ok(baseline_missing_outcome(&label));
+    if let Some(missing) = check_baseline_missing(workspace_root)? {
+        return Ok(missing);
     }
 
     let state = LaneRunState { tool_version, cgroup_used: probe_systemd_run() };
@@ -56,6 +55,17 @@ pub(super) fn outcome(target: &TargetProject) -> Result<LaneOutcome, MutantsLane
     Ok(LaneOutcome::Findings { findings: findings_for_new_survivors(&new_survivors)? })
 }
 
+fn check_baseline_missing(
+    workspace_root: &std::path::Path,
+) -> Result<Option<LaneOutcome>, MutantsLaneError> {
+    let path = baseline_path(workspace_root);
+    match load_baseline(&path) {
+        Ok(_baseline) => Ok(None),
+        Err(MutantsLaneError::BaselineMissing(label)) => Ok(Some(baseline_missing_outcome(&label))),
+        Err(error) => Err(error),
+    }
+}
+
 fn findings_for_new_survivors(
     new_survivors: &[NewSurvivor],
 ) -> Result<Box<[Finding]>, MutantsLaneError> {
@@ -66,10 +76,21 @@ fn findings_for_new_survivors(
         .map(Vec::into_boxed_slice)
 }
 
-fn available_tool_version() -> Option<String> {
-    let tool_version = detect_cargo_mutants_version()?;
-    let major_version = parse_cargo_mutants_major(&tool_version)?;
-    major_meets_floor(major_version).then_some(tool_version)
+fn available_tool_version() -> Result<Option<String>, MutantsLaneError> {
+    let Some(tool_version) = detect_cargo_mutants_version() else {
+        return Ok(None);
+    };
+    let trimmed = tool_version.trim().to_owned();
+    let Some(major_version) = parse_cargo_mutants_major(&trimmed) else {
+        return Ok(None);
+    };
+    if !major_meets_floor(major_version) {
+        return Err(MutantsLaneError::CargoMutantsTooOld {
+            found: major_version,
+            floor: constants::MUTANTS_VERSION_FLOOR_MAJOR,
+        });
+    }
+    Ok(Some(trimmed))
 }
 
 #[must_use]

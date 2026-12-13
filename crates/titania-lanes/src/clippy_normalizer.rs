@@ -159,6 +159,7 @@ fn is_unknown_lint_message(message: &Value) -> bool {
 fn normalized_lint_name(raw: &str) -> String {
     raw.strip_prefix("clippy::")
         .map_or(raw, |stripped| stripped)
+        .replace("::", "_")
         .chars()
         .map(|ch| if ch == '-' { '_' } else { ch })
         .collect()

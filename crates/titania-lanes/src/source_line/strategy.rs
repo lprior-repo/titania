@@ -11,7 +11,10 @@ impl ParseStrategy {
     pub(super) fn for_line(raw: &str, state: SourceLineState) -> Self {
         match state {
             SourceLineState::Code => can_borrow(raw).then_some(Self::Borrowed),
-            SourceLineState::BlockComment | SourceLineState::RawString { .. } => None,
+            SourceLineState::BlockComment
+            | SourceLineState::NestedBlockComment { .. }
+            | SourceLineState::String
+            | SourceLineState::RawString { .. } => None,
         }
         .map_or(Self::Parsed, identity)
     }

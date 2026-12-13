@@ -10,6 +10,7 @@ extern crate rustc_session;
 extern crate rustc_span;
 
 pub mod functional_surface;
+pub mod ownership_surface;
 pub mod panic_surface;
 
 use rustc_ast::{AttrStyle, Crate, MetaItem, MetaItemInner};
@@ -114,11 +115,16 @@ impl EarlyLintPass for RequiredLintWeakening {
         krate
             .attrs
             .iter()
-            .filter(|attr| attr.style == AttrStyle::Inner && attr.has_name(sym::allow))
+            .filter(|attr| is_inner_weakening_attr(attr))
             .flat_map(|attr| lint_args(attr).map(move |lint| (attr.span, lint)))
             .filter(|(_, lint)| is_required_lint(lint))
             .for_each(|(span, lint)| emit_required_lint_weakening(cx, span, &lint));
     }
+}
+
+fn is_inner_weakening_attr(attr: &rustc_ast::Attribute) -> bool {
+    attr.style == AttrStyle::Inner
+        && (attr.has_name(sym::allow) || attr.has_name(sym::expect) || attr.has_name(sym::warn))
 }
 
 struct InternalEscape;
@@ -150,6 +156,7 @@ pub fn register_lints(sess: &rustc_session::Session, lint_store: &mut LintStore)
         BYPASS_INTERNAL_UNSAFE,
     ]);
     functional_surface::register(lint_store);
+    ownership_surface::register(lint_store);
     panic_surface::register(lint_store);
     lint_store.register_early_pass(|| Box::new(RequiredLintWeakening));
     lint_store.register_early_pass(|| Box::new(InternalEscape));
@@ -345,6 +352,7 @@ const REQUIRED_LINTS: &[&str] = &[
     "clippy::all",
     "clippy::cargo",
     "clippy::pedantic",
+    "clippy::restriction",
     "clippy::nursery",
     "clippy::correctness",
     "clippy::style",
@@ -399,4 +407,10 @@ const REQUIRED_LINTS: &[&str] = &[
     "clippy::wildcard_dependencies",
     "clippy::negative_feature_names",
     "clippy::redundant_feature_names",
+    "ownership_arc_mutex",
+    "ownership_rc_refcell",
+    "ownership_clone_in_loop",
+    "ownership_clone_on_copy",
+    "ai_lazy_box_dyn_error",
+    "ai_silent_result_drop",
 ];

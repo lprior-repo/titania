@@ -33,7 +33,7 @@ tasks:
   titania-compile:
     command: 'titania-check run-lane compile'
     env:
-      CARGO_TARGET_DIR: '${workspace.root}/.titania/cache/compile'
+      CARGO_TARGET_DIR: '$workspaceRoot/.titania/cache/compile'
     toolchains: [rust]
     options: { runInCI: true }
     inputs: ['@globs(sources)', 'Cargo.toml', 'Cargo.lock', '.cargo/**', 'rust-toolchain.toml']
@@ -42,7 +42,7 @@ tasks:
   titania-clippy:
     command: 'titania-check run-lane clippy'
     env:
-      CARGO_TARGET_DIR: '${workspace.root}/.titania/cache/clippy'
+      CARGO_TARGET_DIR: '$workspaceRoot/.titania/cache/clippy'
     toolchains: [rust]
     deps: ['~:titania-compile']
     options: { runInCI: true }
@@ -74,8 +74,8 @@ tasks:
     command: 'titania-check run-lane policy-scan'
     deps: ['~:setup-hermetic']
     env:
-      CARGO_HOME: '${workspace.root}/.titania/hermetic/cargo-home'
-      RUSTUP_HOME: '${workspace.root}/.titania/hermetic/rustup-home'
+      CARGO_HOME: '$workspaceRoot/.titania/hermetic/cargo-home'
+      RUSTUP_HOME: '$workspaceRoot/.titania/hermetic/rustup-home'
     options: { runInCI: true }
     inputs: ['@globs(sources)', 'Cargo.toml', '**/Cargo.toml', '.cargo/**', '.titania/**', '!.titania/cache/**', '!.titania/out/**']
     outputs: ['.titania/out/edit/policy-scan.json', '.titania/out/prepush/policy-scan.json', '.titania/out/release/policy-scan.json']
@@ -83,7 +83,7 @@ tasks:
   titania-test:
     command: 'titania-check run-lane test'
     env:
-      CARGO_TARGET_DIR: '${workspace.root}/.titania/cache/test'
+      CARGO_TARGET_DIR: '$workspaceRoot/.titania/cache/test'
     toolchains: [rust]
     deps: ['~:titania-compile']
     options: { runInCI: true }
@@ -99,7 +99,7 @@ tasks:
   titania-build:
     command: 'titania-check run-lane build'
     env:
-      CARGO_TARGET_DIR: '${workspace.root}/.titania/cache/release'
+      CARGO_TARGET_DIR: '$workspaceRoot/.titania/cache/release'
     toolchains: [rust]
     deps: ['~:titania-compile']
     options: { runInCI: true }

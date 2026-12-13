@@ -242,8 +242,8 @@ toolchain. Download the archive for your target from the
 and put `titania-check` on your `PATH`:
 
 ```bash
-curl -LO https://github.com/lprior-repo/titania/releases/download/v1.0.0/titania-check-v1.0.0.tar.gz
-tar xzf titania-check-v1.0.0.tar.gz
+curl -LO https://github.com/lprior-repo/titania/releases/download/v1.0.0/titania-check-<target>.tgz
+tar xzf titania-check-<target>.tgz
 ./titania-check doctor
 ```
 
@@ -267,7 +267,7 @@ contract and `cargo generate titania/template` for workspace adoption.
 ## Crate Layout
 
 ```
-titania          CLI binary (init, doctor, ci, explain)
+titania-check    CLI binary (run-lane, aggregate, doctor, explain, production-proof)
 titania-core     Domain types: Report, Finding, Lane, Receipt, primitives
 titania-policy   strict-ai policy loading, validation, digest, exceptions
 titania-lanes    Lane runner implementations

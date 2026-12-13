@@ -181,6 +181,9 @@ where
 }
 
 fn validate_date_range(date: PolicyDate, field: &'static str) -> Result<(), ExceptionError> {
+    if date.year == 0 {
+        return Err(invalid_date(field));
+    }
     let Some(limit) = day_limit(date) else {
         return Err(invalid_date(field));
     };

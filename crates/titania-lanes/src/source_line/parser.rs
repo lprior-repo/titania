@@ -40,7 +40,7 @@ fn count_hashes(chars: &mut Peekable<Chars<'_>>) -> u8 {
 #[derive(Clone, Copy)]
 enum InternalState {
     Code,
-    BlockComment,
+    BlockComment(u8),
     String(StringMode),
     RawString(u8),
 }
@@ -49,16 +49,20 @@ impl InternalState {
     const fn from_source(state: SourceLineState) -> Self {
         match state {
             SourceLineState::Code => Self::Code,
-            SourceLineState::BlockComment => Self::BlockComment,
+            SourceLineState::BlockComment => Self::BlockComment(1),
+            SourceLineState::NestedBlockComment { depth } => from_nested(depth),
+            SourceLineState::String => Self::String(StringMode::Normal),
             SourceLineState::RawString { hashes } => Self::RawString(hashes),
         }
     }
 
     const fn to_source(self) -> SourceLineState {
         match self {
-            Self::BlockComment => SourceLineState::BlockComment,
+            Self::Code | Self::BlockComment(0) => SourceLineState::Code,
+            Self::BlockComment(1) => SourceLineState::BlockComment,
+            Self::BlockComment(depth) => SourceLineState::NestedBlockComment { depth },
+            Self::String(_) => SourceLineState::String,
             Self::RawString(hashes) => SourceLineState::RawString { hashes },
-            Self::Code | Self::String(_) => SourceLineState::Code,
         }
     }
 }
@@ -88,24 +92,36 @@ impl<'a> SourceLineParser<'a> {
     fn consume_char(&mut self, ch: char) -> ScanStep {
         match self.state {
             InternalState::Code => self.consume_code(ch),
-            InternalState::BlockComment => self.consume_block_comment(ch),
+            InternalState::BlockComment(depth) => self.consume_block_comment(ch, depth),
             InternalState::String(mode) => self.consume_string(ch, mode),
             InternalState::RawString(hash_count) => self.consume_raw_string(ch, hash_count),
         }
     }
 
-    fn consume_block_comment(&mut self, ch: char) -> ScanStep {
-        let _closed = self.block_comment_closes(ch).then(|| self.close_block_comment());
+    fn consume_block_comment(&mut self, ch: char, depth: u8) -> ScanStep {
+        let _updated = self
+            .block_comment_opens(ch)
+            .then(|| self.open_nested_block_comment(depth))
+            .or_else(|| self.block_comment_closes(ch).then(|| self.close_block_comment(depth)));
         ScanStep::Continue
+    }
+
+    fn block_comment_opens(&mut self, ch: char) -> bool {
+        ch == '/' && self.chars.peek().is_some_and(|next| *next == '*')
     }
 
     fn block_comment_closes(&mut self, ch: char) -> bool {
         ch == '*' && self.chars.peek().is_some_and(|next| *next == '/')
     }
 
-    fn close_block_comment(&mut self) {
+    fn open_nested_block_comment(&mut self, depth: u8) {
+        let _star = self.chars.next();
+        self.state = InternalState::BlockComment(depth.saturating_add(1));
+    }
+
+    fn close_block_comment(&mut self, depth: u8) {
         let _slash = self.chars.next();
-        self.state = InternalState::Code;
+        self.state = decremented_block_state(depth);
     }
 
     const fn consume_string(&mut self, ch: char, mode: StringMode) -> ScanStep {
@@ -173,7 +189,7 @@ impl<'a> SourceLineParser<'a> {
 
     fn start_block_comment(&mut self) -> ScanStep {
         let _star = self.chars.next();
-        self.state = InternalState::BlockComment;
+        self.state = InternalState::BlockComment(1);
         ScanStep::Continue
     }
 
@@ -294,5 +310,19 @@ impl StringToken {
             Self::EscapeStart => parser.continue_string(StringMode::Escaped),
             Self::End => parser.end_string(),
         }
+    }
+}
+
+const fn from_nested(depth: u8) -> InternalState {
+    match depth {
+        0 | 1 => InternalState::BlockComment(2),
+        n => InternalState::BlockComment(n),
+    }
+}
+
+const fn decremented_block_state(depth: u8) -> InternalState {
+    match depth {
+        0 | 1 => InternalState::Code,
+        n => InternalState::BlockComment(n.saturating_sub(1)),
     }
 }

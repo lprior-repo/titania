@@ -693,11 +693,10 @@ fn template_moon_configs() -> Result<()> {
         ("titania-test", "test"),
         ("titania-build", "release"),
     ] {
-        let expected_env =
-            format!("CARGO_TARGET_DIR: '${{workspace.root}}/.titania/cache/{suffix}'");
+        let expected_env = format!("CARGO_TARGET_DIR: '$workspaceRoot/.titania/cache/{suffix}'");
         assert!(
             text.contains(&expected_env),
-            "task '{task}' must set CARGO_TARGET_DIR to ${{workspace.root}}/.titania/cache/{suffix}"
+            "task '{task}' must set CARGO_TARGET_DIR to $workspaceRoot/.titania/cache/{suffix}"
         );
     }
 

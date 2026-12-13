@@ -361,11 +361,12 @@ fn diff_half_universe<const N: usize>(
     let baseline_selected: [bool; N] = kani::any();
     let baseline_expired: [bool; N] = kani::any();
     let entries: Vec<MutantBaselineEntry> = (0..N)
+        .filter(|&index| baseline_selected[index])
         .map(|index| MutantBaselineEntry {
             mutation_id: candidates[index].clone(),
-            accepted_by_rule: diff_entry_rule(baseline_selected[index], baseline_expired[index]),
+            accepted_by_rule: diff_entry_rule(true, baseline_expired[index]),
             reason: DIFF_PROOF_REASON.to_owned(),
-            expires_on_unix: diff_entry_expiry(baseline_selected[index], baseline_expired[index]),
+            expires_on_unix: diff_entry_expiry(true, baseline_expired[index]),
         })
         .collect();
     let baseline = MutantsBaseline::from_bypasses(entries.clone());

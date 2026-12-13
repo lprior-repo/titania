@@ -23,7 +23,7 @@ pub(super) fn detect_cargo_mutants_version() -> Option<String> {
     let Ok(stdout) = std::str::from_utf8(&output.stdout) else {
         return None;
     };
-    Some(stdout.to_owned())
+    Some(stdout.trim().to_owned())
 }
 
 #[must_use]
@@ -50,7 +50,7 @@ pub(super) fn probe_systemd_run() -> bool {
 
 fn detect_systemd_run() -> bool {
     Command::new("systemd-run")
-        .arg("--version")
+        .args(["--user", "--scope", "--", "true"])
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null())

@@ -95,6 +95,7 @@ pub(super) fn run_workspace_command(
     workspace_root: &Path,
     cgroup_used: bool,
 ) -> Result<i32, MutantsLaneError> {
+    remove_stale_output_dir(&workspace_root.join(MUTANTS_OUTPUT_DIR))?;
     let mut command = build_cargo_mutants_command(workspace_root, cgroup_used);
     let mut child = command
         .stdin(Stdio::null())
@@ -113,6 +114,14 @@ pub(super) fn run_workspace_command(
     let _ =
         child.wait().map_err(|error| MutantsLaneError::ReapAfterTimeout(boxed_io_error(&error)))?;
     Err(MutantsLaneError::TimedOut { timeout_secs: MUTANTS_WALLCLOCK_TIMEOUT_SECS })
+}
+
+fn remove_stale_output_dir(output_dir: &Path) -> Result<(), MutantsLaneError> {
+    match std::fs::remove_dir_all(output_dir) {
+        Ok(()) => Ok(()),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
+        Err(error) => Err(MutantsLaneError::Spawn(boxed_io_error(&error))),
+    }
 }
 
 fn boxed_io_error(error: &io::Error) -> Box<str> {

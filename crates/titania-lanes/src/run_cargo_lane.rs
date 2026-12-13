@@ -119,7 +119,17 @@ fn normalize_clippy_output(
     extra_args: &[String],
     output: &crate::CommandOutput,
 ) -> Result<LaneOutcome, RunCargoError> {
-    let stdout = output.stdout_str().map_or("", |text| text);
+    let stdout = match output.stdout_str() {
+        Ok(text) => text,
+        Err(error) => {
+            return Ok(LaneOutcome::Failed {
+                failure: LaneFailure::Infra {
+                    tool: String::from("cargo"),
+                    reason: format!("non-UTF-8 stdout from cargo: {error}"),
+                },
+            });
+        }
+    };
     let normalized = crate::clippy_normalizer::normalize_clippy_jsonl(stdout);
     match normalized {
         crate::clippy_normalizer::ClippyNormalization::SuspiciousFailure(failure) => {

@@ -81,3 +81,11 @@ PROOF_KANI_INFRA	kani	Reject	RequiresHumanReview	cargo-kani infrastructure failu
 MUTANT_SURVIVED	mutants	Reject	RequiresHumanReview	cargo-mutants survivor	Reports a cargo-mutants survivor not covered by the baseline.
 MUTANT_SURVIVED_INFRA	mutants	Reject	RequiresHumanReview	cargo-mutants infrastructure failure	Reports cargo-mutants infrastructure failures.
 MUTANT_BASELINE_MISSING	mutants	Reject	RequiresHumanReview	mutants.baseline.json missing	Reports a missing mutants baseline; run scripts/dev/mutants-bootstrap.sh.
+PROOF_KANI_NO_HARNESSES	kani	Informational	—	zero Kani harnesses	Reports that no Kani proof harnesses were discovered in the workspace.
+PROOF_KANI_NO_VERDICT	kani	Reject	RequiresHumanReview	missing Kani verdict	Reports a Kani harness that exited without emitting a verification verdict.
+OWNERSHIP_ARC_MUTEX	dylint	Reject	RequiresHumanReview	Arc<Mutex<T>> / Arc<RwLock<T>>	Rejects shared mutable Arc<Mutex<T>> and Arc<RwLock<T>> state; prefer single-owner channels or borrowing.
+OWNERSHIP_RC_REFCELL	dylint	Reject	RequiresHumanReview	Rc<RefCell<T>> / Rc<Cell<T>>	Rejects Rc<RefCell<T>> and Rc<Cell<T>> interior-mutability soup; model explicit ownership.
+OWNERSHIP_CLONE_IN_LOOP	dylint	Reject	RequiresHumanReview	.clone() / .to_owned() inside loop	Rejects heap cloning inside loops; borrow slices or hoist allocations outside the loop.
+OWNERSHIP_CLONE_ON_COPY	dylint	Reject	RequiresHumanReview	.clone() on Copy type	Rejects redundant .clone() calls on Copy types; copy by value instead.
+AI_LAZY_BOX_DYN_ERROR	dylint	Reject	RequiresHumanReview	Box<dyn Error>	Rejects type-erased Box<dyn Error> in signatures and fields; return a typed domain error enum.
+AI_SILENT_RESULT_DROP	dylint	Reject	RequiresHumanReview	let _ = <Result>	Rejects silently discarding Result values with let _; handle or propagate the error.

@@ -165,7 +165,7 @@ fn rule_name(code: Option<&str>, message: &str) -> &'static str {
         Some("banned") => RULE_BANNED,
         Some("duplicate") => RULE_MULTIPLE,
         Some("source-not-allowed") => source_rule(message),
-        Some(value) if value.starts_with("rustsec-") => RULE_ADVISORY,
+        Some(value) if value.to_ascii_lowercase().starts_with("rustsec-") => RULE_ADVISORY,
         _other => RULE_UNKNOWN,
     }
 }
