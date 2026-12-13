@@ -259,6 +259,7 @@ fn configure_clean_child_env(
     let _ = command.env("PATH", path_with_titania_check(check_bin));
     let _ = command.env("TITANIA_DYLINT_LIB", dylint_lib);
     let _ = command.env("TITANIA_MOON_BIN", "moon");
+    let _ = command.env("MOON_TOOLCHAIN_FORCE_GLOBALS", "true");
     [
         "HOME",
         "USER",
@@ -281,7 +282,6 @@ fn configure_clean_child_env(
         "TMPDIR",
         "TMP",
         "TEMP",
-        "MOON_TOOLCHAIN_FORCE_GLOBALS",
         "HTTPS_PROXY",
         "HTTP_PROXY",
         "NO_PROXY",
