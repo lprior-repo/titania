@@ -45,7 +45,17 @@ pub struct Finding {
     line: u32,
     message: String,
     repair: RepairHint,
+    span: Option<FindingSpan>,
 }
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct FindingSpan {
+    pub line_start: u32,
+    pub col_start: u32,
+    pub line_end: u32,
+    pub col_end: u32,
+}
+
 impl Finding {
     #[must_use]
     pub fn new(
@@ -55,13 +65,24 @@ impl Finding {
         message: impl Into<String>,
     ) -> Self {
         let repair = titania_core::RepairHint::for_rule(rule.as_str());
-        Self { rule, path: path.into(), line, message: message.into(), repair }
+        Self { rule, path: path.into(), line, message: message.into(), repair, span: None }
     }
 
     #[must_use]
     pub fn with_repair(mut self, repair: RepairHint) -> Self {
         self.repair = repair;
         self
+    }
+
+    #[must_use]
+    pub const fn with_span(mut self, span: FindingSpan) -> Self {
+        self.span = Some(span);
+        self
+    }
+
+    #[must_use]
+    pub const fn span(&self) -> Option<FindingSpan> {
+        self.span
     }
 
     #[must_use]

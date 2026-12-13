@@ -85,3 +85,64 @@ fn clippy_normalizer_unknown_lint_fixture_maps_to_unknown_rule() {
     assert_eq!(f.line(), 42);
     assert!(f.message().contains("hypothetical_lint"), "message must contain original lint name");
 }
+
+#[test]
+fn clippy_normalizer_unwrap_fixture_carries_full_primary_span() {
+    let result =
+        titania_lanes::clippy_normalizer::normalize_clippy_jsonl(&read_fixture("unwrap.jsonl"));
+
+    let span0 = result.findings()[0].span().expect("span present");
+    assert_eq!((span0.line_start, span0.col_start, span0.line_end, span0.col_end), (3, 10, 3, 16));
+    let span1 = result.findings()[1].span().expect("span present");
+    assert_eq!((span1.line_start, span1.col_start, span1.line_end, span1.col_end), (7, 14, 7, 20));
+}
+
+#[test]
+fn clippy_normalizer_rustc_diagnostics_are_not_clippy_rules() {
+    let result = titania_lanes::clippy_normalizer::normalize_clippy_jsonl(&read_fixture(
+        "rustc_diagnostics.jsonl",
+    ));
+
+    assert_eq!(result.finding_count(), 2);
+    assert_eq!(result.findings()[0].rule().as_str(), "RUSTC_DEAD_CODE");
+    assert_eq!(result.findings()[1].rule().as_str(), "RUSTC_E0308");
+    let span = result.findings()[1].span().expect("span present");
+    assert_eq!((span.line_start, span.col_start, span.line_end, span.col_end), (5, 9, 6, 3));
+}
+
+#[test]
+fn clippy_normalizer_unknown_lint_requires_structured_message_not_rendered_text() {
+    let result = titania_lanes::clippy_normalizer::normalize_clippy_jsonl(&read_fixture(
+        "quoted_unknown_lint.jsonl",
+    ));
+
+    assert_eq!(result.finding_count(), 1);
+    assert_eq!(result.findings()[0].rule().as_str(), "CLIPPY_UNWRAP_USED");
+}
+
+#[test]
+fn clippy_normalizer_malformed_lines_surface_even_with_findings() {
+    let result = titania_lanes::clippy_normalizer::normalize_clippy_jsonl(&read_fixture(
+        "mixed_malformed.jsonl",
+    ));
+
+    assert!(!result.is_clean());
+    assert_eq!(
+        result.failure(),
+        Some(&titania_core::LaneFailure::Suspicious {
+            tool: "cargo clippy".to_owned(),
+            evidence: "malformed clippy JSON lines: 1 (1 parsed findings withheld)".to_owned(),
+        })
+    );
+}
+
+#[test]
+fn clippy_normalizer_finding_repair_equals_catalog_hint() {
+    let result =
+        titania_lanes::clippy_normalizer::normalize_clippy_jsonl(&read_fixture("unwrap.jsonl"));
+
+    let finding = &result.findings()[0];
+    assert_eq!(finding.repair(), &titania_core::RepairHint::for_rule("CLIPPY_UNWRAP_USED"));
+    let unwrap_hint_is_path = format!("{:?}", finding.repair()).contains("src/lib.rs");
+    assert!(!unwrap_hint_is_path, "repair note must never be a file path");
+}

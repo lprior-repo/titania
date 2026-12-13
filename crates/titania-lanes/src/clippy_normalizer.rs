@@ -1,7 +1,7 @@
 use serde_json::Value;
 use titania_core::LaneFailure;
 
-use crate::{Finding, LaneReport, RuleId};
+use crate::{Finding, FindingSpan, LaneReport, RuleId};
 
 const TOOL: &str = "cargo clippy";
 const CLIPPY_UNKNOWN: &str = "CLIPPY_UNKNOWN";
@@ -82,7 +82,7 @@ impl NormalizerState {
     }
 
     fn finish(self) -> ClippyNormalization {
-        suspicious_candidate(self.report.is_clean(), self.malformed_lines).map_or_else(
+        suspicious_candidate(self.malformed_lines, self.report.finding_count()).map_or_else(
             || ClippyNormalization::Findings(self.report),
             ClippyNormalization::SuspiciousFailure,
         )
@@ -94,6 +94,7 @@ struct ClippyDiagnostic {
     rule: RuleId,
     path: String,
     line: u32,
+    span: Option<FindingSpan>,
     message: String,
 }
 
@@ -104,11 +105,16 @@ impl ClippyDiagnostic {
         let lint_name = lint_code(message)?;
         let rule = rule_for_lint(lint_name, message)?;
         let (path, line_no) = message_location(message);
-        Some(Self { rule, path, line: line_no, message: message_text(message, lint_name) })
+        let span = primary_span(message).and_then(full_span);
+        Some(Self { rule, path, line: line_no, span, message: message_text(message, lint_name) })
     }
 
     fn into_finding(self) -> Finding {
-        Finding::new(self.rule, self.path, self.line, self.message)
+        let finding = Finding::new(self.rule, self.path, self.line, self.message);
+        match self.span {
+            Some(span) => finding.with_span(span),
+            None => finding,
+        }
     }
 }
 
@@ -138,11 +144,10 @@ fn lint_code(message: &Value) -> Option<&str> {
 }
 
 fn rule_for_lint(raw: &str, message: &Value) -> Option<RuleId> {
-    let lint = normalized_lint_name(raw);
     if is_unknown_lint_message(message) {
         return unknown_rule();
     }
-    typed_rule(&lint).or_else(unknown_rule)
+    typed_rule(raw).or_else(unknown_rule)
 }
 
 fn unknown_rule() -> Option<RuleId> {
@@ -153,22 +158,22 @@ fn unknown_rule() -> Option<RuleId> {
 }
 
 fn is_unknown_lint_message(message: &Value) -> bool {
-    message_text_raw(message).contains("unknown lint")
+    message
+        .get("message")
+        .and_then(Value::as_str)
+        .is_some_and(|text| text.starts_with("unknown lint"))
 }
 
 fn normalized_lint_name(raw: &str) -> String {
-    raw.strip_prefix("clippy::")
-        .map_or(raw, |stripped| stripped)
-        .chars()
-        .map(|ch| if ch == '-' { '_' } else { ch })
-        .collect()
+    raw.chars().map(|ch| if ch == '-' { '_' } else { ch }).collect::<String>().to_ascii_uppercase()
 }
 
-fn typed_rule(lint: &str) -> Option<RuleId> {
-    let Ok(rule) = RuleId::new(&format!("CLIPPY_{}", lint.to_ascii_uppercase())) else {
-        return None;
-    };
-    Some(rule)
+fn typed_rule(code: &str) -> Option<RuleId> {
+    let id = code.strip_prefix("clippy::").map_or_else(
+        || format!("RUSTC_{}", normalized_lint_name(code)),
+        |lint| format!("CLIPPY_{}", normalized_lint_name(lint)),
+    );
+    RuleId::new(&id).ok()
 }
 
 fn message_location(message: &Value) -> (String, u32) {
@@ -193,6 +198,19 @@ fn span_location(span: &Value) -> (String, u32) {
 
 fn span_file_name(span: &Value) -> String {
     span.get("file_name").and_then(Value::as_str).map_or(TOOL, |value| value).to_owned()
+}
+
+fn full_span(span: &Value) -> Option<FindingSpan> {
+    Some(FindingSpan {
+        line_start: span_u32(span, "line_start")?,
+        col_start: span_u32(span, "column_start")?,
+        line_end: span_u32(span, "line_end")?,
+        col_end: span_u32(span, "column_end")?,
+    })
+}
+
+fn span_u32(span: &Value, key: &str) -> Option<u32> {
+    span.get(key).and_then(Value::as_u64).and_then(|raw| u32::try_from(raw).ok())
 }
 
 fn span_line(span: &Value) -> u32 {
@@ -224,13 +242,15 @@ fn message_text_raw(message: &Value) -> &str {
         .map_or(TOOL, |text| text)
 }
 
-fn suspicious_candidate(is_clean: bool, malformed_lines: usize) -> Option<LaneFailure> {
-    (is_clean && malformed_lines > 0).then(|| suspicious_failure(malformed_lines))
+fn suspicious_candidate(malformed_lines: usize, findings: usize) -> Option<LaneFailure> {
+    (malformed_lines > 0).then(|| suspicious_failure(malformed_lines, findings))
 }
 
-fn suspicious_failure(malformed_lines: usize) -> LaneFailure {
+fn suspicious_failure(malformed_lines: usize, findings: usize) -> LaneFailure {
     LaneFailure::Suspicious {
         tool: TOOL.to_owned(),
-        evidence: format!("malformed clippy JSON lines: {malformed_lines}"),
+        evidence: format!(
+            "malformed clippy JSON lines: {malformed_lines} ({findings} parsed findings withheld)"
+        ),
     }
 }
