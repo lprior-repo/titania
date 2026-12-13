@@ -161,7 +161,12 @@ fn verify_scope_coverage(scope: Option<&str>, lanes_val: Option<&Value>, issues:
 }
 
 fn parse_gate_scope(name: &str) -> Option<GateScope> {
-    serde_json::from_value(Value::String(name.to_owned())).ok()
+    match name {
+        "Edit" => Some(GateScope::Edit),
+        "Prepush" => Some(GateScope::Prepush),
+        "Release" => Some(GateScope::Release),
+        _ => None,
+    }
 }
 
 #[must_use]
