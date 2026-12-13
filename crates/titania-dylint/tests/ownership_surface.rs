@@ -155,6 +155,12 @@ pub struct SharedState {
 }
 "#;
 
+const FIXTURE_SELF_SUPPRESSED_TYPE_TOO_LARGE: &str = r#"
+#![allow(ownership_type_too_large)]
+
+pub fn kept() {}
+"#;
+
 const FIXTURE_CFG_TEST_EXEMPT: &str = r#"
 pub fn clean_add(a: u32, b: u32) -> Option<u32> {
     a.checked_add(b)
@@ -205,6 +211,34 @@ pub fn sum_lengths(items: &[&str]) -> usize {
     total
 }
 "#;
+
+fn deep_alias_fixture(last_arg: &str) -> String {
+    let aliases = (1..=12)
+        .map(|level| format!("pub type T{level} = P<T{prev}, T{prev}>;\n", prev = level - 1))
+        .collect::<String>();
+    format!(
+        "use std::sync::{{Arc, Mutex}};\n\npub struct P<A, B>(pub A, pub B);\n\npub type T0 = u8;\n{aliases}\npub struct S {{\n    pub x: P<T12, {last_arg}>,\n}}\n\npub fn keep_imports(_shared: Option<&Arc<u8>>, _lock: Option<&Mutex<u8>>) {{}}\n"
+    )
+}
+
+fn wide_distinct_type_fixture() -> String {
+    let params = (0..64).map(|index| format!("T{index}")).collect::<Vec<_>>();
+    let fields = params.iter().map(|param| format!("pub {param}")).collect::<Vec<_>>().join(", ");
+    let rows = (0..64)
+        .map(|row| {
+            let leaves = (0..64)
+                .map(|column| format!("N<{}>", row * 64 + column))
+                .collect::<Vec<_>>()
+                .join(", ");
+            format!("pub type R{row} = W<{leaves}>;\n")
+        })
+        .collect::<String>();
+    let root_args = (0..64).map(|row| format!("R{row}")).collect::<Vec<_>>().join(", ");
+    format!(
+        "pub struct N<const I: usize>;\n\npub struct W<{}>({fields});\n\n{rows}\npub type Root = W<{root_args}>;\n\npub struct S {{\n    pub x: Root,\n}}\n",
+        params.join(", ")
+    )
+}
 
 fn workspace_root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
@@ -328,6 +362,7 @@ fn ownership_and_ai_slop_lints_are_registered_by_cargo_dylint() {
         "OWNERSHIP_CLONE_ON_COPY",
         "AI_LAZY_BOX_DYN_ERROR",
         "AI_SILENT_RESULT_DROP",
+        "OWNERSHIP_TYPE_TOO_LARGE",
     ] {
         assert!(
             output_contains(&output, rule),
@@ -492,5 +527,64 @@ fn ownership_surface_exempts_cfg_test_and_passes_clean_rust() {
         clean_output.status.success(),
         "clean idiomatic Rust fixture must pass dylint:\n{}",
         combined_output(&clean_output)
+    );
+}
+
+#[test]
+fn ownership_arc_mutex_detects_hit_behind_exponential_alias_tree() {
+    let output =
+        run_dylint_on_fixture("deep_alias_arc_mutex", &deep_alias_fixture("Arc<Mutex<u8>>"));
+    assert_dylint_rejects(
+        &output,
+        "OWNERSHIP_ARC_MUTEX",
+        "Arc<Mutex<T>> after a 2^13-node alias tree of repeated types",
+    );
+    assert!(
+        !output_contains(&output, "OWNERSHIP_TYPE_TOO_LARGE"),
+        "repeated alias types must collapse to a few distinct nodes, not exhaust the walk:\n{}",
+        combined_output(&output)
+    );
+}
+
+#[test]
+fn ownership_type_walk_passes_clean_exponential_alias_tree() {
+    let output = run_dylint_on_fixture("deep_alias_clean", &deep_alias_fixture("u8"));
+    assert!(
+        output.status.success(),
+        "a clean 2^13-node alias tree of repeated types must pass:\n{}",
+        combined_output(&output)
+    );
+    assert!(
+        !output_contains(&output, "OWNERSHIP_TYPE_TOO_LARGE"),
+        "repeated alias types must not report a walk-limit failure:\n{}",
+        combined_output(&output)
+    );
+}
+
+#[test]
+fn ownership_type_walk_fails_closed_when_distinct_types_exceed_cap() {
+    let output = run_dylint_on_fixture("wide_distinct_types", &wide_distinct_type_fixture());
+    assert_dylint_rejects(
+        &output,
+        "OWNERSHIP_TYPE_TOO_LARGE",
+        "a field type with 4161 distinct nested types, over the 4096-node walk cap",
+    );
+    assert!(
+        output_contains(&output, "type too large to analyse"),
+        "walk-limit diagnostic must say the type was too large to analyse:\n{}",
+        combined_output(&output)
+    );
+}
+
+#[test]
+fn ownership_type_too_large_rejects_self_suppression() {
+    let output = run_dylint_on_fixture(
+        "type_too_large_self_suppressed",
+        FIXTURE_SELF_SUPPRESSED_TYPE_TOO_LARGE,
+    );
+    assert_dylint_rejects(
+        &output,
+        "BYPASS_REQUIRED_LINT_WEAKENING",
+        "crate-level allow of ownership_type_too_large",
     );
 }

@@ -413,4 +413,5 @@ const REQUIRED_LINTS: &[&str] = &[
     "ownership_clone_on_copy",
     "ai_lazy_box_dyn_error",
     "ai_silent_result_drop",
+    "ownership_type_too_large",
 ];

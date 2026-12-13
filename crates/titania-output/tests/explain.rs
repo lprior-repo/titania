@@ -87,6 +87,22 @@ fn catalog_contains_required_finite_rule_ids() {
 }
 
 #[test]
+fn explain_ownership_type_too_large_is_dylint_owned_with_examples() {
+    let entry = explain_rule("OWNERSHIP_TYPE_TOO_LARGE").expect("type walk limit rule exists");
+    assert_eq!(entry.source, "dylint");
+    assert_eq!(entry.effect, "Reject");
+    assert_eq!(entry.repair.as_deref(), Some("RequiresHumanReview"));
+    assert_eq!(
+        entry.example_violation,
+        "struct Report { body: Root }, where Root nests 4161 distinct types"
+    );
+    assert_eq!(
+        entry.example_repair.as_deref(),
+        Some("split Root into smaller named types, each well under 4096 nested type nodes")
+    );
+}
+
+#[test]
 fn panic_policy_rules_are_dylint_owned() {
     let entry = explain_rule("HOLZMAN_PANIC_ASSERT").expect("panic rule exists");
     assert_eq!(entry.source, "dylint");

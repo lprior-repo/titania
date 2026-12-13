@@ -89,3 +89,4 @@ OWNERSHIP_CLONE_IN_LOOP	dylint	Reject	RequiresHumanReview	.clone() / .to_owned()
 OWNERSHIP_CLONE_ON_COPY	dylint	Reject	RequiresHumanReview	.clone() on Copy type	Rejects redundant .clone() calls on Copy types; copy by value instead.
 AI_LAZY_BOX_DYN_ERROR	dylint	Reject	RequiresHumanReview	Box<dyn Error>	Rejects type-erased Box<dyn Error> in signatures and fields; return a typed domain error enum.
 AI_SILENT_RESULT_DROP	dylint	Reject	RequiresHumanReview	let _ = <Result>	Rejects silently discarding Result values with let _; handle or propagate the error.
+OWNERSHIP_TYPE_TOO_LARGE	dylint	Reject	RequiresHumanReview	type whose ownership walk exceeds 4096 type nodes	Rejects types too large for the bounded ownership walk to analyse completely; split them into smaller named types.

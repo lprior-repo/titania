@@ -80,6 +80,9 @@ fn example_violation(rule_id: &str, pattern: &str) -> Cow<'static, str> {
             Cow::Borrowed("pub fn load() -> Result<Config, Box<dyn std::error::Error>>")
         }
         "AI_SILENT_RESULT_DROP" => Cow::Borrowed("let _ = std::fs::remove_file(path);"),
+        "OWNERSHIP_TYPE_TOO_LARGE" => {
+            Cow::Borrowed("struct Report { body: Root }, where Root nests 4161 distinct types")
+        }
         _ => Cow::Owned(format!("code matching `{pattern}`")),
     }
 }
@@ -108,6 +111,9 @@ fn example_repair(rule_id: &str, repair: Option<&str>) -> Option<Cow<'static, st
         "AI_SILENT_RESULT_DROP" => {
             Some(Cow::Borrowed("std::fs::remove_file(path)?; or match on Err(err)"))
         }
+        "OWNERSHIP_TYPE_TOO_LARGE" => Some(Cow::Borrowed(
+            "split Root into smaller named types, each well under 4096 nested type nodes",
+        )),
         _ => repair.map(|repair| Cow::Owned(format!("apply `{repair}`"))),
     }
 }
