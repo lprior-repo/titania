@@ -1,3 +1,5 @@
+use std::ops::ControlFlow;
+
 use rustc_errors::DiagDecorator;
 use rustc_hir::{
     Expr as HirExpr, ExprKind as HirExprKind, FieldDef, FnDecl, Item, ItemKind, LetStmt, PatKind,
@@ -192,26 +194,73 @@ fn check_expr_ownership(cx: &LateContext<'_>, expr: &HirExpr<'_>, loop_depth: us
     }
 }
 
+const MAX_TYPE_WALK_NODES: usize = 4096;
+
+#[derive(Clone, Copy)]
+enum DisallowedTypeHit {
+    ArcMutex,
+    RcRefCell,
+    BoxDynError,
+}
+
+enum TypeVisit<'tcx> {
+    Hit(DisallowedTypeHit),
+    Descend(Vec<Ty<'tcx>>),
+}
+
+type TypeWalk<'tcx> = (Vec<Ty<'tcx>>, Vec<DisallowedTypeHit>);
+
 fn check_disallowed_type<'tcx>(cx: &LateContext<'tcx>, ty: Ty<'tcx>, span: Span) {
+    for hit in disallowed_type_hits(cx, ty) {
+        emit_disallowed_type(cx, hit, span);
+    }
+}
+
+fn disallowed_type_hits<'tcx>(cx: &LateContext<'tcx>, ty: Ty<'tcx>) -> Vec<DisallowedTypeHit> {
+    let walk = (0..MAX_TYPE_WALK_NODES)
+        .try_fold((vec![ty], Vec::new()), |state, _| walk_type_step(cx, state));
+    match walk {
+        ControlFlow::Break(hits) | ControlFlow::Continue((_, hits)) => hits,
+    }
+}
+
+fn walk_type_step<'tcx>(
+    cx: &LateContext<'tcx>,
+    (mut pending, mut hits): TypeWalk<'tcx>,
+) -> ControlFlow<Vec<DisallowedTypeHit>, TypeWalk<'tcx>> {
+    let Some(current) = pending.pop() else {
+        return ControlFlow::Break(hits);
+    };
+    match visit_type(cx, current) {
+        TypeVisit::Hit(hit) => hits.push(hit),
+        TypeVisit::Descend(children) => pending.extend(children.into_iter().rev()),
+    }
+    ControlFlow::Continue((pending, hits))
+}
+
+fn visit_type<'tcx>(cx: &LateContext<'tcx>, ty: Ty<'tcx>) -> TypeVisit<'tcx> {
     let peeled = ty.peel_refs();
     let TyKind::Adt(adt, args) = peeled.kind() else {
-        return;
+        return TypeVisit::Descend(Vec::new());
     };
     let path = cx.tcx.def_path_str(adt.did());
     if is_arc_path(&path) && first_type_arg_matches(cx, args, is_mutex_or_rwlock_path) {
-        emit_arc_mutex(cx, span);
-        return;
+        return TypeVisit::Hit(DisallowedTypeHit::ArcMutex);
     }
     if is_rc_path(&path) && first_type_arg_matches(cx, args, is_refcell_or_cell_path) {
-        emit_rc_refcell(cx, span);
-        return;
+        return TypeVisit::Hit(DisallowedTypeHit::RcRefCell);
     }
     if is_box_path(&path) && first_type_arg_is_dyn_error(cx, args) {
-        emit_box_dyn_error(cx, span);
-        return;
+        return TypeVisit::Hit(DisallowedTypeHit::BoxDynError);
     }
-    for inner in args.types() {
-        check_disallowed_type(cx, inner, span);
+    TypeVisit::Descend(args.types().collect())
+}
+
+fn emit_disallowed_type(cx: &LateContext<'_>, hit: DisallowedTypeHit, span: Span) {
+    match hit {
+        DisallowedTypeHit::ArcMutex => emit_arc_mutex(cx, span),
+        DisallowedTypeHit::RcRefCell => emit_rc_refcell(cx, span),
+        DisallowedTypeHit::BoxDynError => emit_box_dyn_error(cx, span),
     }
 }
 
