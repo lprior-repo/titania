@@ -1493,7 +1493,7 @@ cargo          yes        yes         1.84.0         /home/user/.cargo/bin/cargo
 rustfmt        yes        yes         1.84.0         /home/user/.cargo/bin/rustfmt
 clippy         yes        yes         0.1.84         /home/user/.cargo/bin/clippy-driver
 ast-grep       embedded   —           —              —
-dylint         yes        yes         6.0.1          /home/user/.cargo/bin/cargo-dylint
+dylint         yes        yes         6.6.0          /home/user/.cargo/bin/cargo-dylint
 dylint-link    no         yes         —              /home/user/.cargo/bin/dylint-link
 dylint-lib     yes        yes         abi:verified   —
 cargo-deny     no (edit)  yes         0.18.0         /home/user/.cargo/bin/cargo-deny
@@ -1560,8 +1560,8 @@ rust:
   binstallVersion: '1.27.0'
   bins:
     - 'cargo-deny@0.20.2'
-    - 'cargo-dylint@6.0.1'
-    - 'dylint-link@6.0.1'
+    - 'cargo-dylint@6.6.0'
+    - 'dylint-link@6.6.0'
   syncToolchainConfig: true
 ```
 

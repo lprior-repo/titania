@@ -147,6 +147,7 @@ path = "src/lib.rs"
         .arg(dylint_library_path())
         .arg("--manifest-path")
         .arg(&manifest)
+        .env("CARGO_TARGET_DIR", tmp_dir.join("target"))
         .output()
         .expect("cargo-dylint must run against fixture manifest");
 
@@ -568,6 +569,7 @@ fn run_dylint_on_proc_macro_fixture(
         .arg(dylint_library_path())
         .arg("--manifest-path")
         .arg(&manifest)
+        .env("CARGO_TARGET_DIR", tmp_dir.join("target"))
         .output()
         .expect("cargo-dylint must run against proc-macro fixture manifest");
 
@@ -770,6 +772,7 @@ fn run_dylint_on_named_macro_fixture(
         .arg(dylint_library_path())
         .arg("--manifest-path")
         .arg(&manifest)
+        .env("CARGO_TARGET_DIR", tmp_dir.join("target"))
         .output()
         .expect("cargo-dylint must run against macro fixture manifest");
 

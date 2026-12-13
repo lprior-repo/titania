@@ -13,10 +13,10 @@
 # recorded in this comment block).
 #
 # RUSTSEC-2024-0436 -- paste 1.0.15 ("unmaintained"):
-#   Reaches this workspace ONLY via dylint_linting 6.0.1 -> titania-dylint.
+#   Reaches this workspace ONLY via dylint_linting 6.6.0 -> titania-dylint.
 #   `paste` is a build-time procedural-macro helper; it has NO runtime presence
-#   in titania-check's shipped binary. dylint_linting 6.0.1 (the version pulled
-#   by our pinned toolchain nightly-2026-04-27) exposes no maintained
+#   in titania-check's shipped binary. dylint_linting 6.6.0 (the release that builds a driver for our
+#   pinned toolchain nightly-2026-04-27) still depends on it and exposes no maintained
 #   alternative, and this transitive dependency cannot be removed without
 #   dropping the dylint lane. This is a WARNING (unmaintained), NOT a
 #   vulnerability. Ignored intentionally and recorded here for audit
