@@ -105,7 +105,7 @@ fn finding_location(finding: &Finding) -> Location {
 fn span_location(path: &WorkspacePath, finding: &Finding) -> Location {
     let line = finding.line();
     let line_only = FindingSpan { line_start: line, col_start: 0, line_end: line, col_end: 0 };
-    let span = finding.span().unwrap_or(line_only);
+    let span = finding.span().map_or(line_only, std::convert::identity);
     [span, line_only]
         .into_iter()
         .find_map(|candidate| {
