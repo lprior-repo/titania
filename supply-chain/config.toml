@@ -16,6 +16,9 @@ url = "https://raw.githubusercontent.com/fermyon/spin/main/supply-chain/audits.t
 [imports.google]
 url = "https://raw.githubusercontent.com/google/supply-chain/main/audits.toml"
 
+[imports.isrg]
+url = "https://raw.githubusercontent.com/divviup/libprio-rs/main/supply-chain/audits.toml"
+
 [imports.mozilla]
 url = "https://raw.githubusercontent.com/mozilla/supply-chain/main/audits.toml"
 
@@ -40,10 +43,6 @@ criteria = "safe-to-deploy"
 
 [[exemptions.cc]]
 version = "1.2.65"
-criteria = "safe-to-deploy"
-
-[[exemptions.cfg-if]]
-version = "1.0.4"
 criteria = "safe-to-deploy"
 
 [[exemptions.constant_time_eq]]
@@ -72,10 +71,6 @@ criteria = "safe-to-deploy"
 
 [[exemptions.generator]]
 version = "0.8.9"
-criteria = "safe-to-run"
-
-[[exemptions.getrandom]]
-version = "0.3.4"
 criteria = "safe-to-run"
 
 [[exemptions.getrandom]]
@@ -142,18 +137,6 @@ criteria = "safe-to-run"
 version = "6.0.0"
 criteria = "safe-to-deploy"
 
-[[exemptions.rand]]
-version = "0.9.4"
-criteria = "safe-to-run"
-
-[[exemptions.rand_chacha]]
-version = "0.9.0"
-criteria = "safe-to-run"
-
-[[exemptions.rand_core]]
-version = "0.9.5"
-criteria = "safe-to-run"
-
 [[exemptions.regex]]
 version = "1.13.2"
 criteria = "safe-to-deploy"
@@ -169,18 +152,6 @@ criteria = "safe-to-deploy"
 [[exemptions.rusty-fork]]
 version = "0.3.1"
 criteria = "safe-to-run"
-
-[[exemptions.serde]]
-version = "1.0.228"
-criteria = "safe-to-deploy"
-
-[[exemptions.serde_core]]
-version = "1.0.228"
-criteria = "safe-to-deploy"
-
-[[exemptions.serde_derive]]
-version = "1.0.228"
-criteria = "safe-to-deploy"
 
 [[exemptions.serde_json]]
 version = "1.0.150"
