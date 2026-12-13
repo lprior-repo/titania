@@ -2,11 +2,11 @@
 # Pin the bootstrap installer and lane tools independently of the Rust nightly.
 
 rust:
-  plugin: 'https://github.com/moonrepo/plugins/releases/download/rust_toolchain-v1.0.6/rust_toolchain.wasm'
+  plugin: 'https://github.com/moonrepo/plugins/releases/download/rust_toolchain-v1.0.9/rust_toolchain.wasm'
   version: 'nightly-2026-04-27'
   binstallVersion: '1.27.0'
   bins:
     - 'cargo-deny@0.20.2'
-    - 'cargo-dylint@6.0.1'
-    - 'dylint-link@6.0.1'
+    - 'cargo-dylint@6.6.0'
+    - 'dylint-link@6.6.0'
   syncToolchainConfig: true

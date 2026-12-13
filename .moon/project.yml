@@ -13,5 +13,5 @@ layer: 'application'
 metadata:
   rust:
     edition: '2024'
-    version: 'stable'
+    version: 'nightly-2026-04-27'
 

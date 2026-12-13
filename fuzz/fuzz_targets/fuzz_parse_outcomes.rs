@@ -47,7 +47,10 @@ const PATH_LABEL_CAP: &str = "<fuzz-outcomes-cap-oracle>";
 #[unsafe(no_mangle)]
 pub extern "C" fn LLVMFuzzerTestOneInput(data: *const u8, size: usize) -> i32 {
     if !cap_oracle_satisfied() {
-        return -1;
+        std::process::abort();
+    }
+    if size == 0 || data.is_null() {
+        return 0;
     }
 
     // SAFETY: libFuzzer guarantees that `data` points to `size`
@@ -76,12 +79,12 @@ pub extern "C" fn LLVMFuzzerTestOneInput(data: *const u8, size: usize) -> i32 {
 /// Returns `0` when roundtrip is lossless and `-1` on any drift.
 fn roundtrip_oracle(outcomes: &MutantsOutcomes) -> i32 {
     let Ok(serialised) = serde_json::to_string(outcomes) else {
-        return -1;
+        std::process::abort();
     };
     let Ok(reparsed) = MutantsOutcomes::parse_str(&serialised, PATH_LABEL_RT) else {
-        return -1;
+        std::process::abort();
     };
-    if reparsed == *outcomes { 0 } else { -1 }
+    if reparsed == *outcomes { 0 } else { std::process::abort(); }
 }
 
 /// Oracle 3 — one-shot synthetic payload that exceeds

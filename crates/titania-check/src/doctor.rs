@@ -10,7 +10,15 @@ pub(crate) fn render(scope: GateScope, emit: EmitFormat) -> Result<CliDispositio
     let report = titania_output::doctor::doctor_report(scope)?;
     let stdout = match emit {
         EmitFormat::Human => render_human(&report),
-        EmitFormat::Json => render_json(&report),
+        EmitFormat::Json
+        | EmitFormat::Sarif
+        | EmitFormat::Github
+        | EmitFormat::Junit
+        | EmitFormat::Markdown
+        | EmitFormat::CodeClimate
+        | EmitFormat::Checkstyle
+        | EmitFormat::Csv
+        | EmitFormat::Html => render_json(&report),
     };
 
     Ok(CliDisposition::report(stdout, report_code(report.status)))

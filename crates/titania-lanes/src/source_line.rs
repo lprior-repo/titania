@@ -23,6 +23,10 @@ pub enum SourceLineState {
     #[default]
     Code,
     BlockComment,
+    NestedBlockComment {
+        depth: u8,
+    },
+    String,
     RawString {
         hashes: u8,
     },
@@ -102,6 +106,23 @@ mod tests {
         let line2 = SourceLine::parse("more lines */ let x = 1;", &mut state);
         assert!(matches!(state, SourceLineState::Code), "state should be Code");
         assert!(line2.code().contains("let x = 1;"));
+    }
+
+    #[test]
+    fn nested_block_comment_stays_comment_until_outer_close() {
+        let lines = parse_lines("/* outer /* inner */ still_comment */ let x = 1;");
+        let code = lines[0].code();
+        assert!(!code.contains("still_comment"));
+        assert!(code.contains("let x = 1;"));
+    }
+
+    #[test]
+    fn multi_line_string_literal_blanks_continuation_lines() {
+        let lines = parse_lines("let s = \"line1\nunwrap()\n\"; let x = 1;");
+        assert_eq!(lines.len(), 3);
+        assert!(lines[1].is_non_code());
+        assert!(lines[2].code().contains("let x = 1;"));
+        assert!(!lines[2].code().contains("unwrap()"));
     }
 
     #[test]

@@ -1,63 +1,86 @@
+#[cfg(test)]
 mod code_scan;
 
+#[cfg(test)]
 use code_scan::code_only_source;
 
 use super::super::span::MatchSite;
 
+#[cfg(test)]
 pub(super) fn detect_core_infra_import(source: &str) -> Vec<MatchSite> {
-    let code = code_only_source(source);
+    detect_core_infra_import_in_code(&code_only_source(source))
+}
+
+pub(super) fn detect_core_infra_import_in_code(code: &str) -> Vec<MatchSite> {
     merge_sites(
-        infra_use_sites(&code, &["tokio", "axum", "sqlx", "reqwest"])
+        infra_use_sites(code, &["tokio", "axum", "sqlx", "reqwest"])
             .into_iter()
-            .chain(fully_qualified_sites(&code, &["tokio::", "axum::", "sqlx::", "reqwest::"]))
-            .chain(crate_alias_sites(&code, &["tokio", "axum", "sqlx", "reqwest"]))
+            .chain(extern_crate_sites(code, &["tokio", "axum", "sqlx", "reqwest"]))
+            .chain(fully_qualified_sites(code, &["tokio::", "axum::", "sqlx::", "reqwest::"]))
+            .chain(crate_alias_sites(code, &["tokio", "axum", "sqlx", "reqwest"]))
             .collect(),
     )
 }
 
+#[cfg(test)]
 pub(super) fn detect_core_fs_import(source: &str) -> Vec<MatchSite> {
-    let code = code_only_source(source);
+    detect_core_fs_import_in_code(&code_only_source(source))
+}
+
+pub(super) fn detect_core_fs_import_in_code(code: &str) -> Vec<MatchSite> {
     merge_sites(
-        direct_import_sites(&code, "std::", &["fs", "env", "net"])
+        direct_import_sites(code, "std::", &["fs", "env", "net"])
             .into_iter()
-            .chain(grouped_import_sites(&code, "use std::", &["fs", "env", "net"]))
-            .chain(fully_qualified_sites(&code, &["std::fs::", "std::env::", "std::net::"]))
+            .chain(grouped_import_sites(code, "use std::", &["fs", "env", "net"]))
+            .chain(fully_qualified_sites(code, &["std::fs::", "std::env::", "std::net::"]))
             .collect(),
     )
 }
 
+#[cfg(test)]
 pub(super) fn detect_core_time_import(source: &str) -> Vec<MatchSite> {
-    let code = code_only_source(source);
+    detect_core_time_import_in_code(&code_only_source(source))
+}
+
+pub(super) fn detect_core_time_import_in_code(code: &str) -> Vec<MatchSite> {
     merge_sites(
-        direct_import_sites(&code, "std::time::", &["SystemTime", "Instant"])
+        direct_import_sites(code, "std::time::", &["SystemTime", "Instant"])
             .into_iter()
-            .chain(grouped_import_sites(&code, "use std::time::", &["SystemTime", "Instant"]))
-            .chain(grouped_import_sites(&code, "use std::", &["time::SystemTime", "time::Instant"]))
-            .chain(fully_qualified_sites(&code, &["std::time::SystemTime", "std::time::Instant"]))
-            .chain(module_binding_sites(&code, "time", &["SystemTime", "Instant"]))
+            .chain(grouped_import_sites(code, "use std::time::", &["SystemTime", "Instant"]))
+            .chain(grouped_import_sites(code, "use std::", &["time::SystemTime", "time::Instant"]))
+            .chain(fully_qualified_sites(code, &["std::time::SystemTime", "std::time::Instant"]))
+            .chain(module_binding_sites(code, "time", &["SystemTime", "Instant"]))
             .collect(),
     )
 }
 
+#[cfg(test)]
 pub(super) fn detect_core_random_import(source: &str) -> Vec<MatchSite> {
-    let code = code_only_source(source);
+    detect_core_random_import_in_code(&code_only_source(source))
+}
+
+pub(super) fn detect_core_random_import_in_code(code: &str) -> Vec<MatchSite> {
     merge_sites(
-        direct_import_sites(&code, "rand::", &["thread_rng"])
+        direct_import_sites(code, "rand::", &["thread_rng"])
             .into_iter()
-            .chain(grouped_import_sites(&code, "use rand::", &["thread_rng"]))
-            .chain(fully_qualified_sites(&code, &["rand::thread_rng"]))
+            .chain(grouped_import_sites(code, "use rand::", &["thread_rng"]))
+            .chain(fully_qualified_sites(code, &["rand::thread_rng"]))
             .collect(),
     )
 }
 
+#[cfg(test)]
 pub(super) fn detect_core_process_import(source: &str) -> Vec<MatchSite> {
-    let code = code_only_source(source);
+    detect_core_process_import_in_code(&code_only_source(source))
+}
+
+pub(super) fn detect_core_process_import_in_code(code: &str) -> Vec<MatchSite> {
     merge_sites(
-        direct_import_sites(&code, "std::", &["process"])
+        direct_import_sites(code, "std::", &["process"])
             .into_iter()
-            .chain(grouped_import_sites(&code, "use std::", &["process"]))
+            .chain(grouped_import_sites(code, "use std::", &["process"]))
             .chain(fully_qualified_sites(
-                &code,
+                code,
                 &[
                     "std::process::",
                     "tokio::process",
@@ -69,28 +92,36 @@ pub(super) fn detect_core_process_import(source: &str) -> Vec<MatchSite> {
     )
 }
 
+#[cfg(test)]
 pub(super) fn detect_core_async_effect(source: &str) -> Vec<MatchSite> {
-    let code = code_only_source(source);
+    detect_core_async_effect_in_code(&code_only_source(source))
+}
+
+pub(super) fn detect_core_async_effect_in_code(code: &str) -> Vec<MatchSite> {
     merge_sites(
-        token_sites(&code, "async fn")
+        keyword_sequence_sites(code, &["async", "fn"])
             .into_iter()
-            .chain(token_sites(&code, "async unsafe fn"))
-            .chain(await_sites(&code))
-            .chain(fully_qualified_sites(&code, &["tokio::spawn", "tokio::time"]))
-            .chain(grouped_import_sites(&code, "use tokio::", &["task::spawn"]))
-            .chain(tokio_task_sites(&code))
-            .chain(tokio_alias_effect_sites(&code))
+            .chain(keyword_sequence_sites(code, &["async", "unsafe", "fn"]))
+            .chain(await_sites(code))
+            .chain(fully_qualified_sites(code, &["tokio::spawn", "tokio::time"]))
+            .chain(grouped_import_sites(code, "use tokio::", &["task::spawn"]))
+            .chain(tokio_task_sites(code))
+            .chain(tokio_alias_effect_sites(code))
             .collect(),
     )
 }
 
+#[cfg(test)]
 pub(super) fn detect_core_state_effect(source: &str) -> Vec<MatchSite> {
-    let code = code_only_source(source);
+    detect_core_state_effect_in_code(&code_only_source(source))
+}
+
+pub(super) fn detect_core_state_effect_in_code(code: &str) -> Vec<MatchSite> {
     merge_sites(
-        token_sites(&code, "static mut")
+        keyword_sequence_sites(code, &["static", "mut"])
             .into_iter()
             .chain(fully_qualified_sites(
-                &code,
+                code,
                 &[
                     "std::sync::Mutex",
                     "std::sync::RwLock",
@@ -98,18 +129,18 @@ pub(super) fn detect_core_state_effect(source: &str) -> Vec<MatchSite> {
                     "std::thread::spawn",
                 ],
             ))
-            .chain(direct_import_sites(&code, "std::sync::", &["Mutex", "RwLock"]))
-            .chain(grouped_import_sites(&code, "use std::sync::", &["Mutex", "RwLock"]))
-            .chain(grouped_import_sites(&code, "use std::", &["sync::Mutex", "sync::RwLock"]))
-            .chain(direct_import_sites(&code, "std::cell::", &["RefCell"]))
-            .chain(grouped_import_sites(&code, "use std::cell::", &["RefCell"]))
-            .chain(grouped_import_sites(&code, "use std::", &["cell::RefCell"]))
-            .chain(direct_import_sites(&code, "std::thread::", &["spawn"]))
-            .chain(grouped_import_sites(&code, "use std::thread::", &["spawn"]))
-            .chain(grouped_import_sites(&code, "use std::", &["thread::spawn"]))
-            .chain(module_binding_sites(&code, "sync", &["Mutex", "RwLock"]))
-            .chain(module_binding_sites(&code, "cell", &["RefCell"]))
-            .chain(module_binding_sites(&code, "thread", &["spawn"]))
+            .chain(direct_import_sites(code, "std::sync::", &["Mutex", "RwLock"]))
+            .chain(grouped_import_sites(code, "use std::sync::", &["Mutex", "RwLock"]))
+            .chain(grouped_import_sites(code, "use std::", &["sync::Mutex", "sync::RwLock"]))
+            .chain(direct_import_sites(code, "std::cell::", &["RefCell"]))
+            .chain(grouped_import_sites(code, "use std::cell::", &["RefCell"]))
+            .chain(grouped_import_sites(code, "use std::", &["cell::RefCell"]))
+            .chain(direct_import_sites(code, "std::thread::", &["spawn"]))
+            .chain(grouped_import_sites(code, "use std::thread::", &["spawn"]))
+            .chain(grouped_import_sites(code, "use std::", &["thread::spawn"]))
+            .chain(module_binding_sites(code, "sync", &["Mutex", "RwLock"]))
+            .chain(module_binding_sites(code, "cell", &["RefCell"]))
+            .chain(module_binding_sites(code, "thread", &["spawn"]))
             .collect(),
     )
 }
@@ -135,12 +166,38 @@ fn site_at(start: usize, len: usize) -> Option<MatchSite> {
     start.checked_add(len).map(|end| MatchSite::from_range(start..end))
 }
 
-fn token_sites(code: &str, needle: &str) -> Vec<MatchSite> {
-    code.match_indices(needle)
+fn keyword_sequence_sites(code: &str, words: &[&str]) -> Vec<MatchSite> {
+    let Some((first, rest)) = words.split_first() else {
+        return Vec::new();
+    };
+    code.match_indices(first)
         .filter(|(start, _)| {
-            leading_boundary_ok(code, *start) && trailing_boundary_ok(code, *start, needle)
+            leading_boundary_ok(code, *start) && trailing_boundary_ok(code, *start, first)
         })
-        .filter_map(|(start, _)| site_at(start, needle.len()))
+        .filter_map(|(start, _)| extend_keyword_sequence(code, start, first, rest))
+        .collect()
+}
+
+fn extend_keyword_sequence(
+    code: &str,
+    start: usize,
+    first: &str,
+    rest: &[&str],
+) -> Option<MatchSite> {
+    let initial = start.checked_add(first.len())?;
+    let end = rest.iter().try_fold(initial, |pos, word| expect_spaced_segment(code, pos, word))?;
+    site_at(start, end.checked_sub(start)?)
+}
+
+fn expect_spaced_segment(code: &str, from: usize, word: &str) -> Option<usize> {
+    let next = skip_whitespace(code, from);
+    (next > from).then(|| expect_segment(code, next, word)).flatten()
+}
+
+fn extern_crate_sites(code: &str, crates: &[&str]) -> Vec<MatchSite> {
+    crates
+        .iter()
+        .flat_map(|krate| keyword_sequence_sites(code, &["extern", "crate", krate]))
         .collect()
 }
 
@@ -390,7 +447,12 @@ fn use_statements(code: &str) -> Vec<UseStatement> {
 }
 
 fn parse_use_statement(code: &str, tokens: &[Tok], use_index: usize) -> Option<UseTree> {
-    let (tree, next) = parse_use_tree(code, tokens, use_index.checked_add(1)?)?;
+    let after_use = use_index.checked_add(1)?;
+    let start = match tokens.get(after_use) {
+        Some(tok) if is_path_colons(*tok) => after_use.checked_add(1)?,
+        _ => after_use,
+    };
+    let (tree, next) = parse_use_tree(code, tokens, start)?;
     let semi = tokens.get(next)?;
     (semi.kind == TokKind::Semi).then_some(tree)
 }
@@ -507,9 +569,15 @@ fn prepend_segments(prefix: &[Tok], mut path: FlatPath) -> FlatPath {
 }
 
 fn infra_use_sites(code: &str, crates: &[&str]) -> Vec<MatchSite> {
-    lex_tokens(code)
+    let tokens = lex_tokens(code);
+    tokens
         .windows(3)
         .filter(|window| window_is_use_crate_head(window, code, crates))
+        .chain(
+            tokens
+                .windows(4)
+                .filter(|window| window_is_rooted_use_crate_head(window, code, crates)),
+        )
         .filter_map(window_site)
         .collect()
 }
@@ -519,6 +587,20 @@ fn window_is_use_crate_head(window: &[Tok], code: &str, crates: &[&str]) -> bool
         [use_tok, crate_tok, colons] => {
             use_tok.kind == TokKind::Ident
                 && tok_text(code, *use_tok) == "use"
+                && crate_tok.kind == TokKind::Ident
+                && crates.iter().any(|krate| tok_text(code, *crate_tok) == *krate)
+                && is_path_colons(*colons)
+        }
+        _ => false,
+    }
+}
+
+fn window_is_rooted_use_crate_head(window: &[Tok], code: &str, crates: &[&str]) -> bool {
+    match window {
+        [use_tok, leading, crate_tok, colons] => {
+            use_tok.kind == TokKind::Ident
+                && tok_text(code, *use_tok) == "use"
+                && is_path_colons(*leading)
                 && crate_tok.kind == TokKind::Ident
                 && crates.iter().any(|krate| tok_text(code, *crate_tok) == *krate)
                 && is_path_colons(*colons)

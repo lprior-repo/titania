@@ -98,14 +98,31 @@ fn validate_entries(
     path: &str,
 ) -> Result<(), MutantsBaselineError> {
     entries.iter().try_for_each(|entry| {
-        validate_accepted_by_rule(&entry.accepted_by_rule, path)?;
+        let rule_expiry = validate_accepted_by_rule(&entry.accepted_by_rule, path)?;
+        validate_expiry_consistency(entry, rule_expiry, path)?;
         validate_reason(&entry.reason, path)
     })
 }
 
+fn validate_expiry_consistency(
+    entry: &MutantBaselineEntry,
+    rule_expiry: Option<u64>,
+    path: &str,
+) -> Result<(), MutantsBaselineError> {
+    if rule_expiry == entry.expires_on_unix {
+        return Ok(());
+    }
+    Err(MutantsBaselineError::InvalidAcceptedByRule {
+        path: Box::from(path),
+        accepted_by_rule: Box::from(entry.accepted_by_rule.as_str()),
+        reason: Box::from("expiry segment in accepted_by_rule does not match expires_on_unix"),
+    })
+}
+
 fn validate_reason(reason: &str, path: &str) -> Result<(), MutantsBaselineError> {
-    let trimmed_has_content = reason.bytes().any(|byte| !byte.is_ascii_whitespace());
-    if trimmed_has_content {
+    let has_content = reason.chars().any(|ch| !ch.is_whitespace() && !ch.is_control());
+    let has_control = reason.chars().any(char::is_control);
+    if has_content && !has_control {
         Ok(())
     } else {
         Err(MutantsBaselineError::InvalidReason {
@@ -118,19 +135,18 @@ fn validate_reason(reason: &str, path: &str) -> Result<(), MutantsBaselineError>
 fn validate_accepted_by_rule(
     accepted_by_rule: &str,
     path: &str,
-) -> Result<(), MutantsBaselineError> {
-    let reason: &'static str = match check_accepted_rule_shape(accepted_by_rule) {
-        Ok(()) => return Ok(()),
-        Err(reason) => reason,
-    };
-    Err(MutantsBaselineError::InvalidAcceptedByRule {
-        path: Box::from(path),
-        accepted_by_rule: Box::from(accepted_by_rule),
-        reason: Box::from(reason),
-    })
+) -> Result<Option<u64>, MutantsBaselineError> {
+    match parse_accepted_rule_expiry(accepted_by_rule) {
+        Ok(expiry) => Ok(expiry),
+        Err(reason) => Err(MutantsBaselineError::InvalidAcceptedByRule {
+            path: Box::from(path),
+            accepted_by_rule: Box::from(accepted_by_rule),
+            reason: Box::from(reason),
+        }),
+    }
 }
 
-fn check_accepted_rule_shape(accepted_by_rule: &str) -> Result<(), &'static str> {
+fn parse_accepted_rule_expiry(accepted_by_rule: &str) -> Result<Option<u64>, &'static str> {
     let Some(rest) = accepted_by_rule.strip_prefix(ACCEPTED_BY_RULE_FAMILY) else {
         return Err("must start with `mutant-accept`");
     };
@@ -142,36 +158,36 @@ fn check_accepted_rule_shape(accepted_by_rule: &str) -> Result<(), &'static str>
     let reason_segment: &str = iter.next().map_or("", |value| value);
     let expiry: &str = iter.next().map_or("", |value| value);
     let overflow: bool = iter.next().is_some();
-    if overflow || owner.is_empty() {
-        return Err("must have exactly three non-empty `/`-separated segments");
-    }
-    if reason_segment.is_empty() {
+    if overflow || !has_visible_content(owner) || !has_visible_content(reason_segment) {
         return Err("must have exactly three non-empty `/`-separated segments");
     }
     if expiry.is_empty() {
         return Err("must have exactly three non-empty `/`-separated segments");
     }
-    if !is_valid_expiry(expiry) {
-        return Err("expiry must be `never` or a positive integer");
-    }
-    Ok(())
+    parse_expiry_segment(expiry)
 }
 
-fn is_valid_expiry(expiry: &str) -> bool {
+fn has_visible_content(segment: &str) -> bool {
+    !segment.trim().is_empty() && !segment.chars().any(char::is_control)
+}
+
+fn parse_expiry_segment(expiry: &str) -> Result<Option<u64>, &'static str> {
     if expiry == "never" {
-        return true;
+        return Ok(None);
     }
     parse_positive_u64_strict(expiry)
+        .map(Some)
+        .ok_or("expiry must be `never` or a positive integer")
 }
 
-fn parse_positive_u64_strict(s: &str) -> bool {
+fn parse_positive_u64_strict(s: &str) -> Option<u64> {
     let parsed: Option<u64> = s.bytes().try_fold(0u64, |acc, byte| -> Option<u64> {
         let digit = u64::from(byte.checked_sub(b'0')?);
         let valid = digit <= 9;
         let next = acc.checked_mul(10)?.checked_add(digit)?;
         valid.then_some(next)
     });
-    matches!(parsed, Some(value) if value > 0)
+    parsed.filter(|&value| value > 0)
 }
 
 #[must_use]

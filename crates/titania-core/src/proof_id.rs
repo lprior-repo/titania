@@ -255,7 +255,11 @@ fn check_pkg(pkg: &str) -> Result<(), MutantIdError> {
     if pkg.len() > MUTANT_PKG_MAX_LEN {
         return Err(MutantIdError::PackageTooLong { found: pkg.len(), max: MUTANT_PKG_MAX_LEN });
     }
-    scan_segment(pkg).map_err(MutantIdError::PackageInvalid)
+    scan_segment(pkg).map_err(MutantIdError::PackageInvalid)?;
+    if pkg.as_bytes().contains(&b'/') {
+        return Err(MutantIdError::PackageInvalid(PathSegmentError::LeadingSlash));
+    }
+    Ok(())
 }
 
 fn check_path(path: &str) -> Result<(), MutantIdError> {

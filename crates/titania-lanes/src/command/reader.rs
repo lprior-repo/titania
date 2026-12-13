@@ -95,19 +95,15 @@ fn read_limited<R: Read>(
     program: String,
     stream: OutputStream,
 ) -> Result<Vec<u8>, LaneError> {
-    let read_limit = u64::try_from(limit.saturating_add(1)).map_err(|_size_err| {
-        LaneError::OutputLimitExceeded { program: program.clone(), stream, limit }
-    })?;
-    let mut limited = pipe.take(read_limit);
-    let mut out = Vec::new();
-    let _ = limited
-        .read_to_end(&mut out)
-        .map_err(|source| LaneError::Io { program: program.clone(), source })?;
-    if out.len() > limit {
-        Err(LaneError::OutputLimitExceeded { program, stream, limit })
-    } else {
-        Ok(out)
-    }
+    crate::pipe_capture::read_bounded_bytes(pipe, limit).map_err(|error| match error {
+        crate::pipe_capture::PipeDrainError::Io(source) => LaneError::Io { program, source },
+        crate::pipe_capture::PipeDrainError::LimitExceeded { limit } => {
+            LaneError::OutputLimitExceeded { program, stream, limit }
+        }
+        crate::pipe_capture::PipeDrainError::InvalidUtf8 => {
+            LaneError::OutputLimitExceeded { program, stream, limit }
+        }
+    })
 }
 
 fn join_finished_reader(

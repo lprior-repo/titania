@@ -21,3 +21,6 @@ titania-core = { version = "1.0.0", path = "../titania-core" }
 
 [lints]
 workspace = true
+
+[dev-dependencies]
+proptest = "1"

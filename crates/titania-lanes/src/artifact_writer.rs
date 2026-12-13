@@ -1,10 +1,13 @@
 use std::{
     fs, io,
     path::{Path, PathBuf},
+    sync::atomic::{AtomicU64, Ordering},
 };
 
 use thiserror::Error;
 use titania_core::{ArtifactOutcome, GateScope, Lane, LaneArtifact, LaneOutcome};
+
+static TEMP_COUNTER: AtomicU64 = AtomicU64::new(0);
 
 #[derive(Debug, Error)]
 pub enum ArtifactWriterError {
@@ -85,5 +88,7 @@ fn lane_file_name(lane: Lane) -> String {
 }
 
 fn temp_file_name(lane: Lane) -> String {
-    [".titania-out-", lane_stem(lane), ".tmp"].concat()
+    let pid = std::process::id();
+    let seq = TEMP_COUNTER.fetch_add(1, Ordering::Relaxed);
+    format!(".titania-out-{}-{pid}-{seq}.tmp", lane_stem(lane))
 }

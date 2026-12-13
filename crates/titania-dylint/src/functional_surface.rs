@@ -161,10 +161,14 @@ fn emit_path_value_policy(cx: &LateContext<'_>, expr: &HirExpr<'_>, qpath: &QPat
     let Some(name) = qpath_final_name(qpath) else {
         return;
     };
-    if !matches!(method_policy(name), MethodPolicy::Ok) {
-        return;
-    }
-    if !is_core_result_ok_method(cx, def_id) {
+    let admitted = match method_policy(name) {
+        MethodPolicy::Ok => is_core_result_ok_method(cx, def_id),
+        MethodPolicy::Unwrap | MethodPolicy::Expect | MethodPolicy::UnwrapOr => {
+            is_core_option_result_method(cx, def_id)
+        }
+        MethodPolicy::None => false,
+    };
+    if !admitted {
         return;
     }
     if is_call_callee(cx, expr) {
@@ -474,10 +478,10 @@ fn emit_iterator_call_policy(cx: &LateContext<'_>, expr: &HirExpr<'_>, func: &Hi
     let HirExprKind::Path(qpath) = &func.kind else {
         return;
     };
-    let Some(name) = qpath_final_name(qpath) else {
+    let Res::Def(DefKind::Fn, def_id) = cx.qpath_res(qpath, func.hir_id) else {
         return;
     };
-    if !is_unbounded_iterator_name(name) {
+    if !is_unbounded_iterator_name(cx.tcx.item_name(def_id).as_str()) {
         return;
     }
     if !is_core_iter_fn(cx, func) {

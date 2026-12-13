@@ -37,11 +37,11 @@ pub extern "C" fn LLVMFuzzerTestOneInput(data: *const u8, size: usize) -> i32 {
     if size > LANE_OUTCOME_MAX_INPUT_BYTES {
         return 0;
     }
-    if !typed_error_oracle(r#"{"Findings":[]}"#, EMPTY_FINDINGS_FRAGMENT)
-        || !typed_error_oracle(NON_ZERO_EXIT_PAYLOAD, NON_ZERO_EXIT_FRAGMENT)
-        || !typed_error_oracle(ARGV0_MISMATCH_PAYLOAD, ARGV0_MISMATCH_FRAGMENT)
-    {
-        return -1;
+    if !static_oracles_satisfied() {
+        std::process::abort();
+    }
+    if size == 0 || data.is_null() {
+        return 0;
     }
 
     // SAFETY: libFuzzer guarantees `data` points to `size` readable
@@ -67,21 +67,30 @@ pub extern "C" fn LLVMFuzzerTestOneInput(data: *const u8, size: usize) -> i32 {
 /// Returns `0` on lossless roundtrip, `-1` on drift.
 fn roundtrip_oracle(outcome: &LaneOutcome) -> i32 {
     let Ok(serialised) = serde_json::to_string(outcome) else {
-        return -1;
+        std::process::abort();
     };
     let Ok(reparsed) = serde_json::from_str::<LaneOutcome>(&serialised) else {
-        return -1;
+        std::process::abort();
     };
-    if reparsed == *outcome { 0 } else { -1 }
+    if reparsed == *outcome {
+        0
+    } else {
+        std::process::abort();
+    }
 }
 
-/// Parse `payload` once and confirm the error display contains
-/// `fragment`. Cached in a `OnceLock` so subsequent fuzz calls pay only
-/// an atomic load. Returns `false` if the parser accepts the payload.
-fn typed_error_oracle(payload: &str, fragment: &str) -> bool {
-    static RESULT: OnceLock<bool> = OnceLock::new();
-    *RESULT.get_or_init(|| match serde_json::from_str::<LaneOutcome>(payload) {
+fn check_typed_error(payload: &str, fragment: &str) -> bool {
+    match serde_json::from_str::<LaneOutcome>(payload) {
         Err(error) => error.to_string().contains(fragment),
         Ok(_) => false,
+    }
+}
+
+fn static_oracles_satisfied() -> bool {
+    static RESULT: OnceLock<bool> = OnceLock::new();
+    *RESULT.get_or_init(|| {
+        check_typed_error(r#"{"Findings":[]}"#, EMPTY_FINDINGS_FRAGMENT)
+            && check_typed_error(NON_ZERO_EXIT_PAYLOAD, NON_ZERO_EXIT_FRAGMENT)
+            && check_typed_error(ARGV0_MISMATCH_PAYLOAD, ARGV0_MISMATCH_FRAGMENT)
     })
 }

@@ -18,6 +18,17 @@ pub enum Command {
     Aggregate(AggregateOptions),
     Doctor(DoctorOptions),
     Explain { rule_id: String },
+    ListRules(ListRulesOptions),
+    PolicyAudit(PolicyAuditOptions),
+    Diff(DiffOptions),
+    Stats(StatsOptions),
+    InitException(InitExceptionOptions),
+    Filter(FilterOptions),
+    Merge(MergeOptions),
+    PruneExceptions(PruneExceptionsOptions),
+    Baseline(BaselineOptions),
+    VerifyReceipt(VerifyReceiptOptions),
+    Trend(TrendOptions),
     SetupHermetic,
     VerifyProductionProofs,
 }
@@ -71,10 +82,211 @@ impl DoctorOptions {
     }
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ListRulesOptions {
+    pub prefix: Option<String>,
+    pub source: Option<String>,
+    emit: EmitFormat,
+}
+
+impl ListRulesOptions {
+    #[must_use]
+    pub const fn emit(&self) -> EmitFormat {
+        self.emit
+    }
+}
+
+impl Default for ListRulesOptions {
+    fn default() -> Self {
+        Self { prefix: None, source: None, emit: EmitFormat::Human }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PolicyAuditOptions {
+    pub warn_days: u32,
+    emit: EmitFormat,
+}
+
+impl PolicyAuditOptions {
+    #[must_use]
+    pub const fn emit(self) -> EmitFormat {
+        self.emit
+    }
+}
+
+impl Default for PolicyAuditOptions {
+    fn default() -> Self {
+        Self { warn_days: 14, emit: EmitFormat::Human }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DiffOptions {
+    pub baseline: PathBuf,
+    pub current: PathBuf,
+    pub fail_on_regression: bool,
+    emit: EmitFormat,
+}
+
+impl DiffOptions {
+    #[must_use]
+    pub const fn emit(&self) -> EmitFormat {
+        self.emit
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct StatsOptions {
+    pub report: PathBuf,
+    emit: EmitFormat,
+}
+
+impl StatsOptions {
+    #[must_use]
+    pub const fn emit(&self) -> EmitFormat {
+        self.emit
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct InitExceptionOptions {
+    pub rule_id: String,
+    pub path: String,
+    pub owner: String,
+    pub reason: String,
+    pub review: String,
+    pub days: u32,
+    pub write: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FilterOptions {
+    pub report: PathBuf,
+    pub rule: Option<String>,
+    pub lane: Option<String>,
+    pub file_prefix: Option<String>,
+    pub effect: Option<String>,
+    emit: EmitFormat,
+    out: Option<PathBuf>,
+}
+
+impl FilterOptions {
+    #[must_use]
+    pub const fn emit(&self) -> EmitFormat {
+        self.emit
+    }
+
+    #[must_use]
+    pub const fn out(&self) -> Option<&PathBuf> {
+        self.out.as_ref()
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MergeOptions {
+    pub reports: Vec<PathBuf>,
+    emit: EmitFormat,
+    out: Option<PathBuf>,
+}
+
+impl MergeOptions {
+    #[must_use]
+    pub const fn emit(&self) -> EmitFormat {
+        self.emit
+    }
+
+    #[must_use]
+    pub const fn out(&self) -> Option<&PathBuf> {
+        self.out.as_ref()
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PruneExceptionsOptions {
+    pub write: bool,
+    emit: EmitFormat,
+}
+
+impl PruneExceptionsOptions {
+    #[must_use]
+    pub const fn emit(self) -> EmitFormat {
+        self.emit
+    }
+}
+
+impl Default for PruneExceptionsOptions {
+    fn default() -> Self {
+        Self { write: false, emit: EmitFormat::Human }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BaselineOptions {
+    pub action: BaselineAction,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum BaselineAction {
+    Create {
+        report: PathBuf,
+        out: Option<PathBuf>,
+    },
+    Check {
+        baseline: PathBuf,
+        report: PathBuf,
+        emit: EmitFormat,
+        out: Option<PathBuf>,
+        fail_on_new: bool,
+    },
+    Ratchet {
+        baseline: PathBuf,
+        report: PathBuf,
+        out: Option<PathBuf>,
+    },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct VerifyReceiptOptions {
+    pub report: PathBuf,
+    pub expect_policy_digest: Option<String>,
+    pub expect_source_digest: Option<String>,
+    pub expect_toolchain_digest: Option<String>,
+    emit: EmitFormat,
+}
+
+impl VerifyReceiptOptions {
+    #[must_use]
+    pub const fn emit(&self) -> EmitFormat {
+        self.emit
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TrendOptions {
+    pub reports: Vec<PathBuf>,
+    emit: EmitFormat,
+}
+
+impl TrendOptions {
+    #[must_use]
+    pub const fn emit(&self) -> EmitFormat {
+        self.emit
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum EmitFormat {
     Human,
     Json,
+    Sarif,
+    Github,
+    Junit,
+    Markdown,
+    CodeClimate,
+    Checkstyle,
+    Csv,
+    Html,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -93,6 +305,18 @@ pub enum CliError {
     MissingRuleId,
     InvalidRuleId { value: String, reason: String },
     AggregateScopeRequired,
+    InvalidWarnDays(String),
+    MissingDiffReports,
+    MissingStatsReport,
+    MissingRequiredFlag(&'static str),
+    InvalidDays(String),
+    MissingFilterReport,
+    MissingMergeReports,
+    MissingBaselineAction,
+    UnknownBaselineAction(String),
+    MissingBaselineArgs(&'static str),
+    MissingVerifyReceiptReport,
+    MissingTrendReports,
 }
 
 impl Cli {
@@ -125,6 +349,20 @@ impl CliError {
             Self::MissingRuleId => String::from("InputError: explain requires a rule id"),
             Self::InvalidRuleId { value, reason } => diagnostic_rule_id(value, reason),
             Self::AggregateScopeRequired => diagnostic_aggregate_scope_required(),
+            Self::InvalidWarnDays(value) => format!(
+                "InputError: invalid --warn-days value '{value}'; expected non-negative integer"
+            ),
+            Self::MissingDiffReports => diagnostic_missing_diff(),
+            Self::MissingStatsReport => String::from("InputError: stats requires <report.json>"),
+            Self::MissingRequiredFlag(flag) => format!("InputError: missing required flag {flag}"),
+            Self::InvalidDays(value) => diagnostic_invalid_days(value),
+            Self::MissingFilterReport => String::from("InputError: filter requires <report.json>"),
+            Self::MissingMergeReports => diagnostic_missing_merge(),
+            Self::MissingBaselineAction => diagnostic_missing_baseline_action(),
+            Self::UnknownBaselineAction(val) => diagnostic_unknown_baseline_action(val),
+            Self::MissingBaselineArgs(spec) => diagnostic_missing_baseline_args(spec),
+            Self::MissingVerifyReceiptReport => diagnostic_missing_verify_receipt(),
+            Self::MissingTrendReports => diagnostic_missing_trend(),
         }
     }
 
@@ -165,6 +403,38 @@ fn diagnostic_extra_arg(command: &str, value: &str) -> String {
 
 fn diagnostic_rule_id(value: &str, reason: &str) -> String {
     format!("InputError: invalid rule id '{value}': {reason}")
+}
+
+fn diagnostic_missing_merge() -> String {
+    String::from("InputError: merge requires at least one <report.json>")
+}
+
+fn diagnostic_missing_baseline_action() -> String {
+    String::from("InputError: baseline requires a subcommand: create, check, or ratchet")
+}
+
+fn diagnostic_unknown_baseline_action(value: &str) -> String {
+    format!("InputError: unknown baseline subcommand '{value}'; expected create, check, or ratchet")
+}
+
+fn diagnostic_missing_baseline_args(spec: &str) -> String {
+    format!("InputError: baseline {spec}")
+}
+
+fn diagnostic_missing_verify_receipt() -> String {
+    String::from("InputError: verify-receipt requires <report.json>")
+}
+
+fn diagnostic_missing_trend() -> String {
+    String::from("InputError: trend requires at least one <report.json>")
+}
+
+fn diagnostic_missing_diff() -> String {
+    String::from("InputError: diff requires <baseline.json> <current.json>")
+}
+
+fn diagnostic_invalid_days(value: &str) -> String {
+    format!("InputError: invalid --days value '{value}'; expected non-negative integer")
 }
 
 fn diagnostic_aggregate_scope_required() -> String {
@@ -219,11 +489,63 @@ USAGE:
     titania-check setup-hermetic            Create hermetic CARGO_HOME / RUSTUP_HOME symlinks.
     titania-check verify-production-proofs  Require fresh production proof for Titania.
 
+RULES AND POLICY:
+    titania-check list-rules [OPTIONS]      List catalog rules (--prefix <id>, --source <tool>).
+    titania-check policy-audit [OPTIONS]    Print the policy digest and expiring exceptions
+                                            (--warn-days <n>, default 14).
+    titania-check init-exception --rule <id> --path <file> --owner <who> --reason <why>
+                                 --review <ref> [--days <n>] [--write]
+                                            Print a validated [[exceptions]] entry expiring in
+                                            --days (default 30); --write appends it to the
+                                            exceptions file.
+    titania-check prune-exceptions [--write] [OPTIONS]
+                                            List expired entries in
+                                            .titania/profiles/strict-ai/exceptions.toml;
+                                            --write removes them from that file.
+
+REPORTS:
+    titania-check diff <base.json> <curr.json> [--fail-on-regression] [OPTIONS]
+                                            Compare two reports; --fail-on-regression exits 1
+                                            on added findings or gate failures.
+    titania-check stats <report.json> [OPTIONS]
+                                            Count findings by rule, lane, and file.
+    titania-check filter <report.json> [OPTIONS]
+                                            Keep findings matching --rule <prefix>, --lane,
+                                            --file <prefix>, and --effect.
+    titania-check merge <report.json>... [OPTIONS]
+                                            Merge reports: worst variant wins, findings are
+                                            de-duplicated.
+    titania-check trend <report.json>... [OPTIONS]
+                                            Track finding counts across an ordered series.
+    titania-check baseline create <report.json> [--out <path>]
+                                            Write a digest-sealed baseline of the findings.
+    titania-check baseline check <baseline.json> <report.json> [--fail-on-new] [OPTIONS]
+                                            Emit only findings absent from the baseline;
+                                            --fail-on-new exits 1 when any remain.
+    titania-check baseline ratchet <baseline.json> <report.json> [--out <path>]
+                                            Drop baseline entries the report no longer has.
+    titania-check verify-receipt <report.json> [OPTIONS]
+                                            Check a Pass receipt: digests, clean lanes, and
+                                            the scope's lane set; --expect-policy-digest,
+                                            --expect-source-digest, --expect-toolchain-digest
+                                            pin digests (exit 1 when invalid).
+
 OPTIONS:
     --scope <edit|prepush|release>          Gate scope (default: edit).
-    --emit <json>                           Check/aggregate output (default: json); doctor accepts json|human (default: human).
-    --out <path>                            Write report to file instead of stdout.
+    --emit <format>                         Output format. Report formats: json, sarif, github,
+                                            junit, markdown, codeclimate, checkstyle, csv, html
+                                            for check, aggregate (default json), filter, merge,
+                                            baseline check (default json).
+                                            json|human: doctor, list-rules, policy-audit, stats,
+                                            prune-exceptions, verify-receipt (default human).
+                                            json|human|markdown: diff, trend (default human).
+    --out <path>                            Write output to a file instead of stdout.
     --version, -V                           Print version and git SHA, then exit 0.
+
+FILES:
+    .titania/profiles/strict-ai/policy.toml      strict-ai policy profile (v1-spec §9.7).
+    .titania/profiles/strict-ai/exceptions.toml  Policy exceptions file (v1-spec §9.8).
+    .titania/out/<scope>/<lane>.json             Lane artifacts read by aggregate.
 
 LANES (run-lane):
     fmt, compile, clippy, ast-grep, dylint, panic-scan, policy-scan,

@@ -1,5 +1,3 @@
-use super::scanner::{Scan, scan_step};
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SourceClass {
     GenuineProof,
@@ -41,7 +39,7 @@ const PROOF_TOKENS: &[&str] = &[
     "tracked",
 ];
 
-pub(crate) const fn is_word_char(next: char) -> bool {
+const fn is_word_char(next: char) -> bool {
     next.is_ascii_alphanumeric() || next == '_'
 }
 
@@ -49,47 +47,11 @@ fn is_proof_word(word: &str) -> bool {
     PROOF_TOKENS.contains(&word)
 }
 
-fn check_word(word: &mut String, found: bool) -> bool {
-    let hit = is_proof_word(word);
-    word.clear();
-    found || hit
-}
-
-#[derive(Debug, Clone, Copy)]
-pub(crate) enum WordAction {
-    None,
-    Push(char),
-    Check,
-    Clear,
-}
-
-pub(crate) fn apply_word_action(word: &mut String, action: WordAction, found: bool) -> bool {
-    match action {
-        WordAction::None => found,
-        WordAction::Push(next) => {
-            word.push(next);
-            found
-        }
-        WordAction::Check => check_word(word, found),
-        WordAction::Clear => {
-            word.clear();
-            found
-        }
-    }
-}
-
 fn is_smoke_tagged(content: &str) -> bool {
     content.contains(SMOKE_MARKER)
 }
 
 fn has_proof_token(content: &str) -> bool {
-    let (_, word, found) = content.chars().fold(
-        (Scan::code(), String::new(), false),
-        |(mode, mut word, found), next| {
-            let (next_mode, action) = scan_step(mode, next);
-            let found = apply_word_action(&mut word, action, found);
-            (next_mode, word, found)
-        },
-    );
-    found || is_proof_word(&word)
+    let code = crate::rust_syntax::blank_non_code(content);
+    code.split(|ch: char| !is_word_char(ch)).any(is_proof_word)
 }

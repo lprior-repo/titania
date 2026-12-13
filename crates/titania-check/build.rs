@@ -12,10 +12,36 @@ const BUILD_GIT_SHA_ENV: &str = "TITANIA_BUILD_GIT_SHA";
 const WORKSPACE_NAME_ENV: &str = "TITANIA_WORKSPACE_NAME";
 
 fn main() {
+    emit_rerun_if_git_head_changed();
     let sha =
         resolve_git_sha().map_or_else(|_| String::from(UNKNOWN_SHA), |raw| sanitize_sha(&raw));
     emit_rustc_env(BUILD_GIT_SHA_ENV, &sha);
     emit_rustc_env(WORKSPACE_NAME_ENV, workspace_name_fallback());
+}
+
+fn emit_rerun_if_git_head_changed() {
+    let Ok(output) = Command::new("git")
+        .args(["rev-parse", "--git-path", "HEAD"])
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .output()
+    else {
+        return;
+    };
+    if !output.status.success() {
+        return;
+    }
+    let Ok(head_path) = String::from_utf8(output.stdout) else {
+        return;
+    };
+    let trimmed = head_path.trim();
+    if !trimmed.is_empty() {
+        let mut stdout = std::io::stdout().lock();
+        match writeln!(stdout, "cargo:rerun-if-changed={trimmed}") {
+            Ok(()) | Err(_) => (),
+        }
+    }
 }
 
 enum ShaError {

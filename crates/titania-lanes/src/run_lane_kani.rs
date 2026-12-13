@@ -248,26 +248,20 @@ fn drain_pipe<R: Read>(
     stream: &'static str,
     pipe: Option<R>,
 ) -> Result<String, KaniRunError> {
-    let Some(mut pipe) = pipe else {
+    let Some(pipe) = pipe else {
         return Ok(String::new());
     };
-    let limit_u64 = u64::try_from(PIPE_BYTE_CAP.saturating_add(1)).map_or(u64::MAX, |n| n);
-    let mut limited = pipe.by_ref().take(limit_u64);
-    let mut buf: Vec<u8> = Vec::new();
-    let _ = limited.read_to_end(&mut buf).map_err(|source| KaniRunError::PipeRead {
-        program: program.to_owned(),
-        stream,
-        source,
-    })?;
-    if buf.len() > PIPE_BYTE_CAP {
-        return Err(KaniRunError::PipeCapExceeded {
-            program: program.to_owned(),
-            stream,
-            limit: PIPE_BYTE_CAP,
-        });
-    }
-    String::from_utf8(buf)
-        .map_err(|_source| KaniRunError::PipeNonUtf8 { program: program.to_owned(), stream })
+    crate::pipe_capture::read_bounded_utf8(pipe, PIPE_BYTE_CAP).map_err(|error| match error {
+        crate::pipe_capture::PipeDrainError::Io(source) => {
+            KaniRunError::PipeRead { program: program.to_owned(), stream, source }
+        }
+        crate::pipe_capture::PipeDrainError::LimitExceeded { limit } => {
+            KaniRunError::PipeCapExceeded { program: program.to_owned(), stream, limit }
+        }
+        crate::pipe_capture::PipeDrainError::InvalidUtf8 => {
+            KaniRunError::PipeNonUtf8 { program: program.to_owned(), stream }
+        }
+    })
 }
 
 pub(super) fn outcome(target: &TargetProject) -> Result<LaneOutcome, KaniLaneError> {
@@ -304,7 +298,7 @@ pub(super) fn outcome(target: &TargetProject) -> Result<LaneOutcome, KaniLaneErr
         findings.extend(package_findings);
         Ok::<(), KaniLaneError>(())
     })?;
-    if !findings.is_empty() {
+    if findings.iter().any(Finding::is_reject) {
         return Ok(LaneOutcome::Findings { findings: findings.into_boxed_slice() });
     }
     let Some(worst) = worst_run else {
@@ -579,7 +573,9 @@ fn has_workspace_root(manifest_path: &Path) -> bool {
     let Ok(contents) = std::fs::read_to_string(manifest_path) else {
         return false;
     };
-    contents.lines().any(|line| line.trim() == "[workspace]")
+    contents
+        .parse::<toml_edit::DocumentMut>()
+        .is_ok_and(|doc| doc.get("workspace").is_some_and(toml_edit::Item::is_table_like))
 }
 
 type PackageGroup = (String, Vec<KaniHarness>);
@@ -654,10 +650,14 @@ fn parse_kani_version(stdout: &str) -> Result<Option<DetectedCargoKani>, KaniVer
         return Err(unparseable_version(stdout));
     }
     let version_str = tokens.next().ok_or_else(|| unparseable_version(stdout))?;
-    let mut parts = version_str.split('.');
+    let core_version = version_str.split(['-', '+']).next().map_or(version_str, |head| head);
+    let mut parts = core_version.split('.');
     let major = parse_version_part(&mut parts, stdout)?;
     let minor = parse_version_part(&mut parts, stdout)?;
     let patch = parse_version_part(&mut parts, stdout)?;
+    if parts.next().is_some() {
+        return Err(unparseable_version(stdout));
+    }
     let detected = DetectedCargoKani { version: version_str.to_owned(), major, minor, patch };
     Ok(detected.meets_floor().then_some(detected))
 }
@@ -699,25 +699,62 @@ fn run_package(
     })
 }
 
+fn spawn_pipe_drainer<R: Read + Send + 'static>(
+    program: String,
+    stream: &'static str,
+    pipe: Option<R>,
+) -> std::thread::JoinHandle<Result<String, KaniRunError>> {
+    std::thread::spawn(move || drain_pipe(&program, stream, pipe))
+}
+
+fn join_pipe_drainer(
+    handle: std::thread::JoinHandle<Result<String, KaniRunError>>,
+    program: &str,
+    stream: &'static str,
+) -> Result<String, KaniRunError> {
+    let Ok(result) = handle.join() else {
+        return Err(KaniRunError::PipeRead {
+            program: program.to_owned(),
+            stream,
+            source: std::io::Error::other("pipe reader thread panicked"),
+        });
+    };
+    result
+}
+
 fn run_child_with_timeout(
     child: &mut Child,
     timeout: Duration,
     program: &str,
 ) -> Result<PackageRun, KaniRunError> {
+    let stdout_handle = spawn_pipe_drainer(program.to_owned(), "stdout", child.stdout.take());
+    let stderr_handle = spawn_pipe_drainer(program.to_owned(), "stderr", child.stderr.take());
     match child.wait_timeout(timeout) {
-        Ok(Some(status)) => complete_child(child, status, program),
-        Ok(None) => terminate_timed_out_child(child, program),
-        Err(source) => Err(KaniRunError::WaitTimeout { program: program.to_owned(), source }),
+        Ok(Some(status)) => complete_child(stdout_handle, stderr_handle, status, program),
+        Ok(None) => {
+            let result = terminate_timed_out_child(child, program);
+            drop(stdout_handle.join());
+            drop(stderr_handle.join());
+            result
+        }
+        Err(source) => {
+            drop(child.kill());
+            drop(child.wait());
+            drop(stdout_handle.join());
+            drop(stderr_handle.join());
+            Err(KaniRunError::WaitTimeout { program: program.to_owned(), source })
+        }
     }
 }
 
 fn complete_child(
-    child: &mut Child,
+    stdout_handle: std::thread::JoinHandle<Result<String, KaniRunError>>,
+    stderr_handle: std::thread::JoinHandle<Result<String, KaniRunError>>,
     status: ExitStatus,
     program: &str,
 ) -> Result<PackageRun, KaniRunError> {
-    let stdout = drain_pipe(program, "stdout", child.stdout.take())?;
-    let stderr = drain_pipe(program, "stderr", child.stderr.take())?;
+    let stdout = join_pipe_drainer(stdout_handle, program, "stdout")?;
+    let stderr = join_pipe_drainer(stderr_handle, program, "stderr")?;
     let mut combined = stdout;
     combined.push('\n');
     combined.push_str(&stderr);
@@ -831,7 +868,10 @@ fn list_kani_harnesses(
             accumulate_inventory(&mut aggregate, pkg, list_kani_for_crate(path, pkg, state));
             aggregate
         });
-    if !aggregate.any_listed && aggregate.harnesses.is_empty() && aggregate.errors.is_empty() {
+    if let Some(first_error) = aggregate.errors.first() {
+        return Err(KaniInventoryError::NoCratesDir(first_error.clone()));
+    }
+    if !aggregate.any_listed && aggregate.harnesses.is_empty() {
         return Err(KaniInventoryError::NoCratesDir(crates_dir.display().to_string()));
     }
     Ok(aggregate.harnesses)
@@ -866,10 +906,8 @@ fn accumulate_inventory(
     }
 }
 
-const fn mark_listed(aggregate: &mut InventoryAggregate, harnesses: &[KaniHarness]) {
-    if !harnesses.is_empty() {
-        aggregate.any_listed = true;
-    }
+const fn mark_listed(aggregate: &mut InventoryAggregate, _harnesses: &[KaniHarness]) {
+    aggregate.any_listed = true;
 }
 
 fn list_kani_for_crate(

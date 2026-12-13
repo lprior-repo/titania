@@ -46,7 +46,10 @@ const PATH_LABEL_CAP: &str = "<fuzz-inventory-cap-oracle>";
 #[unsafe(no_mangle)]
 pub extern "C" fn LLVMFuzzerTestOneInput(data: *const u8, size: usize) -> i32 {
     if !cap_oracle_satisfied() {
-        return -1;
+        std::process::abort();
+    }
+    if size == 0 || data.is_null() {
+        return 0;
     }
 
     // SAFETY: libFuzzer guarantees that `data` points to `size`
@@ -75,12 +78,12 @@ pub extern "C" fn LLVMFuzzerTestOneInput(data: *const u8, size: usize) -> i32 {
 /// Returns `0` when roundtrip is lossless and `-1` on any drift.
 fn roundtrip_oracle(inventory: &KaniInventory) -> i32 {
     let Ok(serialised) = serde_json::to_string(inventory) else {
-        return -1;
+        std::process::abort();
     };
     let Ok(reparsed) = KaniInventory::parse_str(&serialised, PATH_LABEL_RT) else {
-        return -1;
+        std::process::abort();
     };
-    if reparsed == *inventory { 0 } else { -1 }
+    if reparsed == *inventory { 0 } else { std::process::abort(); }
 }
 
 /// Oracle 3 — one-shot synthetic payload that exceeds

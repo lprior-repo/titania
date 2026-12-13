@@ -11,13 +11,25 @@
 #![deny(clippy::as_conversions)]
 #![forbid(unsafe_code)]
 
+mod audit;
 mod digest;
 mod exceptions;
 mod profile;
+mod prune;
+mod scaffold;
 
+pub use audit::{
+    ExpiringException, PolicyAuditError, PolicyAuditInputs, PolicyAuditReport, add_days_iso,
+    audit_policy_files, civil_from_days, days_between_iso_dates, days_from_civil, parse_iso_days,
+};
 pub use digest::PolicyDigest;
 pub use exceptions::{Exception, ExceptionError, parse_exceptions};
 pub use profile::{PolicyArchitecture, PolicyProfile, PolicyValue, ProfileError, parse_profile};
+pub use prune::{PruneError, PruneReport, PrunedExceptionEntry, prune_expired_exceptions};
+pub use scaffold::{
+    AppendExceptionError, ExceptionDraft, ScaffoldError, append_exception_toml,
+    build_exception_toml,
+};
 
 use serde::{Deserialize, Serialize};
 

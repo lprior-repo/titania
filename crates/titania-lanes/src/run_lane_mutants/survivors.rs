@@ -1,6 +1,6 @@
 use std::path::Path;
 
-use titania_core::{MutantId, MutantsBaseline};
+use titania_core::{MutantId, MutantRecord, MutantsBaseline};
 
 use super::{
     baseline::load_baseline,
@@ -21,29 +21,44 @@ pub(super) fn build_new_survivors(
         Err(MutantsLaneError::BaselineMissing(_)) => None,
         Err(error) => return Err(error),
     };
+    if survivor_names.is_empty() {
+        return Ok(Vec::new());
+    }
+    let records = load_mutants_records(workspace_root)?;
     survivor_names
         .iter()
         .map(|mutation_id| {
-            classify_survivor_typed(mutation_id, workspace_root, baseline.as_ref(), now_unix)
+            classify_survivor_from_records(mutation_id, &records, baseline.as_ref(), now_unix)
         })
         .filter_map(Result::transpose)
         .collect()
 }
 
+fn load_mutants_records(workspace_root: &Path) -> Result<Vec<MutantRecord>, MutantsLaneError> {
+    let output_dir = workspace_root.join(MUTANTS_OUTPUT_DIR);
+    let artifact_dir = find_mutants_artifact_dir(&output_dir)?;
+    let mutants_path = artifact_dir.join("mutants.json");
+    let mutants_contents = read_mutants_contents(&mutants_path)?;
+    super::report::parse_mutants_records(&mutants_contents, &mutants_path.display().to_string())
+}
+
+#[cfg(test)]
 fn classify_survivor_typed(
     mutation_id: &str,
     workspace_root: &Path,
     baseline: Option<&MutantsBaseline>,
     now_unix: u64,
 ) -> Result<Option<NewSurvivor>, MutantsLaneError> {
-    let output_dir = workspace_root.join(MUTANTS_OUTPUT_DIR);
-    let artifact_dir = find_mutants_artifact_dir(&output_dir)?;
-    let mutants_path = artifact_dir.join("mutants.json");
-    let mutants_contents = read_mutants_contents(&mutants_path)?;
-    let records = super::report::parse_mutants_records(
-        &mutants_contents,
-        &mutants_path.display().to_string(),
-    )?;
+    let records = load_mutants_records(workspace_root)?;
+    classify_survivor_from_records(mutation_id, &records, baseline, now_unix)
+}
+
+fn classify_survivor_from_records(
+    mutation_id: &str,
+    records: &[MutantRecord],
+    baseline: Option<&MutantsBaseline>,
+    now_unix: u64,
+) -> Result<Option<NewSurvivor>, MutantsLaneError> {
     let raw = records
         .iter()
         .find(|mutant| mutant.name == *mutation_id)
@@ -61,9 +76,7 @@ fn read_mutants_contents(path: &Path) -> Result<String, MutantsLaneError> {
     })
 }
 
-fn build_survivor_from_record(
-    raw: &titania_core::MutantRecord,
-) -> Result<NewSurvivor, MutantsLaneError> {
+fn build_survivor_from_record(raw: &MutantRecord) -> Result<NewSurvivor, MutantsLaneError> {
     let (line, column) = raw
         .start_point()
         .ok_or_else(|| MutantsLaneError::SpanMissing { name: Box::from(raw.name.as_str()) })?;
@@ -106,10 +119,10 @@ mod tests {
 
     #[test]
     fn build_new_survivors_skips_when_no_survivor_names() {
-        let workspace = tempfile::tempdir().expect("tempdir").keep();
+        let workspace = tempfile::tempdir().expect("tempdir");
         let survivor_names: Vec<String> = Vec::new();
         let now_unix = current_unix();
-        let survivors = build_new_survivors(&survivor_names, &workspace, now_unix);
+        let survivors = build_new_survivors(&survivor_names, workspace.path(), now_unix);
         assert!(survivors.is_ok(), "empty survivor list must not error");
         assert!(
             survivors.is_ok_and(|v| v.is_empty()),
@@ -119,10 +132,10 @@ mod tests {
 
     #[test]
     fn classify_survivor_returns_err_when_artifacts_missing() {
-        let workspace = tempfile::tempdir().expect("tempdir").keep();
+        let workspace = tempfile::tempdir().expect("tempdir");
         let result = super::classify_survivor_typed(
             "src/lib.rs:1:5: replace foo",
-            &workspace,
+            workspace.path(),
             None,
             current_unix(),
         );

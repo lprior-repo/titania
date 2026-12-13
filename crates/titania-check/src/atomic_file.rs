@@ -1,0 +1,100 @@
+use std::{
+    ffi::OsString,
+    fs,
+    io::{self, Write},
+    path::{Path, PathBuf},
+};
+
+pub(crate) fn write_atomically(path: &Path, content: &str) -> io::Result<()> {
+    let temp = temp_path_for(path)?;
+    write_temp(&temp, path, content)
+        .and_then(|()| fs::rename(&temp, path))
+        .map_err(|error| discard_temp(&temp, error))
+}
+
+fn discard_temp(temp: &Path, error: io::Error) -> io::Error {
+    match fs::remove_file(temp) {
+        Ok(()) => error,
+        Err(cleanup) if cleanup.kind() == io::ErrorKind::NotFound => error,
+        Err(cleanup) => io::Error::other(format!(
+            "{error}; removing temporary file {} also failed: {cleanup}",
+            temp.display()
+        )),
+    }
+}
+
+fn temp_path_for(path: &Path) -> io::Result<PathBuf> {
+    let Some(name) = path.file_name() else {
+        return Err(io::Error::new(io::ErrorKind::InvalidInput, "path has no file name"));
+    };
+    let mut temp_name = OsString::from(".");
+    temp_name.push(name);
+    temp_name.push(format!(".tmp-{}", std::process::id()));
+    Ok(path.with_file_name(temp_name))
+}
+
+fn write_temp(temp: &Path, target: &Path, content: &str) -> io::Result<()> {
+    let mut file = fs::OpenOptions::new().write(true).create_new(true).open(temp)?;
+    file.write_all(content.as_bytes())?;
+    file.sync_all()?;
+    copy_permissions(target, temp)
+}
+
+fn copy_permissions(target: &Path, temp: &Path) -> io::Result<()> {
+    match fs::metadata(target) {
+        Ok(metadata) => fs::set_permissions(temp, metadata.permissions()),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
+        Err(error) => Err(error),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::fs;
+
+    use super::write_atomically;
+
+    fn entries(dir: &std::path::Path) -> Vec<String> {
+        let mut names: Vec<String> = fs::read_dir(dir)
+            .expect("read dir")
+            .map(|entry| entry.expect("entry").file_name().to_string_lossy().into_owned())
+            .collect();
+        names.sort();
+        names
+    }
+
+    #[test]
+    fn creates_a_new_file_and_leaves_no_temp_file() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let path = dir.path().join("exceptions.toml");
+        write_atomically(&path, "a = 1\n").expect("write");
+        assert_eq!(fs::read_to_string(&path).expect("read"), "a = 1\n");
+        assert_eq!(entries(dir.path()), vec![String::from("exceptions.toml")]);
+    }
+
+    #[test]
+    fn replaces_an_existing_file_in_full() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let path = dir.path().join("exceptions.toml");
+        fs::write(&path, "old content that is longer\n").expect("seed");
+        write_atomically(&path, "new\n").expect("write");
+        assert_eq!(fs::read_to_string(&path).expect("read"), "new\n");
+        assert_eq!(entries(dir.path()), vec![String::from("exceptions.toml")]);
+    }
+
+    #[test]
+    fn a_failed_rename_leaves_the_target_and_no_temp_file() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let target = dir.path().join("occupied");
+        fs::create_dir(&target).expect("dir target");
+        fs::write(target.join("keep"), "x").expect("seed");
+        assert!(write_atomically(&target, "content").is_err());
+        assert!(target.join("keep").exists());
+        assert_eq!(entries(dir.path()), vec![String::from("occupied")]);
+    }
+
+    #[test]
+    fn a_path_without_file_name_is_refused() {
+        assert!(write_atomically(std::path::Path::new("/"), "x").is_err());
+    }
+}

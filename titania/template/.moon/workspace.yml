@@ -19,7 +19,7 @@ versionConstraint: '>=2.0.0'
 # Single-project workspace: the titania Cargo workspace IS the only
 # Moon project. tasks in tasks/all.yml inherit into this project.
 projects:
-  titania: '.'
+  '{{project-name}}': '.'
 
 # Hash strategy. 'accuracy' for CI (lockfile-aware), 'performance' for dev.
 hasher:

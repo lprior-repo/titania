@@ -24,8 +24,11 @@ pub mod policy_scan;
 pub mod production_proof;
 pub mod proof_registry;
 
+pub mod pipe_capture;
 pub mod run_lane;
+pub mod rust_syntax;
 pub mod source_line;
+pub mod time_util;
 pub mod trust_binding;
 
 pub use command::{CommandBudget, CommandIn, CommandOutput, EnvPolicy, LaneError, OutputStream};

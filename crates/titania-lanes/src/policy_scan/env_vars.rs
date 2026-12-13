@@ -14,6 +14,7 @@ const WRAPPER_MESSAGE: &str =
     "must be sccache or absent; other wrappers replace rustc and bypass lane checks";
 const WORKSPACE_WRAPPER_MESSAGE: &str =
     "must be sccache or absent; other wrappers replace rustc for the workspace";
+const RUSTC_OVERRIDE_MESSAGE: &str = "replaces rustc and bypasses lane checks";
 const BOOTSTRAP_MESSAGE: &str = "enables unstable features and bypasses stability gates";
 
 pub const CONTROLLED_CARGO_HOME_SUFFIX: &str = "cargo-home";
@@ -152,13 +153,25 @@ fn check_controlled_home(
     Ok(())
 }
 
-fn env_rules() -> Result<[EnvRule; 5], RuleIdError> {
+fn env_rules() -> Result<[EnvRule; 11], RuleIdError> {
     Ok([
         rustflags_rule().into_rule()?,
         encoded_rustflags_rule().into_rule()?,
         rustc_wrapper_rule().into_rule()?,
         workspace_wrapper_rule().into_rule()?,
         bootstrap_rule().into_rule()?,
+        forbid_rule("CARGO_BUILD_RUSTFLAGS", RULE_RUSTFLAGS, FLAGS_MESSAGE).into_rule()?,
+        forbid_rule("RUSTDOCFLAGS", RULE_RUSTFLAGS, FLAGS_MESSAGE).into_rule()?,
+        forbid_rule("CARGO_BUILD_RUSTDOCFLAGS", RULE_RUSTFLAGS, FLAGS_MESSAGE).into_rule()?,
+        forbid_rule("CARGO_BUILD_RUSTC", RULE_RUSTC_WRAPPER, RUSTC_OVERRIDE_MESSAGE).into_rule()?,
+        wrapper_rule("CARGO_BUILD_RUSTC_WRAPPER", RULE_RUSTC_WRAPPER, WRAPPER_MESSAGE)
+            .into_rule()?,
+        wrapper_rule(
+            "CARGO_BUILD_RUSTC_WORKSPACE_WRAPPER",
+            RULE_RUSTC_WORKSPACE_WRAPPER,
+            WORKSPACE_WRAPPER_MESSAGE,
+        )
+        .into_rule()?,
     ])
 }
 

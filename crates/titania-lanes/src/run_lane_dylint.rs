@@ -62,13 +62,23 @@ pub(super) fn outcome(target: &TargetProject) -> LaneOutcome {
     };
 
     if output.success() {
-        return super::run_lane_outcome::clean_outcome_unchecked(
+        return success_outcome(target, &output);
+    }
+    nonzero_outcome(target, &output, effective_path.as_deref())
+}
+
+fn success_outcome(target: &TargetProject, output: &CommandOutput) -> LaneOutcome {
+    match dylint_report(target, output) {
+        Ok(report) if !report.is_clean() => {
+            super::run_lane_outcome::findings_outcome(Lane::Dylint, &report)
+        }
+        Ok(_) => super::run_lane_outcome::clean_outcome_unchecked(
             Lane::Dylint,
             CARGO_DYLINT_TOOL,
             output.stdout(),
-        );
+        ),
+        Err(failure) => LaneOutcome::Failed { failure },
     }
-    nonzero_outcome(target, &output, effective_path.as_deref())
 }
 
 type StagedLibPath = (Option<PathBuf>, Option<DylintLibStaging>);
@@ -120,7 +130,7 @@ fn library_path_text(path: &Path) -> Result<&str, LaneFailure> {
 
 fn dylint_output(target: &TargetProject, args: &[String]) -> Result<CommandOutput, LaneError> {
     let mut command = CommandIn::new(target, "cargo")?;
-    let _ = command.inherit_env().args_strings(args);
+    let _ = command.inherit_env().env("CARGO_TERM_COLOR", "never").args_strings(args);
     command.run_capture_raw()
 }
 
@@ -349,12 +359,22 @@ fn parse_diagnostic_location(target: &TargetProject, line: &str) -> Option<Diagn
 }
 
 fn parse_colon_location(target: &TargetProject, text: &str) -> Option<DiagnosticLocation> {
-    let (path_and_line, _column) = text.rsplit_once(':')?;
+    let (path_and_line, column_text) = text.rsplit_once(':')?;
     let (path, line_text) = path_and_line.rsplit_once(':')?;
+    let trimmed_path = path.trim();
     let Ok(line) = line_text.parse::<u32>() else {
         return None;
     };
-    Some(DiagnosticLocation { path: relative_output_path(target.as_std_path(), path), line })
+    let Ok(column) = column_text.trim().parse::<u32>() else {
+        return None;
+    };
+    if trimmed_path.is_empty() || line == 0 || column == 0 {
+        return None;
+    }
+    Some(DiagnosticLocation {
+        path: relative_output_path(target.as_std_path(), trimmed_path),
+        line,
+    })
 }
 
 fn relative_output_path(root: &Path, path: &str) -> String {

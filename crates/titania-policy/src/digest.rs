@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 
-use serde::Deserialize;
 use titania_core::Digest;
+use toml_edit::{DocumentMut, Item, TableLike, Value};
 
 use crate::PolicyDefaults;
 
@@ -39,18 +39,6 @@ impl PolicyDigest {
     }
 }
 
-#[derive(Debug, Deserialize)]
-#[serde(untagged)]
-enum CanonicalTomlValue {
-    Table(BTreeMap<String, Self>),
-    Array(Vec<Self>),
-    String(String),
-    Integer(i64),
-    Float(f64),
-    Boolean(bool),
-    Datetime(toml_edit::Datetime),
-}
-
 fn canonical_defaults(defaults: &PolicyDefaults) -> String {
     let mut out = String::new();
     push_segment(&mut out, "schema_version", &defaults.schema_version.to_string());
@@ -72,49 +60,65 @@ fn canonical_toml(input: Option<&str>) -> String {
     let Some(text) = input else {
         return String::new();
     };
-    match toml_edit::de::from_str::<BTreeMap<String, CanonicalTomlValue>>(text) {
-        Ok(table) => canonical_table(&table),
-        Err(error) => canonical_invalid_toml(text, &error),
+    match text.parse::<DocumentMut>() {
+        Ok(document) => canonical_table_like(document.as_table()),
+        Err(_error) => canonical_invalid_toml(text),
     }
 }
 
-fn canonical_invalid_toml(text: &str, error: &toml_edit::de::Error) -> String {
+fn canonical_invalid_toml(text: &str) -> String {
     let mut out = String::new();
-    push_segment(&mut out, "invalid_toml_error", &error.to_string());
     push_segment(&mut out, "invalid_toml_raw", text);
     out
 }
 
-fn canonical_table(table: &BTreeMap<String, CanonicalTomlValue>) -> String {
-    let entries = table
+fn canonical_table_like(table: &dyn TableLike) -> String {
+    let sorted: BTreeMap<&str, &Item> = table.iter().collect();
+    let entries = sorted
         .iter()
-        .map(|(key, value)| {
+        .map(|(key, item)| {
             let mut entry = String::new();
             push_segment(&mut entry, "key", key);
-            entry.push_str(&canonical_value(value));
+            entry.push_str(&canonical_item(item));
             entry
         })
         .collect::<String>();
     let mut out = String::new();
     out.push_str("table");
-    push_len(&mut out, table.len());
+    push_len(&mut out, sorted.len());
     out.push_str(&entries);
     out
 }
 
-fn canonical_value(value: &CanonicalTomlValue) -> String {
-    match value {
-        CanonicalTomlValue::Table(table) => canonical_table(table),
-        CanonicalTomlValue::Array(values) => canonical_array(values),
-        CanonicalTomlValue::String(value) => segment("string", value),
-        CanonicalTomlValue::Integer(value) => segment("integer", &value.to_string()),
-        CanonicalTomlValue::Float(value) => segment("float", &value.to_string()),
-        CanonicalTomlValue::Boolean(value) => segment("boolean", bool_text(*value)),
-        CanonicalTomlValue::Datetime(value) => segment("datetime", &value.to_string()),
+fn canonical_item(item: &Item) -> String {
+    match item {
+        Item::None => segment("none", ""),
+        Item::Value(value) => canonical_value(value),
+        Item::Table(table) => canonical_table_like(table),
+        Item::ArrayOfTables(tables) => {
+            let entries = tables.iter().map(|t| canonical_table_like(t)).collect::<String>();
+            let mut out = String::new();
+            out.push_str("array");
+            push_len(&mut out, tables.len());
+            out.push_str(&entries);
+            out
+        }
     }
 }
 
-fn canonical_array(values: &[CanonicalTomlValue]) -> String {
+fn canonical_value(value: &Value) -> String {
+    match value {
+        Value::String(v) => segment("string", v.value()),
+        Value::Integer(v) => segment("integer", &v.value().to_string()),
+        Value::Float(v) => segment("float", &v.value().to_string()),
+        Value::Boolean(v) => segment("boolean", bool_text(*v.value())),
+        Value::Datetime(v) => segment("datetime", &v.value().to_string()),
+        Value::Array(arr) => canonical_array(arr),
+        Value::InlineTable(table) => canonical_table_like(table),
+    }
+}
+
+fn canonical_array(values: &toml_edit::Array) -> String {
     let entries = values.iter().map(canonical_value).collect::<String>();
     let mut out = String::new();
     out.push_str("array");

@@ -11,16 +11,48 @@ use thiserror::Error;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum OutputComponent {
+    Baseline,
+    CatalogList,
+    Checkstyle,
+    CodeClimate,
+    CsvExport,
+    Diff,
     Doctor,
     Explain,
+    Filter,
+    Github,
+    HtmlReport,
+    Junit,
+    Markdown,
+    Merge,
+    Sarif,
+    Stats,
+    Trends,
+    VerifyReceipt,
 }
 
 impl OutputComponent {
     #[must_use]
     pub const fn as_str(&self) -> &'static str {
         match self {
+            Self::Baseline => "baseline",
+            Self::CatalogList => "catalog-list",
+            Self::Checkstyle => "checkstyle",
+            Self::CodeClimate => "codeclimate",
+            Self::CsvExport => "csv",
+            Self::Diff => "diff",
             Self::Doctor => "doctor",
             Self::Explain => "explain",
+            Self::Filter => "filter",
+            Self::Github => "github",
+            Self::HtmlReport => "html",
+            Self::Junit => "junit",
+            Self::Markdown => "markdown",
+            Self::Merge => "merge",
+            Self::Sarif => "sarif",
+            Self::Stats => "stats",
+            Self::Trends => "trends",
+            Self::VerifyReceipt => "verify-receipt",
         }
     }
 }
@@ -45,5 +77,22 @@ impl OutputError {
     }
 }
 
+pub mod baseline;
+pub mod catalog_list;
+pub mod checkstyle;
+pub mod codeclimate;
+pub mod csv_export;
+pub mod diff;
 pub mod doctor;
 pub mod explain;
+pub mod filter;
+pub mod github;
+pub mod html_report;
+pub mod junit;
+pub mod markdown;
+pub mod merge;
+pub mod report_shape;
+pub mod sarif;
+pub mod stats;
+pub mod trends;
+pub mod verify_receipt;

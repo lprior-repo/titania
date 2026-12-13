@@ -1432,6 +1432,10 @@ path. This prevents partial reads by the aggregator.
 
 ## 12. CLI Surface
 
+The block below is the v1.0 command set. Commands and output formats added
+after v1.0 are specified in [v1.1 additions](#v11-additions) at the end of
+this section.
+
 ```
 titania-check [--scope edit|prepush|release] [--emit json] [--out <path>]
     Run scoped quality lanes via Moon. Emit report JSON + quality receipt on pass.
@@ -1493,7 +1497,7 @@ cargo          yes        yes         1.84.0         /home/user/.cargo/bin/cargo
 rustfmt        yes        yes         1.84.0         /home/user/.cargo/bin/rustfmt
 clippy         yes        yes         0.1.84         /home/user/.cargo/bin/clippy-driver
 ast-grep       embedded   —           —              —
-dylint         yes        yes         6.0.1          /home/user/.cargo/bin/cargo-dylint
+dylint         yes        yes         6.6.0          /home/user/.cargo/bin/cargo-dylint
 dylint-link    no         yes         —              /home/user/.cargo/bin/dylint-link
 dylint-lib     yes        yes         abi:verified   —
 cargo-deny     no (edit)  yes         0.18.0         /home/user/.cargo/bin/cargo-deny
@@ -1547,6 +1551,275 @@ BOUNDED_EXECUTION_UNBOUNDED_LOOP
 On unknown rule ID, exit code is 3 (InputError) with message
 `"unknown rule ID: <input>"`.
 
+### v1.1 additions
+
+> **Status: v1.1 additions.** The commands and options below shipped after
+> the v1.0.0 contract above. They do not change any v1 command, exit code,
+> report schema, or receipt. Every exit code uses the §12 table. Unless a
+> command says otherwise, an unreadable input file or invalid flag is an
+> InputError (exit 3) with an `InputError: ...` line on stderr, and an
+> output that cannot be serialized or written is an internal error (exit 4).
+
+#### Report output formats
+
+`titania-check [check]` and `aggregate` accept
+`--emit json|sarif|github|junit|markdown|codeclimate|checkstyle|csv|html`
+(default `json`). `--out <path>` writes the rendered report to the file and
+prints nothing; the exit code still follows the report variant. `json` is
+the §11.1 Report JSON. The others are renderings of the same report: SARIF
+2.1.0, GitHub Actions `::error`/`::warning` annotation lines (empty for a
+Pass), JUnit XML, a Markdown summary, a CodeClimate issue array, Checkstyle
+XML, CSV with the header `kind,lane,rule_id,effect,file,line,col,message`,
+and a self-contained HTML page. `filter`, `merge`, and `baseline check`
+accept the same nine formats.
+
+#### Report inputs
+
+`diff`, `stats`, `filter`, `merge`, `trend`, and `baseline
+create|check|ratchet` read Report JSON files written by `aggregate --emit
+json` (or by `merge`, `filter`, or `baseline check`). Each input must be a
+JSON object whose `variant` is `Pass`, `Reject`, `PolicyError`, or
+`InputError` and that carries the fields of its variant:
+
+| Variant | Required | Optional |
+|---|---|---|
+| `Pass` | `per_lane` | `receipt`, `code_findings`, `gate_failures` |
+| `Reject` | `code_findings`, `gate_failures`, `per_lane` | `diagnostics` |
+| `PolicyError`, `InputError` | `diagnostics` | `code_findings`, `gate_failures`, `per_lane` |
+
+`code_findings`, `gate_failures`, `per_lane`, and `diagnostics` must be
+arrays of objects, `receipt` an object, and `scope` (optional for every
+variant) a string. Other fields are kept as they are. Anything else
+(invalid JSON, an array, `{}`, an unknown variant, a missing field, a field
+of the wrong type) is an InputError (exit 3). The message on stderr names
+the file and contains `not a Titania report`; for invalid JSON it also
+contains `failed to parse report JSON`. No command treats such a file as an
+empty or passing report. `verify-receipt` reads its input differently; see
+its section.
+
+#### Profile files
+
+`policy-audit`, `init-exception --write`, and `prune-exceptions` use the
+same files as the gate: `.titania/profiles/strict-ai/policy.toml` (§9.7) and
+`.titania/profiles/strict-ai/exceptions.toml` (§9.8), relative to the
+current directory. `.titania/policy.toml` and `.titania/exceptions.toml`
+are not read.
+
+#### list-rules
+
+```
+titania-check list-rules [--prefix <id-prefix>] [--source <source>] [--emit human|json]
+```
+
+Lists the embedded rule catalog. `--prefix` keeps rule IDs that start with
+the value (case-insensitive). `--source` keeps rules whose source equals the
+value (case-insensitive); a combined source such as `ast-grep+dylint` also
+matches each part, so `--source dylint` includes it. Human output (default)
+is tab-separated with the header `RULE_ID SOURCE EFFECT REPAIR DESCRIPTION`.
+JSON output is `{"count": N, "rules": [{"rule_id", "source", "effect",
+"repair_class", "pattern", "description"}]}`. An empty result is still
+exit 0.
+
+#### policy-audit
+
+```
+titania-check policy-audit [--warn-days <n>] [--emit human|json]
+```
+
+Validates the profile files and reports the policy digest. The digest is
+computed exactly as §9.9 from the embedded defaults, the two profile files,
+`deny.toml`, and `clippy.toml`, so it equals the `policy_digest` in a Pass
+receipt for the same workspace. Missing files count as absent. Exceptions
+expiring within `--warn-days` days (default 14) are listed, soonest first.
+
+JSON output: `{"policy_digest", "today", "warn_window_days",
+"active_exception_count", "expiring_soon": [{"rule_id", "path", "owner",
+"expires_on", "days_remaining"}]}`; human output prints the same facts.
+Exit 0 on success. An invalid profile, or an invalid or expired exception,
+is exit 2: human output prints `PolicyError: ...` on stdout, JSON output
+prints `{"status": "PolicyError", "error": "..."}`.
+
+#### init-exception
+
+```
+titania-check init-exception --rule <id> --path <workspace-path> --owner <who>
+    --reason <why> --review <ref> [--days <n>] [--write]
+```
+
+Prints one validated `[[exceptions]]` table in the §9.8 schema, with
+`expires_on` set to today (UTC) plus `--days` (default 30). `--rule`,
+`--path`, `--owner`, `--reason`, and `--review` are required; a missing
+flag, an empty field, a malformed rule ID, or a path that is not a valid
+workspace path (for example one containing `..`) is exit 3. The rule ID
+must be well formed; it is not looked up in the catalog. With `--write`,
+the entry is appended to `.titania/profiles/strict-ai/exceptions.toml`
+(the directory is created if needed) and the command prints
+`Appended exception entry to <path>`. Before writing, the existing file and
+the file with the entry appended are both validated with the gate's §9.8
+exceptions parser (with today's UTC date). If either is invalid, for example
+a malformed file, a TOML conflict with the appended table, or an expired
+entry, nothing is written and the command prints
+`PolicyError: <code>: <detail>` on stdout with exit 2. The new file is
+written to a temporary file in the same directory and renamed over the old
+one. Exit 0 on success.
+
+#### prune-exceptions
+
+```
+titania-check prune-exceptions [--write] [--emit human|json]
+```
+
+Reads `.titania/profiles/strict-ai/exceptions.toml` and reports which
+entries have `expires_on` before today (UTC). JSON output: `{"today",
+"kept_count", "removed_count", "removed": [{"rule_id", "path", "owner",
+"expires_on"}], "rendered_toml"}`, where `rendered_toml` is the file with
+the expired tables removed. `--write` replaces the file with
+`rendered_toml`, through a temporary file in the same directory that is
+renamed over the old one. Nothing is written when the file is absent or no
+entry expired. A malformed file is exit 2 (`PolicyError: ...`). Exit 0 otherwise.
+
+#### diff
+
+```
+titania-check diff <baseline.json> <current.json> [--fail-on-regression]
+    [--emit human|json|markdown]
+```
+
+Compares two reports. Findings match on rule ID, effect, location, and
+message, counted with multiplicity; gate failures match exactly.
+`regression` is true when the current report adds a finding or a gate
+failure, or when its variant is more severe than the baseline's, in the
+order Pass, Reject, PolicyError, InputError (the `merge` order). So a
+current PolicyError or InputError is a regression against a Pass or Reject
+baseline even when it adds no finding. JSON output: `{"baseline_variant", "current_variant",
+"regression", "unchanged_findings", "added_findings", "resolved_findings",
+"added_gate_failures", "resolved_gate_failures"}`; each finding entry has
+`fingerprint`, `rule_id`, `effect`, `location`, `message`. Human output
+(default) and Markdown summarise the same data. Exit 0, or exit 1 when
+`--fail-on-regression` is given and `regression` is true.
+
+#### stats
+
+```
+titania-check stats <report.json> [--emit human|json]
+```
+
+Summarises one report. JSON output: `{"variant", "total_findings",
+"rejecting_findings", "informational_findings", "gate_failure_count",
+"by_rule", "by_lane", "by_file", "lane_statuses"}`. `lane_statuses` maps
+each `per_lane` lane to its outcome name. Exit 0.
+
+#### filter
+
+```
+titania-check filter <report.json> [--rule <prefix>] [--lane <lane>]
+    [--file <path-prefix>] [--effect <effect>] [--emit <format>] [--out <path>]
+```
+
+Keeps the findings that match every given filter, in `code_findings` and
+in each `per_lane` `Findings` outcome. `--rule` is a case-insensitive rule
+ID prefix, `--lane` and `--effect` are case-insensitive exact matches, and
+`--file` is a case-sensitive prefix of the finding's file. Other fields,
+including `variant`, are kept as they were. Output defaults to `json`.
+Exit 0.
+
+#### merge
+
+```
+titania-check merge <report.json>... [--emit <format>] [--out <path>]
+```
+
+Merges one or more reports into one report JSON object. The merged
+`variant` is the most severe input variant (InputError, then PolicyError,
+then Reject, then Pass). Findings are de-duplicated on rule ID, effect,
+location, and message; gate failures and diagnostics are de-duplicated on
+their exact JSON; `per_lane` entries are concatenated in input order.
+`scope` comes from the last input that has one (default `Edit`), and
+`merged_report_count` is the number of inputs. The merged report carries
+no receipt, so `verify-receipt` rejects it. Output defaults to `json`.
+Exit 0.
+
+#### trend
+
+```
+titania-check trend <report.json>... [--emit human|json|markdown]
+```
+
+Analyses an ordered series of reports, labelled by file name. JSON output:
+`{"snapshot_count", "first_findings", "latest_findings", "peak_findings",
+"net_delta", "is_monotonically_improving", "points": [{"index", "label",
+"variant", "findings", "gate_failures", "delta_findings"}],
+"persistent_rules": [{"rule_id", "appearances", "total_hits"}]}`.
+`persistent_rules` lists every rule seen in the series, the rules present
+in the most snapshots first. `is_monotonically_improving` is true when no
+snapshot has more findings than the one before it. Human output is the
+default. Exit 0.
+
+#### baseline
+
+```
+titania-check baseline create <report.json> [--out <path>]
+titania-check baseline check <baseline.json> <report.json> [--fail-on-new]
+    [--emit <format>] [--out <path>]
+titania-check baseline ratchet <baseline.json> <report.json> [--out <path>]
+```
+
+A baseline is `{"schema": "titania-baseline-v1", "digest", "total",
+"entries": [{"fingerprint", "rule_id", "lane", "file"}]}`. Each fingerprint
+is a BLAKE3 hash of the finding's lane, rule ID, file, start line, and
+message, so a finding that moves to another line is a new finding. `digest`
+is a BLAKE3 hash over the sorted entries. `baseline check` and `baseline
+ratchet` reject a baseline with another schema or a wrong digest (exit 3).
+
+- `create` writes a baseline of the report's `code_findings`. Exit 0.
+- `check` emits the report with only the findings that are not in the
+  baseline, plus `baseline_summary: {"new_count", "baselined_count",
+  "stale_count", "stale_fingerprints"}`. When no new findings and no gate
+  failures remain, a `Reject` variant is rewritten to `Pass`. Output
+  defaults to `json`. Without `--fail-on-new` the exit code is 0. With
+  `--fail-on-new` the exit code follows the emitted variant (after the
+  rewrite): 0 for Pass, 1 for Reject, 2 for PolicyError, 3 for InputError.
+  So a Reject that still has gate failures exits 1 even when no finding is
+  new, and a `Pass` that still carries a new finding exits 1.
+- `ratchet` writes a new baseline with only the entries whose fingerprint
+  still occurs in the report. It never adds entries. Exit 0.
+
+#### verify-receipt
+
+```
+titania-check verify-receipt <report.json> [--expect-policy-digest <hex>]
+    [--expect-source-digest <hex>] [--expect-toolchain-digest <hex>]
+    [--emit human|json]
+```
+
+Checks the `QualityReceipt` in a Pass report. A receipt is valid only when
+all of these hold:
+
+- the report variant is `Pass` and it has a `receipt` object;
+- the report carries no `code_findings` and no `gate_failures` (absent or
+  empty), and every `per_lane` entry is a valid lane entry whose outcome is
+  passing (`Clean`, `Skipped`, or only informational findings);
+- `schema_version` is 1;
+- `source_digest`, `policy_digest`, `toolchain_digest`, and
+  `cargo_lock_digest` are 64-character lowercase hex, and each matches its
+  `--expect-*` value when one is given;
+- `scope` is `Edit`, `Prepush`, or `Release`, and the receipt's lanes are
+  exactly that scope's lanes (§4), with no lane listed twice;
+- every lane has a 64-character lowercase hex `evidence_digest` and
+  `clean: true`.
+
+These are structural checks. The command does not recompute any digest
+from the workspace. To bind a receipt to a workspace, pass that
+workspace's `policy-audit` digest as `--expect-policy-digest`. JSON output:
+`{"valid", "scope", "lane_count", "issues": [...]}`; human output prints
+`Receipt Verification: VALID|INVALID (...)` and one line per issue. Exit 0
+when valid, 1 when invalid. Input that is not JSON is exit 3, with a
+message that names the file and contains `not a Titania report` and
+`failed to parse report JSON`. JSON that is not a Pass report, including
+`{}` and an unknown variant, is not exit 3: it is an invalid receipt
+(exit 1) with the issue ``report variant is `<variant>`, expected `Pass` ``
+(`Unknown` when there is no string `variant`).
+
 ---
 
 ## 13. Moon Integration
@@ -1555,13 +1828,13 @@ On unknown rule ID, exit code is 3 (InputError) with message
 
 ```yaml
 rust:
-  plugin: 'https://github.com/moonrepo/plugins/releases/download/rust_toolchain-v1.0.6/rust_toolchain.wasm'
+  plugin: 'https://github.com/moonrepo/plugins/releases/download/rust_toolchain-v1.0.9/rust_toolchain.wasm'
   version: 'nightly-2026-04-27'
   binstallVersion: '1.27.0'
   bins:
     - 'cargo-deny@0.20.2'
-    - 'cargo-dylint@6.0.1'
-    - 'dylint-link@6.0.1'
+    - 'cargo-dylint@6.6.0'
+    - 'dylint-link@6.6.0'
   syncToolchainConfig: true
 ```
 

@@ -4,8 +4,8 @@ use std::{
 };
 
 use titania_aggregate::{
-    ReaderError, ReportAssemblyError, assemble_report, build_quality_receipt,
-    compute_evidence_digest, read_lane_artifacts,
+    ObligationSet, ReaderError, ReportAssemblyError, assemble_report_with_obligations,
+    build_quality_receipt, compute_evidence_digest, read_lane_artifacts,
 };
 use titania_core::{
     DiagnosticSeverity, Digest, GateScope, Lane, LaneOutcome, LaneReceipt, PolicyDiagnostic,
@@ -15,10 +15,8 @@ use titania_policy::{
     ExceptionError, PolicyDefaults, PolicyDigest, ProfileError, parse_exceptions, parse_profile,
 };
 
-const POLICY_PROFILE_PATH: &str = ".titania/profiles/strict-ai/policy.toml";
-const POLICY_EXCEPTIONS_PATH: &str = ".titania/profiles/strict-ai/exceptions.toml";
-const DATE_TOOL: &str = "date";
-const DATE_FORMAT: &str = "+%F";
+use crate::profile_paths;
+
 const RUSTC_TOOL: &str = "rustc";
 const CARGO_TOOL: &str = "cargo";
 const VERSION_ARG: &str = "--version";
@@ -50,6 +48,48 @@ impl ReportJson {
     #[must_use]
     pub(crate) fn render_human(&self) -> String {
         render_report_human(&self.json)
+    }
+
+    pub(crate) fn render_sarif(&self) -> Result<String, titania_output::sarif::SarifError> {
+        titania_output::sarif::render_sarif_from_report_json(&self.json, env!("CARGO_PKG_VERSION"))
+    }
+
+    pub(crate) fn render_github(
+        &self,
+    ) -> Result<String, titania_output::github::GithubOutputError> {
+        titania_output::github::render_github_from_report_json(&self.json)
+    }
+
+    pub(crate) fn render_junit(&self) -> Result<String, titania_output::junit::JunitOutputError> {
+        titania_output::junit::render_junit_from_report_json(&self.json)
+    }
+
+    pub(crate) fn render_markdown(
+        &self,
+    ) -> Result<String, titania_output::markdown::MarkdownOutputError> {
+        titania_output::markdown::render_markdown_from_report_json(&self.json)
+    }
+
+    pub(crate) fn render_codeclimate(
+        &self,
+    ) -> Result<String, titania_output::codeclimate::CodeClimateError> {
+        titania_output::codeclimate::render_codeclimate_from_report_json(&self.json)
+    }
+
+    pub(crate) fn render_checkstyle(
+        &self,
+    ) -> Result<String, titania_output::checkstyle::CheckstyleOutputError> {
+        titania_output::checkstyle::render_checkstyle_from_report_json(&self.json)
+    }
+
+    pub(crate) fn render_csv(&self) -> Result<String, titania_output::csv_export::CsvOutputError> {
+        titania_output::csv_export::render_csv_from_report_json(&self.json)
+    }
+
+    pub(crate) fn render_html(
+        &self,
+    ) -> Result<String, titania_output::html_report::HtmlOutputError> {
+        titania_output::html_report::render_html_from_report_json(&self.json)
     }
 }
 
@@ -130,14 +170,28 @@ pub(crate) fn report_json(
     target_root: &Path,
     scope: GateScope,
 ) -> Result<ReportJson, AggregateError> {
+    let diagnostics = policy_diagnostics(target_root)?;
+    if !diagnostics.is_empty() {
+        let report = Report::policy_error(diagnostics);
+        let status = ReportStatus::from_report(&report);
+        return serde_json::to_string(&report)
+            .map(|json| ReportJson { json, status })
+            .map_err(AggregateError::Serialize);
+    }
     let lane_artifacts = read_lane_artifacts(target_root, scope).map_err(AggregateError::Read)?;
     let receipt = quality_receipt(target_root, scope, &lane_artifacts)?;
     let entries: Box<[_]> = lane_artifacts
         .into_iter()
         .map(|(lane, outcome)| titania_core::PerLaneEntry::new(lane, outcome))
         .collect();
-    let diagnostics = policy_diagnostics(target_root)?;
-    let report = assemble_report(scope, entries, receipt, diagnostics, Box::new([]))?;
+    let obligations = ObligationSet::all_required(scope);
+    let report = assemble_report_with_obligations(
+        &obligations,
+        entries,
+        receipt,
+        diagnostics,
+        Box::new([]),
+    )?;
     let status = ReportStatus::from_report(&report);
     serde_json::to_string(&report)
         .map(|json| ReportJson { json, status })
@@ -145,19 +199,18 @@ pub(crate) fn report_json(
 }
 
 fn policy_diagnostics(target_root: &Path) -> Result<Box<[PolicyDiagnostic]>, AggregateError> {
-    let profile_dir = target_root.join(".titania").join("profiles").join("strict-ai");
     let mut diagnostics = Vec::new();
-    if let Some(diagnostic) = profile_file_diagnostic(&profile_dir)? {
+    if let Some(diagnostic) = profile_file_diagnostic(target_root)? {
         diagnostics.push(diagnostic);
     }
-    if let Some(diagnostic) = exceptions_file_diagnostic(target_root, &profile_dir)? {
+    if let Some(diagnostic) = exceptions_file_diagnostic(target_root)? {
         diagnostics.push(diagnostic);
     }
     Ok(diagnostics.into_boxed_slice())
 }
 
-fn profile_file_diagnostic(profile_dir: &Path) -> Result<Option<PolicyDiagnostic>, AggregateError> {
-    let Some(content) = read_optional_text(&profile_dir.join("policy.toml"))? else {
+fn profile_file_diagnostic(target_root: &Path) -> Result<Option<PolicyDiagnostic>, AggregateError> {
+    let Some(content) = read_optional_text(&profile_paths::policy_file(target_root))? else {
         return Ok(None);
     };
     Ok(parse_profile(&content).err().as_ref().map(profile_diagnostic))
@@ -165,9 +218,8 @@ fn profile_file_diagnostic(profile_dir: &Path) -> Result<Option<PolicyDiagnostic
 
 fn exceptions_file_diagnostic(
     target_root: &Path,
-    profile_dir: &Path,
 ) -> Result<Option<PolicyDiagnostic>, AggregateError> {
-    let Some(content) = read_optional_text(&profile_dir.join("exceptions.toml"))? else {
+    let Some(content) = read_optional_text(&profile_paths::exceptions_file(target_root))? else {
         return Ok(None);
     };
     let today = policy_today(target_root)?;
@@ -177,14 +229,14 @@ fn exceptions_file_diagnostic(
 fn profile_diagnostic(error: &ProfileError) -> PolicyDiagnostic {
     policy_diagnostic(
         format!("invalid strict-ai policy profile: {}", profile_error_detail(error)),
-        POLICY_PROFILE_PATH,
+        profile_paths::POLICY_PATH,
     )
 }
 
 fn exception_diagnostic(error: &ExceptionError) -> PolicyDiagnostic {
     policy_diagnostic(
         format!("{}: {}", error.code(), exception_error_detail(error)),
-        POLICY_EXCEPTIONS_PATH,
+        profile_paths::EXCEPTIONS_PATH,
     )
 }
 
@@ -214,32 +266,8 @@ fn exception_error_detail(error: &ExceptionError) -> String {
     }
 }
 
-fn policy_today(target_root: &Path) -> Result<String, AggregateError> {
-    let target = policy_target_project(target_root)?;
-    let output = titania_lanes::CommandIn::new(&target, DATE_TOOL)
-        .and_then(|mut cmd| cmd.arg(DATE_FORMAT).run_capture_raw())
-        .map_err(|error| AggregateError::PolicyDate(error.to_string()))?;
-    if !output.success() {
-        return Err(AggregateError::PolicyDate(format!(
-            "date +%F exited with {status}",
-            status = output.status()
-        )));
-    }
-    let text = String::from_utf8(output.into_stdout())
-        .map_err(|error| AggregateError::PolicyDate(error.to_string()))?
-        .trim()
-        .to_owned();
-    if text.is_empty() {
-        return Err(AggregateError::PolicyDate("date +%F produced empty stdout".to_owned()));
-    }
-    Ok(text)
-}
-
-fn policy_target_project(target_root: &Path) -> Result<TargetProject, AggregateError> {
-    let text = target_root
-        .to_str()
-        .ok_or_else(|| AggregateError::PolicyDate("target root is not valid UTF-8".to_owned()))?;
-    serde_json::from_value::<TargetProject>(serde_json::Value::String(text.to_owned()))
+fn policy_today(_target_root: &Path) -> Result<String, AggregateError> {
+    titania_lanes::time_util::utc_today()
         .map_err(|error| AggregateError::PolicyDate(error.to_string()))
 }
 
@@ -256,13 +284,18 @@ pub(crate) enum AggregateError {
 
 impl AggregateError {
     #[must_use]
+    pub(crate) const fn is_internal(&self) -> bool {
+        matches!(self, Self::Serialize(_) | Self::Digest(_) | Self::PolicyDate(_))
+    }
+
+    #[must_use]
     pub(crate) fn diagnostic(&self) -> String {
         match self {
             Self::Read(error) => format!("InputError: aggregate artifact read failed: {error}"),
             Self::Receipt(error) => format!("InputError: aggregate receipt failed: {error}"),
             Self::Report(error) => format!("InputError: aggregate report failed: {error}"),
             Self::Serialize(error) => serialize_diagnostic(error),
-            Self::Digest(error) => format!("InputError: aggregate digest failed: {error}"),
+            Self::Digest(error) => format!("InternalError: aggregate digest failed: {error}"),
             Self::ToolchainProbe(error) => toolchain_probe_diagnostic(error),
             Self::PolicyDate(error) => format!("InternalError: policy date probe failed: {error}"),
         }
@@ -270,7 +303,7 @@ impl AggregateError {
 }
 
 fn serialize_diagnostic(error: &serde_json::Error) -> String {
-    format!("InputError: aggregate serialization failed: {error}")
+    format!("InternalError: aggregate serialization failed: {error}")
 }
 
 fn toolchain_probe_diagnostic(error: &str) -> String {
@@ -354,11 +387,15 @@ fn collect_source_digest_entry(
     files: &mut Vec<PathBuf>,
 ) -> Result<(), AggregateError> {
     let entry = entry.map_err(AggregateError::Digest)?;
+    let file_type = entry.file_type().map_err(AggregateError::Digest)?;
+    if file_type.is_symlink() {
+        return Ok(());
+    }
     let path = entry.path();
-    if path.is_dir() && !skip_source_digest_dir(&path) {
+    if file_type.is_dir() && !skip_source_digest_dir(&path) {
         return collect_source_digest_files(target_root, &path, files);
     }
-    if path.is_file() && include_source_digest_file(&path) {
+    if file_type.is_file() && include_source_digest_file(&path) {
         files.push(path);
     }
     Ok(())
@@ -386,15 +423,15 @@ fn append_source_file(
         AggregateError::Digest(io::Error::other(format!("source path escaped root: {err}")))
     })?;
     let bytes = std::fs::read(path).map_err(AggregateError::Digest)?;
-    push_segment(payload, "source_path", &relative.to_string_lossy());
+    let normalized_path = relative.to_string_lossy().replace('\\', "/");
+    push_segment(payload, "source_path", &normalized_path);
     push_segment(payload, "source_bytes", &String::from_utf8_lossy(&bytes));
     Ok(())
 }
 
 fn policy_digest(target_root: &Path) -> Result<Digest, AggregateError> {
-    let profile_dir = target_root.join(".titania").join("profiles").join("strict-ai");
-    let policy_toml = read_optional_text(&profile_dir.join("policy.toml"))?;
-    let exceptions_toml = read_optional_text(&profile_dir.join("exceptions.toml"))?;
+    let policy_toml = read_optional_text(&profile_paths::policy_file(target_root))?;
+    let exceptions_toml = read_optional_text(&profile_paths::exceptions_file(target_root))?;
     let deny_toml = read_optional_text(&target_root.join("deny.toml"))?;
     let clippy_toml = read_optional_text(&target_root.join("clippy.toml"))?;
     let digest = PolicyDigest::compute(

@@ -83,11 +83,12 @@ impl ScannedFile {
 #[must_use]
 pub fn scan_proof_content(path: &str, content: &str) -> ScannedFile {
     let mut signals: FileSignals = FileSignals::default();
-    if path.contains("smoke") {
+    if path.contains("smoke") || content.contains("fixture-smoke") {
         signals.is_smoke = true;
     }
+    let code = crate::rust_syntax::blank_comments(content);
     let mut line_no: u32 = 0;
-    for line in content.lines() {
+    for line in code.lines() {
         line_no = line_no.saturating_add(1);
         note_line(&mut signals, line_no, line);
     }
@@ -95,11 +96,8 @@ pub fn scan_proof_content(path: &str, content: &str) -> ScannedFile {
 }
 
 fn note_line(signals: &mut FileSignals, line_no: u32, line: &str) {
-    if line.contains("fixture-smoke") {
-        signals.is_smoke = true;
-    }
     let trimmed: &str = line.trim_start();
-    if trimmed.starts_with("//") {
+    if trimmed.is_empty() {
         return;
     }
     note_markers(signals, line_no, trimmed);
@@ -122,7 +120,8 @@ fn note_markers(signals: &mut FileSignals, line_no: u32, trimmed: &str) {
     }
     if trimmed.contains("assume_specification") {
         signals.assume_spec_lines.push(line_no);
-    } else if trimmed.contains("assume(") {
+    }
+    if trimmed.contains("assume(") {
         signals.assume_lines.push(line_no);
     }
     if trimmed.contains("external_body") {
