@@ -71,10 +71,32 @@ pub(super) fn for_rule(rule_id: &str) -> RepairHint {
     if rule_id.is_empty() {
         return RepairHint::requires_human_review("unmapped rule_id: ".to_owned());
     }
-    catalog_rows().iter().find(|row| row.rule_id == rule_id).map_or_else(
-        || RepairHint::requires_human_review(format!("unmapped rule_id: {rule_id}")),
-        row_to_repair_hint,
-    )
+    catalog_rows()
+        .iter()
+        .find(|row| row.rule_id == rule_id)
+        .map_or_else(|| family_hint(rule_id), row_to_repair_hint)
+}
+
+fn family_hint(rule_id: &str) -> RepairHint {
+    const FAMILIES: [(&str, &str); 3] = [
+        ("CLIPPY_", "Fix the Clippy lint"),
+        ("RUSTC_", "Fix the rustc diagnostic"),
+        ("RUSTDOC_", "Fix the rustdoc lint"),
+    ];
+    let note = FAMILIES
+        .iter()
+        .filter_map(|(prefix, action)| family_note(rule_id, prefix, action))
+        .chain(std::iter::once(format!("unmapped rule_id: {rule_id}")))
+        .fold(String::new(), |chosen, note| if chosen.is_empty() { note } else { chosen });
+    RepairHint::requires_human_review(note)
+}
+
+fn family_note(rule_id: &str, prefix: &str, action: &str) -> Option<String> {
+    let rest = rule_id.strip_prefix(prefix).filter(|rest| !rest.is_empty())?;
+    Some(format!(
+        "{action} `{}` reported as {rule_id}; rerun the lane for the full diagnostic.",
+        rest.to_ascii_lowercase()
+    ))
 }
 
 #[cfg(test)]
@@ -87,8 +109,8 @@ mod tests {
     fn catalog_parses_to_expected_row_count() {
         assert_eq!(
             catalog_rows().len(),
-            83,
-            "catalog row count drifted from 83; update catalog_parses_to_expected_row_count"
+            84,
+            "catalog row count drifted from 84; update catalog_parses_to_expected_row_count"
         );
     }
 
@@ -127,8 +149,26 @@ mod tests {
     #[test]
     fn unknown_rule_id_returns_human_review_with_id_in_note() {
         let hint = for_rule("CLIPPY_DOES_NOT_EXIST_XYZ");
-        assert_eq!(hint.class(), RepairHintClass::RequiresHumanReview);
-        assert!(true,);
+        assert_eq!(
+            hint,
+            RepairHint::requires_human_review(
+                "Fix the Clippy lint `does_not_exist_xyz` reported as CLIPPY_DOES_NOT_EXIST_XYZ; rerun the lane for the full diagnostic.".to_owned()
+            )
+        );
+        assert_eq!(
+            for_rule("DOES_NOT_EXIST_XYZ"),
+            RepairHint::requires_human_review("unmapped rule_id: DOES_NOT_EXIST_XYZ".to_owned())
+        );
+    }
+
+    #[test]
+    fn rustc_family_gets_rustc_hint() {
+        assert_eq!(
+            for_rule("RUSTC_E0308"),
+            RepairHint::requires_human_review(
+                "Fix the rustc diagnostic `e0308` reported as RUSTC_E0308; rerun the lane for the full diagnostic.".to_owned()
+            )
+        );
     }
 
     #[test]

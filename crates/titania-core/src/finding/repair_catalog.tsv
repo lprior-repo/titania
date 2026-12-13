@@ -81,3 +81,4 @@ PROOF_KANI_INFRA	kani	Reject	RequiresHumanReview	cargo-kani infrastructure failu
 MUTANT_SURVIVED	mutants	Reject	RequiresHumanReview	cargo-mutants survivor	Reports a cargo-mutants survivor not covered by the baseline.
 MUTANT_SURVIVED_INFRA	mutants	Reject	RequiresHumanReview	cargo-mutants infrastructure failure	Reports cargo-mutants infrastructure failures.
 MUTANT_BASELINE_MISSING	mutants	Reject	RequiresHumanReview	mutants.baseline.json missing	Reports a missing mutants baseline; run scripts/dev/mutants-bootstrap.sh.
+CLIPPY_MALFORMED_OUTPUT	clippy	Reject	RequiresHumanReview	malformed cargo JSON line	Clippy output contained malformed JSON lines; findings may be incomplete, rerun the lane.

@@ -204,6 +204,18 @@ mod tests {
         );
         if let LaneOutcome::Findings { findings, .. } = outcome {
             assert!(!findings.is_empty(), "report should have findings");
+            let expected = titania_core::Location::span(
+                titania_core::WorkspacePath::new("src/lib.rs")?,
+                3,
+                9,
+                3,
+                15,
+            )?;
+            assert_eq!(findings[0].location(), &expected);
+            assert_eq!(
+                findings[0].repair(),
+                &titania_core::RepairHint::for_rule("CLIPPY_UNWRAP_USED")
+            );
             assert!(
                 findings.iter().any(|f| f.rule_id().to_string() == "CLIPPY_UNWRAP_USED"),
                 "should contain CLIPPY_UNWRAP_USED finding; got: {findings:?}"
