@@ -7,6 +7,7 @@ use thiserror::Error;
 use titania_core::{
     CommandEvidence, Digest, Finding as CoreFinding, GateScope, Lane, LaneEvidence, LaneFailure,
     LaneOutcome, Location, OutcomeError, ProcessTermination, TargetProject, WorkspacePath,
+    catalog_rows,
 };
 
 use crate::{
@@ -91,7 +92,12 @@ fn termination_from_signal(_status: std::process::ExitStatus) -> ProcessTerminat
 }
 
 fn core_finding(lane: Lane, finding: &Finding) -> CoreFinding {
-    CoreFinding::reject(
+    let build = if catalog_is_informational(finding.rule().as_str()) {
+        CoreFinding::informational
+    } else {
+        CoreFinding::reject
+    };
+    build(
         lane,
         finding.rule().clone(),
         legacy_location(finding),
@@ -100,7 +106,14 @@ fn core_finding(lane: Lane, finding: &Finding) -> CoreFinding {
     )
 }
 
+fn catalog_is_informational(rule_id: &str) -> bool {
+    catalog_rows().iter().any(|row| row.rule_id == rule_id && row.effect == "Informational")
+}
+
 fn legacy_location(finding: &Finding) -> Location {
+    if let Some((name, version)) = finding.dependency() {
+        return Location::dependency(name.to_owned(), version.to_owned());
+    }
     if finding.line() == 0 {
         return Location::workspace();
     }
@@ -176,7 +189,48 @@ const fn lane_cli_name(lane: Lane) -> &'static str {
 
 #[cfg(test)]
 mod tests {
-    use super::{GateScope, Lane, containing_scopes};
+    use super::{CoreFinding, Finding, GateScope, Lane, Location, containing_scopes, core_finding};
+    use crate::RuleId;
+
+    fn deny_finding(rule: &str) -> Finding {
+        Finding::new(RuleId::new(rule).unwrap(), "cargo-deny", 0, "m")
+            .with_dependency(String::from("serde"), String::from("1.0.193"))
+    }
+
+    #[test]
+    fn deny_effects_follow_the_catalog_for_every_deny_rule() {
+        let expected = [
+            ("DENY_ADVISORY", true),
+            ("DENY_LICENSE", true),
+            ("DENY_BANNED_CRATE", true),
+            ("DENY_MULTIPLE_VERSIONS", false),
+            ("DENY_UNKNOWN_REGISTRY", true),
+            ("DENY_UNKNOWN_GIT", true),
+            ("DENY_UNKNOWN", true),
+            ("DENY_INFRA_FAILURE", true),
+        ];
+        expected.iter().for_each(|(rule, is_reject)| {
+            let core: CoreFinding = core_finding(Lane::Deny, &deny_finding(rule));
+            assert_eq!(core.is_reject(), *is_reject, "{rule}");
+            assert_eq!(core.is_informational(), !*is_reject, "{rule}");
+        });
+    }
+
+    #[test]
+    fn dependency_findings_emit_dependency_location() {
+        let core = core_finding(Lane::Deny, &deny_finding("DENY_ADVISORY"));
+        assert_eq!(
+            core.location(),
+            &Location::dependency(String::from("serde"), String::from("1.0.193"))
+        );
+        assert!(!core.location().is_span());
+    }
+
+    #[test]
+    fn dependency_free_deny_finding_is_workspace_location() {
+        let finding = Finding::new(RuleId::new("DENY_UNKNOWN").unwrap(), "WTFPL", 0, "m");
+        assert_eq!(core_finding(Lane::Deny, &finding).location(), &Location::workspace());
+    }
 
     const SCOPES: &[GateScope] = &[GateScope::Edit, GateScope::Prepush, GateScope::Release];
 

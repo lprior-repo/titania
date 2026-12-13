@@ -1,0 +1,1 @@
+{"fields":{"code":"advisory-not-detected","graphs":[],"labels":[{"column":12,"line":7,"message":"no crate matched advisory criteria","span":"RUSTSEC-2024-0436"}],"message":"advisory was not encountered","severity":"warning"},"type":"diagnostic"}

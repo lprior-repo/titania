@@ -45,6 +45,7 @@ pub struct Finding {
     line: u32,
     message: String,
     repair: RepairHint,
+    dependency: Option<(String, String)>,
 }
 impl Finding {
     #[must_use]
@@ -55,13 +56,24 @@ impl Finding {
         message: impl Into<String>,
     ) -> Self {
         let repair = titania_core::RepairHint::for_rule(rule.as_str());
-        Self { rule, path: path.into(), line, message: message.into(), repair }
+        Self { rule, path: path.into(), line, message: message.into(), repair, dependency: None }
     }
 
     #[must_use]
     pub fn with_repair(mut self, repair: RepairHint) -> Self {
         self.repair = repair;
         self
+    }
+
+    #[must_use]
+    pub fn with_dependency(mut self, crate_name: String, version: String) -> Self {
+        self.dependency = Some((crate_name, version));
+        self
+    }
+
+    #[must_use]
+    pub fn dependency(&self) -> Option<(&str, &str)> {
+        self.dependency.as_ref().map(|(name, version)| (name.as_str(), version.as_str()))
     }
 
     #[must_use]
