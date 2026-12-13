@@ -281,6 +281,13 @@ fn configure_clean_child_env(
         "TMPDIR",
         "TMP",
         "TEMP",
+        "MOON_TOOLCHAIN_FORCE_GLOBALS",
+        "HTTPS_PROXY",
+        "HTTP_PROXY",
+        "NO_PROXY",
+        "https_proxy",
+        "http_proxy",
+        "no_proxy",
     ]
     .iter()
     .for_each(|key| preserve_env(command, key));
@@ -384,7 +391,7 @@ fn run_moon_prepush_gate(workspace_dir: &std::path::Path) -> CmdResult {
     setup_hermetic_in_workspace(&check_bin, workspace_dir);
 
     let mut command = Command::new("moon");
-    let _ = command.args(["run", "titania:gate-prepush"]).current_dir(workspace_dir);
+    let _ = command.args(["run", ":gate-prepush"]).current_dir(workspace_dir);
     configure_clean_child_env(&mut command, &check_bin, &dylint_lib);
     set_hermetic_env(&mut command, workspace_dir);
 
