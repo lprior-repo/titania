@@ -3,12 +3,14 @@ use std::collections::BTreeSet;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use thiserror::Error;
-use titania_core::GateScope;
+use titania_core::{GateScope, PerLaneEntry};
+
+use crate::report_shape::{ReportInputError, parse_json_input};
 
 #[derive(Debug, Error)]
 pub enum VerifyReceiptError {
-    #[error("failed to parse report JSON for receipt verification: {0}")]
-    ParseReport(#[from] serde_json::Error),
+    #[error(transparent)]
+    InvalidJson(#[from] ReportInputError),
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -30,7 +32,7 @@ pub fn verify_receipt_from_report_json(
     report_json: &str,
     expectations: &ReceiptExpectations,
 ) -> Result<ReceiptVerification, VerifyReceiptError> {
-    let parsed: Value = serde_json::from_str(report_json)?;
+    let parsed = parse_json_input(report_json)?;
     Ok(verify_receipt_value(&parsed, expectations))
 }
 
@@ -45,6 +47,7 @@ pub fn verify_receipt_value(
         issues.push(format!("report variant is `{variant}`, expected `Pass`"));
         return ReceiptVerification { valid: false, scope: None, lane_count: 0, issues };
     }
+    verify_pass_body(report, &mut issues);
     let Some(receipt) = report.get("receipt").and_then(Value::as_object) else {
         issues.push(String::from("Pass report is missing `receipt` object"));
         return ReceiptVerification { valid: false, scope: None, lane_count: 0, issues };
@@ -57,6 +60,44 @@ pub fn verify_receipt_value(
     let lane_count = verify_lane_receipts(receipt.get("lanes"), &mut issues);
     verify_scope_coverage(scope.as_deref(), receipt.get("lanes"), &mut issues);
     ReceiptVerification { valid: issues.is_empty(), scope, lane_count, issues }
+}
+
+fn verify_pass_body(report: &Value, issues: &mut Vec<String>) {
+    check_empty_list(report, "code_findings", "code finding", issues);
+    check_empty_list(report, "gate_failures", "gate failure", issues);
+    let Some(per_lane) = report.get("per_lane") else {
+        return;
+    };
+    let Some(entries) = per_lane.as_array() else {
+        issues.push(String::from("Pass report `per_lane` is not an array"));
+        return;
+    };
+    issues.extend(entries.iter().enumerate().filter_map(|(idx, entry)| per_lane_issue(idx, entry)));
+}
+
+fn check_empty_list(report: &Value, field: &str, noun: &str, issues: &mut Vec<String>) {
+    let Some(value) = report.get(field) else {
+        return;
+    };
+    match value.as_array().map(Vec::len) {
+        Some(0) => {}
+        Some(1) => issues.push(format!("Pass report carries 1 {noun} in `{field}`")),
+        Some(count) => issues.push(format!("Pass report carries {count} {noun}s in `{field}`")),
+        None => issues.push(format!("Pass report `{field}` is not an array")),
+    }
+}
+
+fn per_lane_issue(idx: usize, entry: &Value) -> Option<String> {
+    match PerLaneEntry::deserialize(entry) {
+        Ok(lane) if lane.outcome().is_pass() => None,
+        Ok(lane) => Some(format!(
+            "per_lane entry `{}` is not a passing outcome in a Pass report",
+            lane.lane().name()
+        )),
+        Err(error) => {
+            Some(format!("per_lane entry at index {idx} is not a valid lane entry: {error}"))
+        }
+    }
 }
 
 fn verify_digests(
@@ -188,4 +229,61 @@ pub fn render_verification_human(res: &ReceiptVerification) -> String {
         lines.push(format!("  - {issue}"));
     }
     lines.join("\n")
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::verify_pass_body;
+
+    fn issues(report: &serde_json::Value) -> Vec<String> {
+        let mut issues = Vec::new();
+        verify_pass_body(report, &mut issues);
+        issues
+    }
+
+    #[test]
+    fn a_pass_body_without_findings_failures_or_lanes_has_no_issues() {
+        assert_eq!(issues(&json!({ "variant": "Pass" })), Vec::<String>::new());
+        assert_eq!(
+            issues(
+                &json!({ "variant": "Pass", "code_findings": [], "gate_failures": [], "per_lane": [] })
+            ),
+            Vec::<String>::new()
+        );
+    }
+
+    #[test]
+    fn findings_and_failures_in_a_pass_body_are_counted() {
+        let report = json!({
+            "variant": "Pass",
+            "code_findings": [{}, {}],
+            "gate_failures": "boom",
+            "per_lane": {}
+        });
+        assert_eq!(
+            issues(&report),
+            vec![
+                String::from("Pass report carries 2 code findings in `code_findings`"),
+                String::from("Pass report `gate_failures` is not an array"),
+                String::from("Pass report `per_lane` is not an array"),
+            ]
+        );
+    }
+
+    #[test]
+    fn skipped_lanes_are_passing_but_failed_lanes_are_not() {
+        let report = json!({
+            "variant": "Pass",
+            "per_lane": [
+                { "lane": "Fmt", "outcome": { "Skipped": "NotApplicable" } },
+                { "lane": "Clippy", "outcome": { "Failed": { "InfraFailure": { "tool": "clippy", "reason": "crash" } } } }
+            ]
+        });
+        assert_eq!(
+            issues(&report),
+            vec![String::from("per_lane entry `Clippy` is not a passing outcome in a Pass report")]
+        );
+    }
 }

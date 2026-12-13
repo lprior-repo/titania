@@ -1,21 +1,22 @@
 use std::path::{Path, PathBuf};
 
-use titania_output::trends::{analyze_trend_jsons, render_trend_human, render_trend_markdown};
+use serde_json::Value;
+use titania_output::trends::{analyze_trend_values, render_trend_human, render_trend_markdown};
 
 use crate::{
     CliDisposition, EXIT_PASS,
     args::{EmitFormat, TrendOptions},
-    report_io::{ReportReadError, read_report},
+    report_io::{InputRole, ReportReadError, read_report},
 };
 
-type LabeledReport = (String, String);
+type LabeledReport = (String, Value);
 
 pub(crate) fn run(options: &TrendOptions) -> CliDisposition {
     let loaded = match load_reports(&options.reports) {
         Ok(items) => items,
         Err(error) => return CliDisposition::input_error(error.to_string()),
     };
-    let report = match analyze_trend_jsons(&loaded) {
+    let report = match analyze_trend_values(&loaded) {
         Ok(res) => res,
         Err(error) => return CliDisposition::input_error(format!("InputError: {error}")),
     };
@@ -38,7 +39,7 @@ fn load_reports(paths: &[PathBuf]) -> Result<Vec<LabeledReport>, ReportReadError
 }
 
 fn read_one_report(path: &Path) -> Result<LabeledReport, ReportReadError> {
-    let raw = read_report(path)?;
+    let raw = read_report(InputRole::Report, path)?;
     let label = path
         .file_name()
         .and_then(|s| s.to_str())

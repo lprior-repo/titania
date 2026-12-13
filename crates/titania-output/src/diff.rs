@@ -5,16 +5,16 @@ use serde_json::Value;
 use thiserror::Error;
 use titania_core::Digest;
 
-use crate::report_shape::{ReportShapeError, check_report_shape};
+use crate::report_shape::{
+    ReportInputError, parse_report_json, report_kind_from_name, report_kind_severity,
+};
 
 #[derive(Debug, Error)]
 pub enum ReportDiffError {
-    #[error("failed to parse report JSON for diff: {0}")]
-    ParseReport(#[from] serde_json::Error),
     #[error("baseline report: {0}")]
-    InvalidBaseline(ReportShapeError),
+    InvalidBaseline(ReportInputError),
     #[error("current report: {0}")]
-    InvalidCurrent(ReportShapeError),
+    InvalidCurrent(ReportInputError),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -48,10 +48,8 @@ pub fn diff_report_json(
     baseline_json: &str,
     current_json: &str,
 ) -> Result<ReportDiff, ReportDiffError> {
-    let baseline: Value = serde_json::from_str(baseline_json)?;
-    let current: Value = serde_json::from_str(current_json)?;
-    check_report_shape(&baseline).map_err(ReportDiffError::InvalidBaseline)?;
-    check_report_shape(&current).map_err(ReportDiffError::InvalidCurrent)?;
+    let baseline = parse_report_json(baseline_json).map_err(ReportDiffError::InvalidBaseline)?;
+    let current = parse_report_json(current_json).map_err(ReportDiffError::InvalidCurrent)?;
     Ok(diff_report_values(&baseline, &current))
 }
 
@@ -71,7 +69,9 @@ pub fn diff_report_values(baseline: &Value, current: &Value) -> ReportDiff {
     let (added_gate_failures, resolved_gate_failures) =
         compare_failures(&base_failures, &curr_failures);
 
-    let regression = !cmp.added.is_empty() || !added_gate_failures.is_empty();
+    let regression = !cmp.added.is_empty()
+        || !added_gate_failures.is_empty()
+        || variant_worsened(&baseline_variant, &current_variant);
     ReportDiff {
         baseline_variant,
         current_variant,
@@ -82,6 +82,15 @@ pub fn diff_report_values(baseline: &Value, current: &Value) -> ReportDiff {
         added_gate_failures,
         resolved_gate_failures,
     }
+}
+
+#[must_use]
+pub fn variant_worsened(baseline_variant: &str, current_variant: &str) -> bool {
+    variant_rank(current_variant) > variant_rank(baseline_variant)
+}
+
+fn variant_rank(variant: &str) -> u8 {
+    report_kind_from_name(variant).map_or(u8::MAX, report_kind_severity)
 }
 
 pub fn render_diff_json(diff: &ReportDiff) -> Result<String, serde_json::Error> {
@@ -252,4 +261,55 @@ fn format_loc(location: &Value) -> String {
         return file.to_owned();
     }
     String::from("workspace")
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::{diff_report_values, variant_worsened};
+
+    fn report(variant: &str) -> serde_json::Value {
+        json!({ "variant": variant, "code_findings": [], "gate_failures": [], "per_lane": [], "diagnostics": [] })
+    }
+
+    #[test]
+    fn a_more_severe_current_variant_is_a_regression_without_new_findings() {
+        let worsened = [
+            ("Pass", "Reject"),
+            ("Pass", "PolicyError"),
+            ("Pass", "InputError"),
+            ("Reject", "PolicyError"),
+            ("Reject", "InputError"),
+            ("PolicyError", "InputError"),
+        ];
+        let flags: Vec<bool> = worsened
+            .iter()
+            .map(|(base, curr)| diff_report_values(&report(base), &report(curr)).regression)
+            .collect();
+        assert_eq!(flags, vec![true; worsened.len()]);
+    }
+
+    #[test]
+    fn an_equal_or_less_severe_current_variant_is_not_a_regression() {
+        let kept = [
+            ("Pass", "Pass"),
+            ("Reject", "Reject"),
+            ("Reject", "Pass"),
+            ("PolicyError", "Reject"),
+            ("InputError", "PolicyError"),
+            ("InputError", "Pass"),
+        ];
+        let flags: Vec<bool> = kept
+            .iter()
+            .map(|(base, curr)| diff_report_values(&report(base), &report(curr)).regression)
+            .collect();
+        assert_eq!(flags, vec![false; kept.len()]);
+    }
+
+    #[test]
+    fn an_unknown_current_variant_counts_as_worse_than_any_known_one() {
+        assert!(variant_worsened("InputError", "Unknown"));
+        assert!(!variant_worsened("Unknown", "Pass"));
+    }
 }

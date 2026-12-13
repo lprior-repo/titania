@@ -4,28 +4,28 @@ use serde_json::{Map, Value};
 use thiserror::Error;
 use titania_core::Digest;
 
-use crate::report_shape::{ReportShapeError, check_report_shape};
+use crate::report_shape::{ReportInputError, parse_report_json};
 
 #[derive(Debug, Error)]
 pub enum ReportMergeError {
-    #[error("failed to parse report JSON for merge: {0}")]
-    ParseReport(#[from] serde_json::Error),
     #[error("merge requires at least one report")]
     EmptyInput,
     #[error("merge input at index {index}: {source}")]
-    InvalidReport { index: usize, source: ReportShapeError },
+    InvalidReport { index: usize, source: ReportInputError },
 }
 
 pub fn merge_report_jsons(inputs: &[String]) -> Result<Value, ReportMergeError> {
     if inputs.is_empty() {
         return Err(ReportMergeError::EmptyInput);
     }
-    let parsed: Vec<Value> =
-        inputs.iter().map(|raw| serde_json::from_str(raw)).collect::<Result<Vec<_>, _>>()?;
-    parsed.iter().enumerate().try_for_each(|(index, value)| {
-        check_report_shape(value)
-            .map_err(|source| ReportMergeError::InvalidReport { index, source })
-    })?;
+    let parsed: Vec<Value> = inputs
+        .iter()
+        .enumerate()
+        .map(|(index, raw)| {
+            parse_report_json(raw)
+                .map_err(|source| ReportMergeError::InvalidReport { index, source })
+        })
+        .collect::<Result<Vec<_>, _>>()?;
     merge_report_values(&parsed)
 }
 

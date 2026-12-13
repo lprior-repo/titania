@@ -1,14 +1,17 @@
 use std::{fs, path::Path};
 
+use serde_json::Value;
+use titania_core::ReportKind;
 use titania_output::baseline::{
-    check_report_json_against_baseline, create_baseline_from_report_json,
-    ratchet_baseline_from_json, render_baseline_json,
+    BaselineCheckResult, BaselineFile, check_value_against_baseline, create_baseline_from_value,
+    parse_and_verify_baseline, ratchet_baseline_from_value, render_baseline_json,
 };
 
 use crate::{
-    CliDisposition, EXIT_PASS, EXIT_REJECT,
+    CliDisposition, EXIT_INPUT_ERROR, EXIT_PASS, EXIT_POLICY_ERROR, EXIT_REJECT,
     args::{BaselineAction, BaselineOptions, EmitFormat},
     filter_cmd,
+    report_io::{InputRole, read_report, read_text},
 };
 
 pub(crate) fn run(options: &BaselineOptions) -> CliDisposition {
@@ -24,19 +27,11 @@ pub(crate) fn run(options: &BaselineOptions) -> CliDisposition {
 }
 
 fn run_create(report_path: &Path, out: Option<&Path>) -> CliDisposition {
-    let raw = match fs::read_to_string(report_path) {
-        Ok(text) => text,
-        Err(error) => return read_error("report", report_path, &error),
+    let report = match read_report(InputRole::Report, report_path) {
+        Ok(value) => value,
+        Err(error) => return CliDisposition::input_error(error.to_string()),
     };
-    let baseline = match create_baseline_from_report_json(&raw) {
-        Ok(file) => file,
-        Err(error) => return CliDisposition::input_error(format!("InputError: {error}")),
-    };
-    let rendered = match render_baseline_json(&baseline) {
-        Ok(text) => text,
-        Err(error) => return CliDisposition::internal_error(format!("InternalError: {error}")),
-    };
-    emit_or_write(rendered, out, EXIT_PASS)
+    emit_baseline(&create_baseline_from_value(&report), out)
 }
 
 fn run_check(
@@ -46,45 +41,57 @@ fn run_check(
     out: Option<&Path>,
     fail_on_new: bool,
 ) -> CliDisposition {
-    let baseline_raw = match fs::read_to_string(baseline_path) {
-        Ok(text) => text,
-        Err(error) => return read_error("baseline", baseline_path, &error),
+    let (baseline, report) = match load_inputs(baseline_path, report_path) {
+        Ok(inputs) => inputs,
+        Err(disposition) => return disposition,
     };
-    let report_raw = match fs::read_to_string(report_path) {
-        Ok(text) => text,
-        Err(error) => return read_error("report", report_path, &error),
-    };
-    let checked = match check_report_json_against_baseline(&baseline_raw, &report_raw) {
-        Ok(res) => res,
-        Err(error) => return CliDisposition::input_error(format!("InputError: {error}")),
-    };
+    let checked = check_value_against_baseline(&baseline, &report);
     let rendered = match filter_cmd::render_value(&checked.filtered_report, emit) {
         Ok(text) => text,
         Err(error) => return CliDisposition::internal_error(error.to_string()),
     };
-    let exit_code =
-        if fail_on_new && checked.summary.new_count > 0 { EXIT_REJECT } else { EXIT_PASS };
-    emit_or_write(rendered, out, exit_code)
+    emit_or_write(rendered, out, check_exit_code(&checked, fail_on_new))
+}
+
+fn check_exit_code(checked: &BaselineCheckResult, fail_on_new: bool) -> u8 {
+    if !fail_on_new {
+        return EXIT_PASS;
+    }
+    match checked.fail_on_new_outcome() {
+        ReportKind::Pass => EXIT_PASS,
+        ReportKind::Reject => EXIT_REJECT,
+        ReportKind::PolicyError => EXIT_POLICY_ERROR,
+        ReportKind::InputError => EXIT_INPUT_ERROR,
+    }
 }
 
 fn run_ratchet(baseline_path: &Path, report_path: &Path, out: Option<&Path>) -> CliDisposition {
-    let baseline_raw = match fs::read_to_string(baseline_path) {
-        Ok(text) => text,
-        Err(error) => return read_error("baseline", baseline_path, &error),
-    };
-    let report_raw = match fs::read_to_string(report_path) {
-        Ok(text) => text,
-        Err(error) => return read_error("report", report_path, &error),
-    };
-    let ratcheted = match ratchet_baseline_from_json(&baseline_raw, &report_raw) {
-        Ok(res) => res,
-        Err(error) => return CliDisposition::input_error(format!("InputError: {error}")),
-    };
-    let rendered = match render_baseline_json(&ratcheted.baseline) {
-        Ok(text) => text,
-        Err(error) => return CliDisposition::internal_error(format!("InternalError: {error}")),
-    };
-    emit_or_write(rendered, out, EXIT_PASS)
+    match load_inputs(baseline_path, report_path) {
+        Ok((baseline, report)) => {
+            emit_baseline(&ratchet_baseline_from_value(&baseline, &report).baseline, out)
+        }
+        Err(disposition) => disposition,
+    }
+}
+
+fn load_inputs(
+    baseline_path: &Path,
+    report_path: &Path,
+) -> Result<(BaselineFile, Value), CliDisposition> {
+    let baseline_raw = read_text(InputRole::Baseline, baseline_path)
+        .map_err(|error| CliDisposition::input_error(error.to_string()))?;
+    let baseline = parse_and_verify_baseline(&baseline_raw)
+        .map_err(|error| CliDisposition::input_error(format!("InputError: {error}")))?;
+    let report = read_report(InputRole::Report, report_path)
+        .map_err(|error| CliDisposition::input_error(error.to_string()))?;
+    Ok((baseline, report))
+}
+
+fn emit_baseline(baseline: &BaselineFile, out: Option<&Path>) -> CliDisposition {
+    match render_baseline_json(baseline) {
+        Ok(rendered) => emit_or_write(rendered, out, EXIT_PASS),
+        Err(error) => CliDisposition::internal_error(format!("InternalError: {error}")),
+    }
 }
 
 fn emit_or_write(rendered: String, out: Option<&Path>, exit_code: u8) -> CliDisposition {
@@ -102,11 +109,4 @@ fn write_to_path(path: &Path, content: &str, exit_code: u8) -> CliDisposition {
         ));
     }
     CliDisposition::silent(exit_code)
-}
-
-fn read_error(kind: &str, path: &Path, error: &std::io::Error) -> CliDisposition {
-    CliDisposition::input_error(format!(
-        "InputError: cannot read {kind} {}: {error}",
-        path.display()
-    ))
 }
