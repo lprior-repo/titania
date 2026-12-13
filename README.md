@@ -124,8 +124,8 @@ The policy commands read the same files as the gate:
 |---|---|
 | `list-rules [--prefix <id>] [--source <tool>]` | List the rule catalog. A combined source such as `ast-grep+dylint` matches either part. |
 | `policy-audit [--warn-days <n>]` | Print the policy digest (equal to the receipt's `policy_digest`) and exceptions expiring within `n` days (default 14). Exit 2 on an invalid or expired entry. |
-| `init-exception --rule <id> --path <p> --owner <o> --reason <r> --review <ref> [--days <n>] [--write]` | Print a validated `[[exceptions]]` entry expiring in `n` days (default 30); `--write` appends it to the exceptions file. |
-| `prune-exceptions [--write]` | List expired exceptions; `--write` removes them from the exceptions file. |
+| `init-exception --rule <id> --path <p> --owner <o> --reason <r> --review <ref> [--days <n>] [--write]` | Print a validated `[[exceptions]]` entry expiring in `n` days (default 30); `--write` appends it to the exceptions file, atomically, only if the resulting file passes the gate's exceptions check (exit 2 otherwise, file unchanged). |
+| `prune-exceptions [--write]` | List expired exceptions; `--write` removes them from the exceptions file atomically. |
 
 ```bash
 titania-check init-exception --rule BYPASS_ALLOW_ATTR --path src/ffi.rs \
@@ -135,21 +135,28 @@ titania-check policy-audit --warn-days 30
 
 ### Working with reports
 
-These commands read Report JSON written by `aggregate --emit json`. Each
-input must be a Titania report (an object with a `Pass`, `Reject`,
-`PolicyError` or `InputError` variant); anything else is exit 3.
+These commands read Report JSON written by `aggregate --emit json` (or by
+`merge`, `filter` or `baseline check`). Each input to `diff`, `stats`,
+`filter`, `merge`, `trend` and `baseline` must be a Titania report: an
+object with a `Pass`, `Reject`, `PolicyError` or `InputError` variant and
+that variant's fields (`per_lane` for Pass; `code_findings`,
+`gate_failures` and `per_lane` for Reject; `diagnostics` for the error
+variants), each with the right JSON type. Anything else, invalid JSON
+included, is exit 3 with a `not a Titania report` message that names the
+file. `verify-receipt` differs: input that is not JSON is exit 3, but JSON
+that is not a Pass report (such as `{}`) is an invalid receipt, exit 1.
 
 | Command | What it does |
 |---|---|
-| `diff <base.json> <curr.json> [--fail-on-regression]` | Added, resolved and unchanged findings and gate failures. Exit 1 on a regression when `--fail-on-regression` is set. |
+| `diff <base.json> <curr.json> [--fail-on-regression]` | Added, resolved and unchanged findings and gate failures. A new finding, a new gate failure or a more severe variant (Pass, Reject, PolicyError, InputError) is a regression. Exit 1 on a regression when `--fail-on-regression` is set. |
 | `stats <report.json>` | Finding counts by rule, lane and file, plus each lane's status. |
 | `filter <report.json> [--rule <prefix>] [--lane <lane>] [--file <prefix>] [--effect <effect>]` | Keep only matching findings. |
 | `merge <report.json>...` | Combine shard or multi-workspace reports; the most severe variant wins and duplicate findings collapse. |
 | `trend <report.json>...` | Finding counts across an ordered series, with deltas and recurring rules. |
 | `baseline create <report.json>` | Write a digest-sealed baseline of the current findings. |
-| `baseline check <baseline.json> <report.json> [--fail-on-new]` | Report only findings that are not in the baseline. Exit 1 on new findings when `--fail-on-new` is set. |
+| `baseline check <baseline.json> <report.json> [--fail-on-new]` | Report only findings that are not in the baseline. With `--fail-on-new`, exit by the emitted variant: 1 for a Reject (new findings or remaining gate failures), 2 for PolicyError, 3 for InputError. |
 | `baseline ratchet <baseline.json> <report.json>` | Drop baseline entries that are fixed. A ratchet never adds entries. |
-| `verify-receipt <report.json> [--expect-policy-digest <hex>] [--expect-source-digest <hex>] [--expect-toolchain-digest <hex>]` | Check a Pass receipt's structure, digests, clean lanes and lane coverage for its scope. Exit 1 when invalid. |
+| `verify-receipt <report.json> [--expect-policy-digest <hex>] [--expect-source-digest <hex>] [--expect-toolchain-digest <hex>]` | Check a Pass receipt's structure, digests, clean lanes and lane coverage for its scope, and that the report carries no findings, gate failures or failing `per_lane` outcomes. Exit 1 when invalid, including JSON that is not a Pass report; exit 3 when the input is not JSON. |
 
 `diff` and `trend` emit `human` (default), `json` or `markdown`. `stats`,
 `list-rules`, `policy-audit`, `prune-exceptions`, `verify-receipt` and
