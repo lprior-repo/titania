@@ -11,6 +11,24 @@ pub struct SharedState {
 }
 "#;
 
+const FIXTURE_ARC_MUTEX_NESTED_GENERIC: &str = r#"
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex};
+
+pub struct Registry {
+    pub slots: Option<Vec<HashMap<String, Arc<Mutex<u8>>>>>,
+}
+"#;
+
+const FIXTURE_SIBLING_TYPE_ARGS_BOTH_HIT: &str = r#"
+use std::error::Error;
+use std::sync::{Arc, Mutex};
+
+pub struct Outcome {
+    pub value: Result<Arc<Mutex<u8>>, Box<dyn Error>>,
+}
+"#;
+
 const FIXTURE_ARC_RWLOCK_SIGNATURE: &str = r#"
 use std::sync::{Arc, RwLock};
 
@@ -322,6 +340,23 @@ fn ownership_and_ai_slop_lints_are_registered_by_cargo_dylint() {
 fn ownership_arc_mutex_detects_struct_field() {
     let output = run_dylint_on_fixture("arc_mutex_field", FIXTURE_ARC_MUTEX_FIELD);
     assert_dylint_rejects(&output, "OWNERSHIP_ARC_MUTEX", "Arc<Mutex<T>> struct field");
+}
+
+#[test]
+fn ownership_arc_mutex_detects_deeply_nested_generic_field() {
+    let output = run_dylint_on_fixture("arc_mutex_nested", FIXTURE_ARC_MUTEX_NESTED_GENERIC);
+    assert_dylint_rejects(
+        &output,
+        "OWNERSHIP_ARC_MUTEX",
+        "Arc<Mutex<T>> nested in Option<Vec<HashMap<_, _>>>",
+    );
+}
+
+#[test]
+fn ownership_type_walk_reports_every_sibling_type_argument() {
+    let output = run_dylint_on_fixture("sibling_both_hit", FIXTURE_SIBLING_TYPE_ARGS_BOTH_HIT);
+    assert_dylint_rejects(&output, "OWNERSHIP_ARC_MUTEX", "Arc<Mutex<T>> in Result Ok arm");
+    assert_dylint_rejects(&output, "AI_LAZY_BOX_DYN_ERROR", "Box<dyn Error> in Result Err arm");
 }
 
 #[test]

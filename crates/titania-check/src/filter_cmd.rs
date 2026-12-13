@@ -1,4 +1,4 @@
-use std::fs;
+use std::{fmt, fs};
 
 use serde_json::Value;
 use titania_output::filter::{ReportFilter, filter_report_json};
@@ -6,17 +6,48 @@ use titania_output::filter::{ReportFilter, filter_report_json};
 use crate::{
     CliDisposition, EXIT_PASS,
     args::{EmitFormat, FilterOptions},
+    report_io::read_report,
 };
 
-pub(crate) fn run(options: &FilterOptions) -> CliDisposition {
-    let raw = match fs::read_to_string(&options.report) {
-        Ok(text) => text,
-        Err(error) => {
-            return CliDisposition::input_error(format!(
-                "InputError: cannot read report {}: {error}",
-                options.report.display()
-            ));
+#[derive(Debug)]
+pub(crate) enum RenderValueError {
+    Json(serde_json::Error),
+    Sarif(serde_json::Error),
+    CodeClimate(serde_json::Error),
+}
+
+impl RenderValueError {
+    const fn target(&self) -> &'static str {
+        match self {
+            Self::Json(_) => "JSON",
+            Self::Sarif(_) => "SARIF",
+            Self::CodeClimate(_) => "CodeClimate JSON",
         }
+    }
+
+    const fn cause(&self) -> &serde_json::Error {
+        match self {
+            Self::Json(error) | Self::Sarif(error) | Self::CodeClimate(error) => error,
+        }
+    }
+}
+
+impl fmt::Display for RenderValueError {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(formatter, "InternalError: cannot serialize {}: {}", self.target(), self.cause())
+    }
+}
+
+impl std::error::Error for RenderValueError {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        Some(self.cause())
+    }
+}
+
+pub(crate) fn run(options: &FilterOptions) -> CliDisposition {
+    let raw = match read_report(&options.report) {
+        Ok(text) => text,
+        Err(error) => return CliDisposition::input_error(error.to_string()),
     };
     let filter = ReportFilter {
         rule: options.rule.clone(),
@@ -38,7 +69,7 @@ pub(crate) fn emit_value(
 ) -> CliDisposition {
     let rendered = match render_value(value, emit) {
         Ok(text) => text,
-        Err(error) => return CliDisposition::internal_error(error),
+        Err(error) => return CliDisposition::internal_error(error.to_string()),
     };
     if let Some(path) = out {
         return write_output_file(path, &rendered);
@@ -56,10 +87,11 @@ fn write_output_file(path: &std::path::Path, content: &str) -> CliDisposition {
     CliDisposition::silent(EXIT_PASS)
 }
 
-pub(crate) fn render_value(value: &Value, emit: EmitFormat) -> Result<String, String> {
+pub(crate) fn render_value(value: &Value, emit: EmitFormat) -> Result<String, RenderValueError> {
     match emit {
-        EmitFormat::Json | EmitFormat::Human => serde_json::to_string_pretty(value)
-            .map_err(|error| format!("InternalError: cannot serialize JSON: {error}")),
+        EmitFormat::Json | EmitFormat::Human => {
+            serde_json::to_string_pretty(value).map_err(RenderValueError::Json)
+        }
         EmitFormat::Sarif => render_sarif_value(value),
         EmitFormat::Github => Ok(titania_output::github::render_github_value(value)),
         EmitFormat::Junit => Ok(titania_output::junit::render_junit_value(value)),
@@ -71,14 +103,12 @@ pub(crate) fn render_value(value: &Value, emit: EmitFormat) -> Result<String, St
     }
 }
 
-fn render_sarif_value(value: &Value) -> Result<String, String> {
+fn render_sarif_value(value: &Value) -> Result<String, RenderValueError> {
     let log = titania_output::sarif::build_sarif_log(value, env!("CARGO_PKG_VERSION"));
-    serde_json::to_string_pretty(&log)
-        .map_err(|error| format!("InternalError: cannot serialize SARIF: {error}"))
+    serde_json::to_string_pretty(&log).map_err(RenderValueError::Sarif)
 }
 
-fn render_codeclimate_value(value: &Value) -> Result<String, String> {
+fn render_codeclimate_value(value: &Value) -> Result<String, RenderValueError> {
     let issues = titania_output::codeclimate::build_codeclimate_issues(value);
-    serde_json::to_string_pretty(&issues)
-        .map_err(|error| format!("InternalError: cannot serialize CodeClimate JSON: {error}"))
+    serde_json::to_string_pretty(&issues).map_err(RenderValueError::CodeClimate)
 }

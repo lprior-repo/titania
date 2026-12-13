@@ -1,4 +1,7 @@
-use std::path::{Path, PathBuf};
+use std::{
+    ops::ControlFlow,
+    path::{Path, PathBuf},
+};
 
 use crate::{OutputComponent, OutputError};
 use titania_core::GateScope;
@@ -336,28 +339,59 @@ fn dylint_metadata_names_titania(document: &toml_edit::DocumentMut) -> bool {
         .is_some_and(dylint_item_names_titania)
 }
 
-fn dylint_item_names_titania(item: &toml_edit::Item) -> bool {
-    if let Some(value) = item.as_value() {
-        return dylint_value_names_titania(value);
-    }
-    if let Some(table) = item.as_table_like() {
-        return table.iter().any(|(_, entry)| dylint_item_names_titania(entry));
-    }
-    item.as_array_of_tables().is_some_and(|tables| {
-        tables.iter().any(|table| table.iter().any(|(_, entry)| dylint_item_names_titania(entry)))
-    })
+const MAX_DYLINT_METADATA_NODES: usize = 4096;
+
+#[derive(Clone, Copy)]
+enum TomlNode<'a> {
+    Item(&'a toml_edit::Item),
+    Value(&'a toml_edit::Value),
 }
 
-fn dylint_value_names_titania(value: &toml_edit::Value) -> bool {
+fn dylint_item_names_titania(root: &toml_edit::Item) -> bool {
+    let mut pending = vec![TomlNode::Item(root)];
+    let outcome = (0..MAX_DYLINT_METADATA_NODES).try_for_each(|_| match pending.pop() {
+        None => ControlFlow::Break(false),
+        Some(node) if toml_node_names_titania(node, &mut pending) => ControlFlow::Break(true),
+        Some(_) => ControlFlow::Continue(()),
+    });
+    matches!(outcome, ControlFlow::Break(true))
+}
+
+fn toml_node_names_titania<'a>(node: TomlNode<'a>, pending: &mut Vec<TomlNode<'a>>) -> bool {
+    match node {
+        TomlNode::Item(item) => expand_toml_item(item, pending),
+        TomlNode::Value(value) => expand_toml_value(value, pending),
+    }
+}
+
+fn expand_toml_item<'a>(item: &'a toml_edit::Item, pending: &mut Vec<TomlNode<'a>>) -> bool {
+    if let Some(value) = item.as_value() {
+        return expand_toml_value(value, pending);
+    }
+    if let Some(table) = item.as_table_like() {
+        pending.extend(table.iter().map(|(_, entry)| TomlNode::Item(entry)));
+        return false;
+    }
+    if let Some(tables) = item.as_array_of_tables() {
+        pending.extend(
+            tables.iter().flat_map(toml_edit::Table::iter).map(|(_, entry)| TomlNode::Item(entry)),
+        );
+    }
+    false
+}
+
+fn expand_toml_value<'a>(value: &'a toml_edit::Value, pending: &mut Vec<TomlNode<'a>>) -> bool {
     if let Some(text) = value.as_str() {
         return text_names_titania_dylint(text);
     }
     if let Some(array) = value.as_array() {
-        return array.iter().any(dylint_value_names_titania);
+        pending.extend(array.iter().map(TomlNode::Value));
+        return false;
     }
-    value
-        .as_inline_table()
-        .is_some_and(|table| table.iter().any(|(_, entry)| dylint_value_names_titania(entry)))
+    if let Some(table) = value.as_inline_table() {
+        pending.extend(table.iter().map(|(_, entry)| TomlNode::Value(entry)));
+    }
+    false
 }
 
 fn text_names_titania_dylint(text: &str) -> bool {
@@ -615,6 +649,57 @@ members = ["crates/foo"]
         let manifest = r#"
 [dependencies]
 titania-dylint = { path = "crates/titania-dylint" }
+"#;
+        assert!(!manifest_names_titania_dylint(manifest));
+    }
+
+    #[test]
+    fn metadata_array_of_tables_naming_titania_is_detected() {
+        let manifest = r#"
+[[workspace.metadata.dylint.libraries]]
+path = "crates/unrelated-lint"
+
+[[workspace.metadata.dylint.libraries]]
+path = "crates/titania-dylint"
+"#;
+        assert!(manifest_names_titania_dylint(manifest));
+    }
+
+    #[test]
+    fn metadata_array_of_tables_without_titania_is_rejected() {
+        let manifest = r#"
+[[workspace.metadata.dylint.libraries]]
+path = "crates/unrelated-lint"
+
+[[workspace.metadata.dylint.libraries]]
+git = "https://example.invalid/other-lint"
+"#;
+        assert!(!manifest_names_titania_dylint(manifest));
+    }
+
+    #[test]
+    fn metadata_plain_string_array_naming_titania_library_file_is_detected() {
+        let manifest = r#"
+[workspace.metadata.dylint]
+libraries = ["target/unrelated.so", "target/release/libtitania_dylint.so"]
+"#;
+        assert!(manifest_names_titania_dylint(manifest));
+    }
+
+    #[test]
+    fn metadata_nested_inline_values_naming_titania_are_detected() {
+        let manifest = r#"
+[workspace.metadata.dylint]
+libraries = [[{ pattern = ["other", { path = "crates/titania_dylint" }] }]]
+"#;
+        assert!(manifest_names_titania_dylint(manifest));
+    }
+
+    #[test]
+    fn metadata_nested_inline_values_without_titania_are_rejected() {
+        let manifest = r#"
+[workspace.metadata.dylint]
+libraries = [[{ pattern = ["other", { path = "crates/titania-dylint-extra" }] }], 7, true]
 "#;
         assert!(!manifest_names_titania_dylint(manifest));
     }

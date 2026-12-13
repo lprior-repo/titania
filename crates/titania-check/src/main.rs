@@ -23,6 +23,8 @@ pub mod merge_cmd;
 pub mod moon;
 pub mod policy_audit;
 pub mod prune_cmd;
+pub mod report_io;
+pub mod report_render;
 pub mod stats_cmd;
 pub mod trend_cmd;
 pub mod verify_receipt_cmd;
@@ -314,9 +316,9 @@ fn report_with_opts(
     emit: args::EmitFormat,
     out: Option<&std::path::PathBuf>,
 ) -> CliDisposition {
-    let stdout = match render_report_payload(report, emit) {
+    let stdout = match report_render::render_report_payload(report, emit) {
         Ok(text) => text,
-        Err(error) => return CliDisposition::internal_error(error),
+        Err(error) => return CliDisposition::internal_error(error.to_string()),
     };
 
     if let Some(path) = out {
@@ -455,40 +457,6 @@ fn write_stderr_line(text: &str) -> io::Result<()> {
     let mut stderr = io::stderr().lock();
     stderr.write_all(text.as_bytes())?;
     stderr.write_all(b"\n")
-}
-
-fn render_report_payload(
-    report: &aggregate::ReportJson,
-    emit: args::EmitFormat,
-) -> Result<String, String> {
-    match emit {
-        args::EmitFormat::Human => Ok(report.render_human()),
-        args::EmitFormat::Json => Ok(report.json().to_owned()),
-        args::EmitFormat::Sarif => report
-            .render_sarif()
-            .map_err(|error| format!("InternalError: cannot render SARIF output: {error}")),
-        args::EmitFormat::Github => report
-            .render_github()
-            .map_err(|error| format!("InternalError: cannot render GitHub annotations: {error}")),
-        args::EmitFormat::Junit => report
-            .render_junit()
-            .map_err(|error| format!("InternalError: cannot render JUnit XML: {error}")),
-        args::EmitFormat::Markdown => report
-            .render_markdown()
-            .map_err(|error| format!("InternalError: cannot render Markdown output: {error}")),
-        args::EmitFormat::CodeClimate => report
-            .render_codeclimate()
-            .map_err(|error| format!("InternalError: cannot render CodeClimate output: {error}")),
-        args::EmitFormat::Checkstyle => report
-            .render_checkstyle()
-            .map_err(|error| format!("InternalError: cannot render Checkstyle XML: {error}")),
-        args::EmitFormat::Csv => report
-            .render_csv()
-            .map_err(|error| format!("InternalError: cannot render CSV output: {error}")),
-        args::EmitFormat::Html => report
-            .render_html()
-            .map_err(|error| format!("InternalError: cannot render HTML output: {error}")),
-    }
 }
 
 fn list_rules(options: &args::ListRulesOptions) -> CliDisposition {
