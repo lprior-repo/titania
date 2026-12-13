@@ -1,4 +1,4 @@
-use std::ops::ControlFlow;
+use std::{collections::HashSet, ops::ControlFlow};
 
 use rustc_errors::DiagDecorator;
 use rustc_hir::{
@@ -46,6 +46,12 @@ declare_lint! {
     "AI_SILENT_RESULT_DROP: do not silently discard a Result with `let _ = ...`; handle or propagate the error"
 }
 
+declare_lint! {
+    pub OWNERSHIP_TYPE_TOO_LARGE,
+    Forbid,
+    "OWNERSHIP_TYPE_TOO_LARGE: type has too many nested types for the bounded ownership walk; split it into smaller named types"
+}
+
 #[derive(Default)]
 struct OwnershipSurface {
     test_module_depth: usize,
@@ -59,6 +65,7 @@ impl_lint_pass!(OwnershipSurface => [
     OWNERSHIP_CLONE_ON_COPY,
     AI_LAZY_BOX_DYN_ERROR,
     AI_SILENT_RESULT_DROP,
+    OWNERSHIP_TYPE_TOO_LARGE,
 ]);
 
 pub(crate) fn register(lint_store: &mut LintStore) {
@@ -69,6 +76,7 @@ pub(crate) fn register(lint_store: &mut LintStore) {
         OWNERSHIP_CLONE_ON_COPY,
         AI_LAZY_BOX_DYN_ERROR,
         AI_SILENT_RESULT_DROP,
+        OWNERSHIP_TYPE_TOO_LARGE,
     ]);
     lint_store.register_late_pass(|_| Box::new(OwnershipSurface::default()));
 }
@@ -208,34 +216,78 @@ enum TypeVisit<'tcx> {
     Descend(Vec<Ty<'tcx>>),
 }
 
-type TypeWalk<'tcx> = (Vec<Ty<'tcx>>, Vec<DisallowedTypeHit>);
+enum TypeWalkOutcome {
+    Complete(Vec<DisallowedTypeHit>),
+    Exhausted(Vec<DisallowedTypeHit>),
+}
+
+struct TypeWalk<'tcx> {
+    pending: Vec<Ty<'tcx>>,
+    visited: HashSet<Ty<'tcx>>,
+    hits: Vec<DisallowedTypeHit>,
+}
+
+impl<'tcx> TypeWalk<'tcx> {
+    fn start(ty: Ty<'tcx>) -> Self {
+        Self { pending: vec![ty], visited: HashSet::new(), hits: Vec::new() }
+    }
+
+    fn has_unvisited_work(&self) -> bool {
+        self.pending.iter().any(|ty| !self.visited.contains(ty))
+    }
+}
+
+fn finish_type_walk(walk: TypeWalk<'_>) -> TypeWalkOutcome {
+    if walk.has_unvisited_work() {
+        return TypeWalkOutcome::Exhausted(walk.hits);
+    }
+    TypeWalkOutcome::Complete(walk.hits)
+}
 
 fn check_disallowed_type<'tcx>(cx: &LateContext<'tcx>, ty: Ty<'tcx>, span: Span) {
-    for hit in disallowed_type_hits(cx, ty) {
+    match disallowed_type_hits(cx, ty) {
+        TypeWalkOutcome::Complete(hits) => emit_disallowed_types(cx, hits, span),
+        TypeWalkOutcome::Exhausted(hits) => {
+            emit_disallowed_types(cx, hits, span);
+            emit_type_too_large(cx, span);
+        }
+    }
+}
+
+fn emit_disallowed_types(cx: &LateContext<'_>, hits: Vec<DisallowedTypeHit>, span: Span) {
+    for hit in hits {
         emit_disallowed_type(cx, hit, span);
     }
 }
 
-fn disallowed_type_hits<'tcx>(cx: &LateContext<'tcx>, ty: Ty<'tcx>) -> Vec<DisallowedTypeHit> {
+fn disallowed_type_hits<'tcx>(cx: &LateContext<'tcx>, ty: Ty<'tcx>) -> TypeWalkOutcome {
     let walk = (0..MAX_TYPE_WALK_NODES)
-        .try_fold((vec![ty], Vec::new()), |state, _| walk_type_step(cx, state));
+        .try_fold(TypeWalk::start(ty), |state, _| walk_type_step(cx, state));
     match walk {
-        ControlFlow::Break(hits) | ControlFlow::Continue((_, hits)) => hits,
+        ControlFlow::Break(hits) => TypeWalkOutcome::Complete(hits),
+        ControlFlow::Continue(state) => finish_type_walk(state),
     }
 }
 
 fn walk_type_step<'tcx>(
     cx: &LateContext<'tcx>,
-    (mut pending, mut hits): TypeWalk<'tcx>,
+    mut walk: TypeWalk<'tcx>,
 ) -> ControlFlow<Vec<DisallowedTypeHit>, TypeWalk<'tcx>> {
-    let Some(current) = pending.pop() else {
-        return ControlFlow::Break(hits);
+    let Some(current) = walk.pending.pop() else {
+        return ControlFlow::Break(walk.hits);
     };
-    match visit_type(cx, current) {
-        TypeVisit::Hit(hit) => hits.push(hit),
-        TypeVisit::Descend(children) => pending.extend(children.into_iter().rev()),
+    if !walk.visited.insert(current) {
+        return ControlFlow::Continue(walk);
     }
-    ControlFlow::Continue((pending, hits))
+    match visit_type(cx, current) {
+        TypeVisit::Hit(hit) => walk.hits.push(hit),
+        TypeVisit::Descend(children) => {
+            let visited = &walk.visited;
+            walk.pending
+                .extend(children.into_iter().rev().filter(|child| !visited.contains(child)));
+        }
+    }
+    ControlFlow::Continue(walk)
 }
 
 fn visit_type<'tcx>(cx: &LateContext<'tcx>, ty: Ty<'tcx>) -> TypeVisit<'tcx> {
@@ -392,6 +444,20 @@ fn emit_box_dyn_error(cx: &LateContext<'_>, span: Span) {
                     "AI_LAZY_BOX_DYN_ERROR: type-erased Box<dyn Error> is forbidden in domain signatures",
                 )
                 .help("define a concrete typed error enum (e.g., via thiserror)");
+        }),
+    );
+}
+
+fn emit_type_too_large(cx: &LateContext<'_>, span: Span) {
+    cx.emit_span_lint(
+        OWNERSHIP_TYPE_TOO_LARGE,
+        span,
+        DiagDecorator(|diag| {
+            let _decorated = diag
+                .primary_message(format!(
+                    "OWNERSHIP_TYPE_TOO_LARGE: type too large to analyse; the ownership walk stopped after {MAX_TYPE_WALK_NODES} type nodes with nested types left unchecked"
+                ))
+                .help("split the type into smaller named types so every nested type can be checked");
         }),
     );
 }
