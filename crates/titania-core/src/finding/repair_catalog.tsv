@@ -64,6 +64,8 @@ DENY_MULTIPLE_VERSIONS	deny	Informational	RequiresHumanReview	duplicate crate ve
 DENY_UNKNOWN_REGISTRY	deny	Reject	RequiresHumanReview	unknown registry source	Rejects dependencies from unknown registries.
 DENY_UNKNOWN_GIT	deny	Reject	RequiresHumanReview	unknown git source	Rejects dependencies from unknown git sources.
 DENY_UNKNOWN	deny	Reject	RequiresHumanReview	unmapped cargo-deny code	Reports unmapped cargo-deny diagnostics.
+DENY_WILDCARD_DEPENDENCY	deny	Reject	RequiresHumanReview	wildcard dependency version	Rejects dependencies declared with wildcard versions.
+DENY_MALFORMED_OUTPUT	deny	Reject	RequiresHumanReview	malformed cargo-deny JSON output	Reports malformed cargo-deny JSON output lines.
 DENY_INFRA_FAILURE	deny	Reject	RequiresHumanReview	cargo-deny infrastructure failure	Reports cargo-deny infrastructure failures.
 FORBIDDEN_001	forbidden-scan	Reject	RequiresHumanReview	panic/unwrap/expect/todo/unimplemented/dbg	Rejects configured forbidden source tokens.
 CLIPPY_UNKNOWN	clippy	Reject	RequiresHumanReview	unknown clippy diagnostic	Fallback for unknown clippy diagnostics.

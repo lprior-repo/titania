@@ -49,6 +49,8 @@ pub struct Finding {
     message: String,
     repair: RepairHint,
     span: Option<FindingSpan>,
+    dependency: Option<DependencyRef>,
+    informational: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -57,6 +59,29 @@ pub struct FindingSpan {
     pub col_start: u32,
     pub line_end: u32,
     pub col_end: u32,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DependencyRef {
+    name: String,
+    version: String,
+}
+
+impl DependencyRef {
+    #[must_use]
+    pub const fn new(name: String, version: String) -> Self {
+        Self { name, version }
+    }
+
+    #[must_use]
+    pub fn name(&self) -> &str {
+        &self.name
+    }
+
+    #[must_use]
+    pub fn version(&self) -> &str {
+        &self.version
+    }
 }
 
 impl Finding {
@@ -68,7 +93,16 @@ impl Finding {
         message: impl Into<String>,
     ) -> Self {
         let repair = titania_core::RepairHint::for_rule(rule.as_str());
-        Self { rule, path: path.into(), line, message: message.into(), repair, span: None }
+        Self {
+            rule,
+            path: path.into(),
+            line,
+            message: message.into(),
+            repair,
+            span: None,
+            dependency: None,
+            informational: false,
+        }
     }
 
     #[must_use]
@@ -84,8 +118,30 @@ impl Finding {
     }
 
     #[must_use]
+    pub fn with_dependency(mut self, dependency: DependencyRef) -> Self {
+        self.dependency = Some(dependency);
+        self
+    }
+
+    #[must_use]
     pub const fn span(&self) -> Option<FindingSpan> {
         self.span
+    }
+
+    #[must_use]
+    pub const fn with_informational(mut self, informational: bool) -> Self {
+        self.informational = informational;
+        self
+    }
+
+    #[must_use]
+    pub const fn dependency(&self) -> Option<&DependencyRef> {
+        self.dependency.as_ref()
+    }
+
+    #[must_use]
+    pub const fn is_informational(&self) -> bool {
+        self.informational
     }
 
     #[must_use]

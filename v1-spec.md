@@ -249,7 +249,7 @@ normalizes their output into typed `Finding` values:
 |---|---|---|---|
 | clippy | `CLIPPY_*` | `CLIPPY_UNWRAP_USED`, `CLIPPY_INDEXING_SLICING` | Parse `--message-format=json`, map `clippy::` lint name to uppercase rule ID |
 | rustc / rustdoc (via cargo clippy) | `RUSTC_*`, `RUSTDOC_*` | `RUSTC_DEAD_CODE`, `RUSTC_E0308`, `RUSTC_ERROR`, `RUSTDOC_BARE_URLS` | Same JSON stream; non-clippy lint names and compile error codes map to uppercase rule IDs; unrecognized codes map to `RUSTC_UNKNOWN`; diagnostics without a code at error level map to `RUSTC_ERROR`; malformed JSON lines add a `CLIPPY_MALFORMED_OUTPUT` finding |
-| cargo-deny | `DENY_*` | `DENY_ADVISORY`, `DENY_LICENSE`, `DENY_BANNED_CRATE` | Parse cargo-deny JSON output, map check type to rule ID |
+| cargo-deny | `DENY_*` | `DENY_ADVISORY`, `DENY_LICENSE`, `DENY_BANNED_CRATE`, `DENY_WILDCARD_DEPENDENCY`, `DENY_MALFORMED_OUTPUT` | Parse cargo-deny JSON output, map `fields.code` to rule ID; `warning` severity is informational; unmapped codes are `DENY_UNKNOWN`; malformed JSON lines add `DENY_MALFORMED_OUTPUT` |
 | ast-grep | (as defined in §6) | `BOUNDED_EXECUTION_UNBOUNDED_LOOP`, `BYPASS_ALLOW_ATTR` | Native detectors construct typed findings directly; no external ast-grep process or JSON output is involved |
 | dylint | (as defined in §7) | `BYPASS_PUB_ALLOW`, `FUNC_UNWRAP_USED`, `HOLZMAN_PANIC_ASSERT` | Parse Dylint/rustc diagnostics and construct typed findings |
 | panic-scan | compatibility artifact | — | Emit clean evidence; no Rust text policy scan |

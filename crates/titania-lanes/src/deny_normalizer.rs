@@ -1,7 +1,7 @@
 use serde_json::Value;
 use titania_core::LaneFailure;
 
-use crate::{Finding, LaneReport, RuleId};
+use crate::{DependencyRef, Finding, LaneReport, RuleId};
 
 const TOOL: &str = "cargo-deny";
 const RULE_ADVISORY: &str = "DENY_ADVISORY";
@@ -11,13 +11,15 @@ const RULE_MULTIPLE: &str = "DENY_MULTIPLE_VERSIONS";
 const RULE_UNKNOWN_REGISTRY: &str = "DENY_UNKNOWN_REGISTRY";
 const RULE_UNKNOWN_GIT: &str = "DENY_UNKNOWN_GIT";
 const RULE_UNKNOWN: &str = "DENY_UNKNOWN";
+const RULE_WILDCARD: &str = "DENY_WILDCARD_DEPENDENCY";
+const RULE_MALFORMED: &str = "DENY_MALFORMED_OUTPUT";
 const RULE_INFRA: &str = "DENY_INFRA_FAILURE";
 
 #[derive(Debug, Clone)]
 pub enum DenyNormalization {
     Findings(LaneReport),
-    SuspiciousFailure(LaneFailure),
-    InfraFailure { failure: LaneFailure, report: LaneReport },
+    SuspiciousFailure(LaneFailure, LaneReport),
+    InfraFailure(LaneFailure, LaneReport),
 }
 
 impl DenyNormalization {
@@ -28,10 +30,7 @@ impl DenyNormalization {
 
     #[must_use]
     pub fn findings(&self) -> &[Finding] {
-        match self {
-            Self::Findings(report) | Self::InfraFailure { report, .. } => report.findings(),
-            Self::SuspiciousFailure(_) => &[],
-        }
+        self.report().findings()
     }
 
     #[must_use]
@@ -42,8 +41,8 @@ impl DenyNormalization {
     #[must_use]
     pub fn render(&self) -> String {
         match self {
-            Self::Findings(report) | Self::InfraFailure { report, .. } => report.render(),
-            Self::SuspiciousFailure(failure) => format!("{TOOL}: {failure:?}\n"),
+            Self::SuspiciousFailure(failure, report) => suspicious_render(failure, report),
+            Self::Findings(report) | Self::InfraFailure(_, report) => report.render(),
         }
     }
 
@@ -51,9 +50,43 @@ impl DenyNormalization {
     pub const fn failure(&self) -> Option<&LaneFailure> {
         match self {
             Self::Findings(_) => None,
-            Self::SuspiciousFailure(failure) | Self::InfraFailure { failure, .. } => Some(failure),
+            Self::SuspiciousFailure(failure, _) | Self::InfraFailure(failure, _) => Some(failure),
         }
     }
+
+    #[must_use]
+    pub fn gate_report(&self) -> LaneReport {
+        let mut report = self.report().clone();
+        report.extend_finding(self.malformed_finding());
+        report
+    }
+
+    fn malformed_finding(&self) -> Option<Finding> {
+        match self {
+            Self::SuspiciousFailure(failure, _) => malformed_finding(failure),
+            Self::Findings(_) | Self::InfraFailure(..) => None,
+        }
+    }
+
+    const fn report(&self) -> &LaneReport {
+        match self {
+            Self::Findings(report)
+            | Self::SuspiciousFailure(_, report)
+            | Self::InfraFailure(_, report) => report,
+        }
+    }
+}
+
+fn malformed_finding(failure: &LaneFailure) -> Option<Finding> {
+    let LaneFailure::Suspicious { evidence, .. } = failure else {
+        return None;
+    };
+    let rule = RuleId::new(RULE_MALFORMED).ok()?;
+    Some(Finding::new(rule, TOOL, 0, evidence.clone()))
+}
+
+fn suspicious_render(failure: &LaneFailure, report: &LaneReport) -> String {
+    format!("{TOOL}: {failure:?}\n{}", report.render())
 }
 
 #[must_use]
@@ -63,13 +96,13 @@ pub fn normalize_deny_json(input: &str) -> DenyNormalization {
 
 #[must_use]
 pub fn deny_missing_binary() -> DenyNormalization {
-    DenyNormalization::InfraFailure {
-        failure: LaneFailure::Infra {
+    DenyNormalization::InfraFailure(
+        LaneFailure::Infra {
             tool: TOOL.to_owned(),
             reason: String::from("cargo-deny binary is unavailable"),
         },
-        report: single_finding_report(RULE_INFRA, TOOL, 0, "cargo-deny binary is unavailable"),
-    }
+        single_finding_report(RULE_INFRA, TOOL, 0, "cargo-deny binary is unavailable"),
+    )
 }
 
 #[derive(Debug, Default)]
@@ -89,9 +122,14 @@ impl NormalizerState {
     fn feed_json(mut self, line: &str) -> Self {
         match serde_json::from_str::<Value>(line) {
             Ok(value) => self.record_value(&value),
-            Err(_) => self.malformed_lines = self.malformed_lines.saturating_add(1),
+            Err(_) => self.record_unparsed(line),
         }
         self
+    }
+
+    fn record_unparsed(&mut self, line: &str) {
+        let counted = usize::from(line.starts_with('{'));
+        self.malformed_lines = self.malformed_lines.saturating_add(counted);
     }
 
     fn record_value(&mut self, value: &Value) {
@@ -100,19 +138,20 @@ impl NormalizerState {
     }
 
     fn finish(self) -> DenyNormalization {
-        suspicious_candidate(self.report.is_clean(), self.malformed_lines).map_or_else(
-            || DenyNormalization::Findings(self.report),
-            DenyNormalization::SuspiciousFailure,
-        )
+        let Self { report, malformed_lines } = self;
+        match suspicious_candidate(malformed_lines) {
+            Some(failure) => DenyNormalization::SuspiciousFailure(failure, report),
+            None => DenyNormalization::Findings(report),
+        }
     }
 }
 
 #[derive(Debug)]
 struct DenyDiagnostic {
     rule: RuleId,
-    path: String,
-    line: u32,
     message: String,
+    dependency: Option<DependencyRef>,
+    informational: bool,
 }
 
 impl DenyDiagnostic {
@@ -120,13 +159,19 @@ impl DenyDiagnostic {
         let fields = diagnostic_fields(value)?;
         reportable_severity(fields).then_some(())?;
         let message = diagnostic_message(fields);
-        let rule = rule_for_diagnostic(fields, &message)?;
-        let (path, line) = diagnostic_location(fields);
-        Some(Self { rule, path, line, message })
+        let rule = rule_for_diagnostic(fields)?;
+        let dependency = diagnostic_dependency(fields);
+        let informational = is_warning(fields);
+        Some(Self { rule, message, dependency, informational })
     }
 
     fn into_finding(self) -> Finding {
-        Finding::new(self.rule, self.path, self.line, self.message)
+        let finding =
+            Finding::new(self.rule, TOOL, 0, self.message).with_informational(self.informational);
+        match self.dependency {
+            Some(dependency) => finding.with_dependency(dependency),
+            None => finding,
+        }
     }
 }
 
@@ -140,6 +185,10 @@ fn reportable_severity(fields: &Value) -> bool {
     matches!(fields.get("severity").and_then(Value::as_str), Some("warning" | "error"))
 }
 
+fn is_warning(fields: &Value) -> bool {
+    fields.get("severity").and_then(Value::as_str) == Some("warning")
+}
+
 fn diagnostic_message(fields: &Value) -> String {
     fields
         .get("message")
@@ -150,68 +199,88 @@ fn diagnostic_message(fields: &Value) -> String {
         .to_owned()
 }
 
-fn rule_for_diagnostic(fields: &Value, message: &str) -> Option<RuleId> {
+fn rule_for_diagnostic(fields: &Value) -> Option<RuleId> {
     let code = fields.get("code").and_then(Value::as_str);
-    let Ok(rule) = RuleId::new(rule_name(code, message)) else {
-        return None;
-    };
-    Some(rule)
+    RuleId::new(rule_name(code, fields)).ok()
 }
 
-fn rule_name(code: Option<&str>, message: &str) -> &'static str {
+fn rule_name(code: Option<&str>, fields: &Value) -> &'static str {
     match code {
         Some("vulnerability" | "notice" | "unmaintained" | "unsound" | "yanked") => RULE_ADVISORY,
-        Some("rejected" | "unlicensed") => RULE_LICENSE,
-        Some("banned") => RULE_BANNED,
+        Some("rejected" | "unlicensed" | "no-license-field" | "empty-license-field") => {
+            RULE_LICENSE
+        }
+        Some("banned" | "not-allowed") => RULE_BANNED,
         Some("duplicate") => RULE_MULTIPLE,
-        Some("source-not-allowed") => source_rule(message),
-        Some(value) if value.starts_with("rustsec-") => RULE_ADVISORY,
+        Some("wildcard") => RULE_WILDCARD,
+        Some("git-source-underspecified") => RULE_UNKNOWN_GIT,
+        Some("source-not-allowed") => source_rule(fields),
         _other => RULE_UNKNOWN,
     }
 }
 
-fn source_rule(message: &str) -> &'static str {
-    (message.contains("unknown git") || message.contains("git source"))
+fn source_rule(fields: &Value) -> &'static str {
+    label_spans(fields)
+        .any(|span| span.contains("git+"))
         .then_some(RULE_UNKNOWN_GIT)
         .map_or(RULE_UNKNOWN_REGISTRY, |rule| rule)
 }
 
-fn diagnostic_location(fields: &Value) -> (String, u32) {
-    primary_label(fields).map_or_else(default_location, label_location)
+fn label_spans(fields: &Value) -> impl Iterator<Item = &str> {
+    fields
+        .get("labels")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(|label| label.get("span").and_then(Value::as_str))
 }
 
-fn primary_label(fields: &Value) -> Option<&Value> {
-    fields.get("labels")?.as_array()?.first()
+const CRATE_SCOPED_SPAN_CODES: &[&str] = &[
+    "vulnerability",
+    "notice",
+    "unmaintained",
+    "unsound",
+    "yanked",
+    "banned",
+    "not-allowed",
+    "duplicate",
+    "wildcard",
+    "source-not-allowed",
+    "git-source-underspecified",
+];
+
+fn diagnostic_dependency(fields: &Value) -> Option<DependencyRef> {
+    graph_dependency(fields).or_else(|| span_scoped_dependency(fields))
 }
 
-fn default_location() -> (String, u32) {
-    (TOOL.to_owned(), 0)
+fn graph_dependency(fields: &Value) -> Option<DependencyRef> {
+    let krate = fields.get("graphs")?.as_array()?.first()?.get("Krate")?;
+    let name = krate.get("name")?.as_str()?;
+    let version = krate.get("version")?.as_str()?;
+    Some(DependencyRef::new(name.to_owned(), version.to_owned()))
 }
 
-fn label_location(label: &Value) -> (String, u32) {
-    (label_span(label), label_line(label))
+fn span_scoped_dependency(fields: &Value) -> Option<DependencyRef> {
+    let code = fields.get("code").and_then(Value::as_str)?;
+    CRATE_SCOPED_SPAN_CODES
+        .contains(&code)
+        .then(|| label_spans(fields).find_map(span_dependency))
+        .flatten()
 }
 
-fn label_span(label: &Value) -> String {
-    label.get("span").and_then(Value::as_str).map_or(TOOL, |value| value).to_owned()
+fn span_dependency(span: &str) -> Option<DependencyRef> {
+    let mut tokens = span.split_whitespace();
+    let name = tokens.next()?;
+    let version = tokens.next()?.trim_end_matches(',');
+    version
+        .chars()
+        .next()
+        .filter(char::is_ascii_digit)
+        .map(|_| DependencyRef::new(name.to_owned(), version.to_owned()))
 }
 
-fn label_line(label: &Value) -> u32 {
-    let Some(raw) = label.get("line").and_then(Value::as_u64) else {
-        return 0;
-    };
-    fit_line(raw)
-}
-
-fn fit_line(raw: u64) -> u32 {
-    let Ok(line) = u32::try_from(raw) else {
-        return 0;
-    };
-    line
-}
-
-fn suspicious_candidate(is_clean: bool, malformed_lines: usize) -> Option<LaneFailure> {
-    (is_clean && malformed_lines > 0).then(|| LaneFailure::Suspicious {
+fn suspicious_candidate(malformed_lines: usize) -> Option<LaneFailure> {
+    (malformed_lines > 0).then(|| LaneFailure::Suspicious {
         tool: TOOL.to_owned(),
         evidence: format!("malformed cargo-deny JSON lines: {malformed_lines}"),
     })

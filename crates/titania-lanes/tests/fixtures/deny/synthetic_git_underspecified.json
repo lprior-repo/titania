@@ -1,0 +1,1 @@
+{"fields":{"code":"git-source-underspecified","graphs":[{"Krate":{"name":"gitdep","version":"0.1.0"}}],"labels":[{"column":1,"line":3,"message":"label","span":"gitdep 0.1.0 git+https://github.com/org/gitdep"}],"message":"'git' source is underspecified","severity":"error"},"type":"diagnostic"}

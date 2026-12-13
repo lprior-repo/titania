@@ -1,3 +1,6 @@
+#[cfg(test)]
+#[path = "deny_outcome_tests.rs"]
+mod deny_outcome_tests;
 #[path = "policy_run_lane.rs"]
 mod policy_run_lane;
 #[path = "run_cargo/mod.rs"]
@@ -214,28 +217,31 @@ fn deny_normalization(output: &CommandOutput) -> Result<DenyNormalization, RunLa
 }
 
 fn deny_normalization_outcome(output: &CommandOutput, result: &DenyNormalization) -> LaneOutcome {
+    if result.findings().is_empty() {
+        return deny_empty_outcome(output, result);
+    }
+    let report = result.gate_report();
+    let outcome = findings_outcome(Lane::Deny, &report);
+    if output.success() || !outcome.is_pass() { outcome } else { deny_tool_failure(output) }
+}
+
+fn deny_empty_outcome(output: &CommandOutput, result: &DenyNormalization) -> LaneOutcome {
     if let Some(failure) = result.failure() {
         return LaneOutcome::Failed { failure: failure.clone() };
     }
-    let report = report_from_deny(result);
-    if output.success() && report.is_clean() {
+    if output.success() {
         return clean_outcome_unchecked(Lane::Deny, "cargo-deny-json", b"deny-clean");
     }
-    if report.is_clean() {
-        return LaneOutcome::Failed {
-            failure: LaneFailure::Tool {
-                tool: String::from(DENY_TOOL),
-                termination: process_termination(output),
-            },
-        };
-    }
-    findings_outcome(Lane::Deny, &report)
+    deny_tool_failure(output)
 }
 
-fn report_from_deny(result: &DenyNormalization) -> LaneReport {
-    let mut report = LaneReport::new();
-    report.extend_finding(result.findings().iter().cloned());
-    report
+fn deny_tool_failure(output: &CommandOutput) -> LaneOutcome {
+    LaneOutcome::Failed {
+        failure: LaneFailure::Tool {
+            tool: String::from(DENY_TOOL),
+            termination: process_termination(output),
+        },
+    }
 }
 
 fn deny_failure_outcome(error: &LaneError) -> LaneOutcome {
