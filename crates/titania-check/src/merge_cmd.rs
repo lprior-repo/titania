@@ -1,13 +1,18 @@
-use std::{fs, path::PathBuf};
+use std::path::PathBuf;
 
 use titania_output::merge::merge_report_jsons;
 
-use crate::{CliDisposition, args::MergeOptions, filter_cmd::emit_value};
+use crate::{
+    CliDisposition,
+    args::MergeOptions,
+    filter_cmd::emit_value,
+    report_io::{ReportReadError, read_report},
+};
 
 pub(crate) fn run(options: &MergeOptions) -> CliDisposition {
     let contents = match read_reports(&options.reports) {
         Ok(items) => items,
-        Err(msg) => return CliDisposition::input_error(msg),
+        Err(error) => return CliDisposition::input_error(error.to_string()),
     };
     let merged = match merge_report_jsons(&contents) {
         Ok(value) => value,
@@ -16,11 +21,6 @@ pub(crate) fn run(options: &MergeOptions) -> CliDisposition {
     emit_value(&merged, options.emit(), options.out())
 }
 
-fn read_reports(paths: &[PathBuf]) -> Result<Vec<String>, String> {
-    paths.iter().map(read_single_report).collect()
-}
-
-fn read_single_report(path: &PathBuf) -> Result<String, String> {
-    fs::read_to_string(path)
-        .map_err(|error| format!("InputError: cannot read report {}: {error}", path.display()))
+fn read_reports(paths: &[PathBuf]) -> Result<Vec<String>, ReportReadError> {
+    paths.iter().map(|path| read_report(path)).collect()
 }

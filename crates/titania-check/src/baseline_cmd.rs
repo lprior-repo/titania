@@ -60,7 +60,7 @@ fn run_check(
     };
     let rendered = match filter_cmd::render_value(&checked.filtered_report, emit) {
         Ok(text) => text,
-        Err(error) => return CliDisposition::internal_error(error),
+        Err(error) => return CliDisposition::internal_error(error.to_string()),
     };
     let exit_code =
         if fail_on_new && checked.summary.new_count > 0 { EXIT_REJECT } else { EXIT_PASS };
