@@ -207,9 +207,9 @@ mod tests {
             let expected = titania_core::Location::span(
                 titania_core::WorkspacePath::new("src/lib.rs")?,
                 3,
-                10,
+                9,
                 3,
-                16,
+                15,
             )?;
             assert_eq!(findings[0].location(), &expected);
             assert_eq!(
