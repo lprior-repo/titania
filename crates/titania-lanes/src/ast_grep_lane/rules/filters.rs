@@ -4,30 +4,47 @@ use titania_core::WorkspacePath;
 
 use super::{RuleDef, RuleScope};
 
+const STRUCTURAL_RULE_IDS: &[&str] = &[
+    "BOUNDED_EXECUTION_UNBOUNDED_LOOP",
+    "BOUNDED_EXECUTION_UNBOUNDED_ITERATOR",
+    "FUNC_NESTING_DEPTH",
+    "FUNC_RESULT_STRING",
+    "FUNC_RECURSION_DIRECT",
+    "FUNC_PRINT_STDOUT",
+    "FUNC_PRINT_STDERR",
+    "FUNC_UNWRAP_OR",
+    "FUNC_WILDCARD_IMPORT",
+];
+
+const CRATE_ROOT_EXCLUDED_DIRS: &[&str] = &["tests/", "benches/", "examples/", "fixtures/"];
+
 pub(super) fn rule_applies(rule: &RuleDef, workspace_path: &WorkspacePath) -> bool {
     let path = workspace_path.as_str();
     is_rust_source(path)
-        && !is_ignored_production_path(path)
         && !is_meta_code_path(path)
         && !is_rule_ignored(rule.id, path)
         && scope_matches(rule.scope, path)
+        && !(is_structural_rule(rule.id) && is_structural_exclusion_path(path))
 }
 
 fn is_rust_source(path: &str) -> bool {
     Path::new(path).extension().is_some_and(|ext| ext == "rs")
 }
 
-fn is_ignored_production_path(path: &str) -> bool {
-    path.starts_with("tests/")
-        || path.contains("/tests/")
-        || path.starts_with("benches/")
-        || path.contains("/benches/")
-        || path.starts_with("examples/")
-        || path.contains("/examples/")
-        || path.starts_with("fixtures/")
-        || path.contains("/fixtures/")
-        || path == "build.rs"
-        || path.ends_with("/build.rs")
+fn is_structural_rule(rule_id: &str) -> bool {
+    STRUCTURAL_RULE_IDS.contains(&rule_id)
+}
+
+fn is_structural_exclusion_path(path: &str) -> bool {
+    let crate_relative = crate_relative_path(path);
+    crate_relative == "build.rs"
+        || CRATE_ROOT_EXCLUDED_DIRS.iter().any(|dir| crate_relative.starts_with(*dir))
+}
+
+fn crate_relative_path(path: &str) -> &str {
+    path.strip_prefix("crates/")
+        .and_then(|rest| rest.split_once('/'))
+        .map_or(path, |(_, relative)| relative)
 }
 
 fn is_meta_code_path(path: &str) -> bool {
