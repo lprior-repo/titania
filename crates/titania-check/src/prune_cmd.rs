@@ -5,7 +5,7 @@ use titania_policy::{PruneReport, prune_expired_exceptions};
 use crate::{
     CliDisposition, EXIT_PASS, EXIT_POLICY_ERROR,
     args::{EmitFormat, PruneExceptionsOptions},
-    profile_paths,
+    atomic_file, profile_paths,
 };
 
 pub(crate) fn run(root: &Path, options: PruneExceptionsOptions) -> CliDisposition {
@@ -87,7 +87,7 @@ fn maybe_write_pruned(write: bool, path: &Path, content: &str) -> Option<CliDisp
     if !write {
         return None;
     }
-    fs::write(path, content).err().map(|error| {
+    atomic_file::write_atomically(path, content).err().map(|error| {
         CliDisposition::internal_error(format!(
             "InternalError: cannot write {}: {error}",
             path.display()

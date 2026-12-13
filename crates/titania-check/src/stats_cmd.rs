@@ -1,26 +1,20 @@
-use std::{fs, path::Path};
+use std::path::Path;
 
 use titania_output::stats::{
-    ReportStats, render_stats_human, render_stats_json, stats_from_report_json,
+    ReportStats, compute_report_stats, render_stats_human, render_stats_json,
 };
 
-use crate::{CliDisposition, EXIT_PASS, args::EmitFormat};
+use crate::{
+    CliDisposition, EXIT_PASS,
+    args::EmitFormat,
+    report_io::{InputRole, read_report},
+};
 
 pub(crate) fn run(report_path: &Path, emit: EmitFormat) -> CliDisposition {
-    let content = match fs::read_to_string(report_path) {
-        Ok(text) => text,
-        Err(error) => {
-            return CliDisposition::input_error(format!(
-                "InputError: cannot read report {}: {error}",
-                report_path.display()
-            ));
-        }
-    };
-    let stats = match stats_from_report_json(&content) {
-        Ok(stats) => stats,
-        Err(error) => return CliDisposition::input_error(format!("InputError: {error}")),
-    };
-    render_stats(&stats, emit)
+    match read_report(InputRole::Report, report_path) {
+        Ok(report) => render_stats(&compute_report_stats(&report), emit),
+        Err(error) => CliDisposition::input_error(error.to_string()),
+    }
 }
 
 fn render_stats(stats: &ReportStats, emit: EmitFormat) -> CliDisposition {

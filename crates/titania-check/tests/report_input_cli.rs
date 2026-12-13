@@ -254,3 +254,89 @@ fn baseline_commands_reject_non_report_json() {
     assert_input_error(&run(&["baseline", "check", path_str(&base), path_str(&junk)]));
     assert_input_error(&run(&["baseline", "ratchet", path_str(&base), path_str(&junk)]));
 }
+
+#[test]
+fn verify_receipt_rejects_pass_report_carrying_code_findings() {
+    let tmp = tempdir().expect("tempdir");
+    let mut report = pass_report(&tmp);
+    let reject: serde_json::Value = serde_json::from_str(REJECT_REPORT).expect("reject");
+    report["code_findings"] = reject["code_findings"].clone();
+    let path = write_json(&tmp, "pass-with-findings.json", &report);
+
+    let (code, value) = verify_json(&path);
+
+    assert_eq!(code, Some(1));
+    assert_eq!(value["valid"].as_bool(), Some(false));
+    let issues = issues_text(&value);
+    assert!(issues.contains("Pass report carries 1 code finding"), "issues: {issues}");
+}
+
+#[test]
+fn verify_receipt_rejects_pass_report_carrying_gate_failures() {
+    let tmp = tempdir().expect("tempdir");
+    let mut report = pass_report(&tmp);
+    report["gate_failures"] =
+        serde_json::json!([{ "InfraFailure": { "tool": "cargo", "reason": "compile failed" } }]);
+    let path = write_json(&tmp, "pass-with-gates.json", &report);
+
+    let (code, value) = verify_json(&path);
+
+    assert_eq!(code, Some(1));
+    let issues = issues_text(&value);
+    assert!(issues.contains("Pass report carries 1 gate failure"), "issues: {issues}");
+}
+
+#[test]
+fn verify_receipt_rejects_pass_report_with_failed_per_lane_outcome() {
+    let tmp = tempdir().expect("tempdir");
+    let mut report = pass_report(&tmp);
+    report["per_lane"][0]["outcome"] = serde_json::json!({ "Failed": { "InfraFailure": { "tool": "rustfmt", "reason": "crashed" } } });
+    let path = write_json(&tmp, "pass-with-failed-lane.json", &report);
+
+    let (code, value) = verify_json(&path);
+
+    assert_eq!(code, Some(1));
+    let issues = issues_text(&value);
+    assert!(issues.contains("per_lane entry `Fmt` is not a passing outcome"), "issues: {issues}");
+}
+
+#[test]
+fn verify_receipt_rejects_pass_report_with_malformed_per_lane() {
+    let tmp = tempdir().expect("tempdir");
+    let mut report = pass_report(&tmp);
+    report["per_lane"][1] = serde_json::json!("Compile");
+    let path = write_json(&tmp, "pass-with-bad-lane.json", &report);
+
+    let (code, value) = verify_json(&path);
+
+    assert_eq!(code, Some(1));
+    let issues = issues_text(&value);
+    assert!(
+        issues.contains("per_lane entry at index 1 is not a valid lane entry"),
+        "issues: {issues}"
+    );
+}
+
+#[test]
+fn verify_receipt_reports_invalid_json_as_not_a_report_with_exit_3() {
+    let tmp = tempdir().expect("tempdir");
+    let junk = write_file(&tmp, "junk.json", "{\"variant\":");
+
+    let out = run(&["verify-receipt", path_str(&junk)]);
+
+    assert_input_error(&out);
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(stderr.contains("failed to parse report JSON"), "stderr: {stderr}");
+    assert!(stderr.contains(path_str(&junk)), "stderr: {stderr}");
+}
+
+#[test]
+fn verify_receipt_treats_json_that_is_not_a_pass_report_as_invalid_receipt() {
+    let tmp = tempdir().expect("tempdir");
+    let empty = write_file(&tmp, "empty.json", "{}");
+
+    let (code, value) = verify_json(&empty);
+
+    assert_eq!(code, Some(1));
+    assert!(issues_text(&value).contains("report variant is `Unknown`"));
+}

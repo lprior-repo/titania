@@ -1,33 +1,24 @@
-use std::fs;
-
 use titania_output::verify_receipt::{
-    ReceiptExpectations, render_verification_human, verify_receipt_from_report_json,
+    ReceiptExpectations, render_verification_human, verify_receipt_value,
 };
 
 use crate::{
     CliDisposition, EXIT_PASS, EXIT_REJECT,
     args::{EmitFormat, VerifyReceiptOptions},
+    report_io::{InputRole, read_json},
 };
 
 pub(crate) fn run(options: &VerifyReceiptOptions) -> CliDisposition {
-    let raw = match fs::read_to_string(&options.report) {
-        Ok(text) => text,
-        Err(error) => {
-            return CliDisposition::input_error(format!(
-                "InputError: cannot read report {}: {error}",
-                options.report.display()
-            ));
-        }
+    let report = match read_json(InputRole::Report, &options.report) {
+        Ok(value) => value,
+        Err(error) => return CliDisposition::input_error(error.to_string()),
     };
     let expectations = ReceiptExpectations {
         policy: options.expect_policy_digest.clone(),
         source: options.expect_source_digest.clone(),
         toolchain: options.expect_toolchain_digest.clone(),
     };
-    let verification = match verify_receipt_from_report_json(&raw, &expectations) {
-        Ok(res) => res,
-        Err(error) => return CliDisposition::input_error(format!("InputError: {error}")),
-    };
+    let verification = verify_receipt_value(&report, &expectations);
     let exit_code = if verification.valid { EXIT_PASS } else { EXIT_REJECT };
     match options.emit() {
         EmitFormat::Human => {

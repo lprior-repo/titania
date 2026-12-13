@@ -1,10 +1,14 @@
-use std::{fs, path::Path};
+use std::path::Path;
 
 use titania_output::diff::{
-    ReportDiff, diff_report_json, render_diff_human, render_diff_json, render_diff_markdown,
+    ReportDiff, diff_report_values, render_diff_human, render_diff_json, render_diff_markdown,
 };
 
-use crate::{CliDisposition, EXIT_PASS, EXIT_REJECT, args::EmitFormat};
+use crate::{
+    CliDisposition, EXIT_PASS, EXIT_REJECT,
+    args::EmitFormat,
+    report_io::{InputRole, read_report},
+};
 
 pub(crate) fn run(
     baseline: &Path,
@@ -12,29 +16,15 @@ pub(crate) fn run(
     emit: EmitFormat,
     fail_on_regression: bool,
 ) -> CliDisposition {
-    let base_text = match fs::read_to_string(baseline) {
-        Ok(text) => text,
-        Err(error) => {
-            return CliDisposition::input_error(format!(
-                "InputError: cannot read baseline report {}: {error}",
-                baseline.display()
-            ));
-        }
+    let base = match read_report(InputRole::BaselineReport, baseline) {
+        Ok(report) => report,
+        Err(error) => return CliDisposition::input_error(error.to_string()),
     };
-    let curr_text = match fs::read_to_string(current) {
-        Ok(text) => text,
-        Err(error) => {
-            return CliDisposition::input_error(format!(
-                "InputError: cannot read current report {}: {error}",
-                current.display()
-            ));
-        }
+    let curr = match read_report(InputRole::CurrentReport, current) {
+        Ok(report) => report,
+        Err(error) => return CliDisposition::input_error(error.to_string()),
     };
-    let diff = match diff_report_json(&base_text, &curr_text) {
-        Ok(diff) => diff,
-        Err(error) => return CliDisposition::input_error(format!("InputError: {error}")),
-    };
-    render_diff(&diff, emit, fail_on_regression)
+    render_diff(&diff_report_values(&base, &curr), emit, fail_on_regression)
 }
 
 fn render_diff(diff: &ReportDiff, emit: EmitFormat, fail_on_regression: bool) -> CliDisposition {

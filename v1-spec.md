@@ -1579,10 +1579,23 @@ accept the same nine formats.
 create|check|ratchet` read Report JSON files written by `aggregate --emit
 json` (or by `merge`, `filter`, or `baseline check`). Each input must be a
 JSON object whose `variant` is `Pass`, `Reject`, `PolicyError`, or
-`InputError`. Anything else (invalid JSON, an array, `{}`, an unknown
-variant) is an InputError (exit 3) whose message contains
-`not a Titania report`. No command treats such a file as an empty or
-passing report.
+`InputError` and that carries the fields of its variant:
+
+| Variant | Required | Optional |
+|---|---|---|
+| `Pass` | `per_lane` | `receipt`, `code_findings`, `gate_failures` |
+| `Reject` | `code_findings`, `gate_failures`, `per_lane` | `diagnostics` |
+| `PolicyError`, `InputError` | `diagnostics` | `code_findings`, `gate_failures`, `per_lane` |
+
+`code_findings`, `gate_failures`, `per_lane`, and `diagnostics` must be
+arrays of objects, `receipt` an object, and `scope` (optional for every
+variant) a string. Other fields are kept as they are. Anything else
+(invalid JSON, an array, `{}`, an unknown variant, a missing field, a field
+of the wrong type) is an InputError (exit 3). The message on stderr names
+the file and contains `not a Titania report`; for invalid JSON it also
+contains `failed to parse report JSON`. No command treats such a file as an
+empty or passing report. `verify-receipt` reads its input differently; see
+its section.
 
 #### Profile files
 
@@ -1641,7 +1654,14 @@ workspace path (for example one containing `..`) is exit 3. The rule ID
 must be well formed; it is not looked up in the catalog. With `--write`,
 the entry is appended to `.titania/profiles/strict-ai/exceptions.toml`
 (the directory is created if needed) and the command prints
-`Appended exception entry to <path>`. Exit 0 on success.
+`Appended exception entry to <path>`. Before writing, the existing file and
+the file with the entry appended are both validated with the gate's §9.8
+exceptions parser (with today's UTC date). If either is invalid, for example
+a malformed file, a TOML conflict with the appended table, or an expired
+entry, nothing is written and the command prints
+`PolicyError: <code>: <detail>` on stdout with exit 2. The new file is
+written to a temporary file in the same directory and renamed over the old
+one. Exit 0 on success.
 
 #### prune-exceptions
 
@@ -1654,8 +1674,9 @@ entries have `expires_on` before today (UTC). JSON output: `{"today",
 "kept_count", "removed_count", "removed": [{"rule_id", "path", "owner",
 "expires_on"}], "rendered_toml"}`, where `rendered_toml` is the file with
 the expired tables removed. `--write` replaces the file with
-`rendered_toml`. Nothing is written when the file is absent or no entry
-expired. A malformed file is exit 2 (`PolicyError: ...`). Exit 0 otherwise.
+`rendered_toml`, through a temporary file in the same directory that is
+renamed over the old one. Nothing is written when the file is absent or no
+entry expired. A malformed file is exit 2 (`PolicyError: ...`). Exit 0 otherwise.
 
 #### diff
 
@@ -1667,7 +1688,10 @@ titania-check diff <baseline.json> <current.json> [--fail-on-regression]
 Compares two reports. Findings match on rule ID, effect, location, and
 message, counted with multiplicity; gate failures match exactly.
 `regression` is true when the current report adds a finding or a gate
-failure. JSON output: `{"baseline_variant", "current_variant",
+failure, or when its variant is more severe than the baseline's, in the
+order Pass, Reject, PolicyError, InputError (the `merge` order). So a
+current PolicyError or InputError is a regression against a Pass or Reject
+baseline even when it adds no finding. JSON output: `{"baseline_variant", "current_variant",
 "regression", "unchanged_findings", "added_findings", "resolved_findings",
 "added_gate_failures", "resolved_gate_failures"}`; each finding entry has
 `fingerprint`, `rule_id`, `effect`, `location`, `message`. Human output
@@ -1752,8 +1776,11 @@ ratchet` reject a baseline with another schema or a wrong digest (exit 3).
   baseline, plus `baseline_summary: {"new_count", "baselined_count",
   "stale_count", "stale_fingerprints"}`. When no new findings and no gate
   failures remain, a `Reject` variant is rewritten to `Pass`. Output
-  defaults to `json`. Exit 0, or exit 1 when `--fail-on-new` is given and
-  `new_count` is above zero.
+  defaults to `json`. Without `--fail-on-new` the exit code is 0. With
+  `--fail-on-new` the exit code follows the emitted variant (after the
+  rewrite): 0 for Pass, 1 for Reject, 2 for PolicyError, 3 for InputError.
+  So a Reject that still has gate failures exits 1 even when no finding is
+  new, and a `Pass` that still carries a new finding exits 1.
 - `ratchet` writes a new baseline with only the entries whose fingerprint
   still occurs in the report. It never adds entries. Exit 0.
 
@@ -1769,6 +1796,9 @@ Checks the `QualityReceipt` in a Pass report. A receipt is valid only when
 all of these hold:
 
 - the report variant is `Pass` and it has a `receipt` object;
+- the report carries no `code_findings` and no `gate_failures` (absent or
+  empty), and every `per_lane` entry is a valid lane entry whose outcome is
+  passing (`Clean`, `Skipped`, or only informational findings);
 - `schema_version` is 1;
 - `source_digest`, `policy_digest`, `toolchain_digest`, and
   `cargo_lock_digest` are 64-character lowercase hex, and each matches its
@@ -1783,7 +1813,12 @@ from the workspace. To bind a receipt to a workspace, pass that
 workspace's `policy-audit` digest as `--expect-policy-digest`. JSON output:
 `{"valid", "scope", "lane_count", "issues": [...]}`; human output prints
 `Receipt Verification: VALID|INVALID (...)` and one line per issue. Exit 0
-when valid, 1 when invalid. Input that is not JSON is exit 3.
+when valid, 1 when invalid. Input that is not JSON is exit 3, with a
+message that names the file and contains `not a Titania report` and
+`failed to parse report JSON`. JSON that is not a Pass report, including
+`{}` and an unknown variant, is not exit 3: it is an invalid receipt
+(exit 1) with the issue ``report variant is `<variant>`, expected `Pass` ``
+(`Unknown` when there is no string `variant`).
 
 ---
 

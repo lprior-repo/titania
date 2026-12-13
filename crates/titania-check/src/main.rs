@@ -13,6 +13,7 @@
 
 pub mod aggregate;
 pub mod args;
+pub mod atomic_file;
 pub mod baseline_cmd;
 pub mod diff_cmd;
 pub mod doctor;

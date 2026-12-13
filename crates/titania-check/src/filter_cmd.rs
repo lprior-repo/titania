@@ -1,12 +1,12 @@
 use std::{fmt, fs};
 
 use serde_json::Value;
-use titania_output::filter::{ReportFilter, filter_report_json};
+use titania_output::filter::{ReportFilter, filter_report_value};
 
 use crate::{
     CliDisposition, EXIT_PASS,
     args::{EmitFormat, FilterOptions},
-    report_io::read_report,
+    report_io::{InputRole, read_report},
 };
 
 #[derive(Debug)]
@@ -45,8 +45,8 @@ impl std::error::Error for RenderValueError {
 }
 
 pub(crate) fn run(options: &FilterOptions) -> CliDisposition {
-    let raw = match read_report(&options.report) {
-        Ok(text) => text,
+    let report = match read_report(InputRole::Report, &options.report) {
+        Ok(report) => report,
         Err(error) => return CliDisposition::input_error(error.to_string()),
     };
     let filter = ReportFilter {
@@ -55,11 +55,7 @@ pub(crate) fn run(options: &FilterOptions) -> CliDisposition {
         file_prefix: options.file_prefix.clone(),
         effect: options.effect.clone(),
     };
-    let filtered = match filter_report_json(&raw, &filter) {
-        Ok(value) => value,
-        Err(error) => return CliDisposition::input_error(format!("InputError: {error}")),
-    };
-    emit_value(&filtered, options.emit(), options.out())
+    emit_value(&filter_report_value(&report, &filter), options.emit(), options.out())
 }
 
 pub(crate) fn emit_value(

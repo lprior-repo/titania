@@ -3,18 +3,16 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use thiserror::Error;
-use titania_core::Digest;
+use titania_core::{Digest, ReportKind};
 
-use crate::report_shape::{ReportShapeError, check_report_shape};
+use crate::report_shape::{ReportInputError, parse_report_json, report_kind_of};
 
 pub const BASELINE_SCHEMA_VERSION: &str = "titania-baseline-v1";
 
 #[derive(Debug, Error)]
 pub enum BaselineError {
-    #[error("failed to parse report JSON for baseline: {0}")]
-    ParseReport(serde_json::Error),
     #[error(transparent)]
-    InvalidReport(ReportShapeError),
+    InvalidReport(ReportInputError),
     #[error("failed to parse baseline JSON: {0}")]
     ParseBaseline(serde_json::Error),
     #[error("unsupported baseline schema `{0}`; expected `{BASELINE_SCHEMA_VERSION}`")]
@@ -53,6 +51,17 @@ pub struct BaselineCheckSummary {
 pub struct BaselineCheckResult {
     pub summary: BaselineCheckSummary,
     pub filtered_report: Value,
+}
+
+impl BaselineCheckResult {
+    #[must_use]
+    pub fn fail_on_new_outcome(&self) -> ReportKind {
+        let variant = report_kind_of(&self.filtered_report).map_or(ReportKind::InputError, |v| v);
+        match variant {
+            ReportKind::Pass if self.summary.new_count > 0 => ReportKind::Reject,
+            other => other,
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -127,9 +136,7 @@ fn build_baseline_file(mut entries: Vec<BaselineEntry>) -> BaselineFile {
 }
 
 fn parse_report_value(report_json: &str) -> Result<Value, BaselineError> {
-    let value: Value = serde_json::from_str(report_json).map_err(BaselineError::ParseReport)?;
-    check_report_shape(&value).map_err(BaselineError::InvalidReport)?;
-    Ok(value)
+    parse_report_json(report_json).map_err(BaselineError::InvalidReport)
 }
 
 pub fn parse_and_verify_baseline(raw: &str) -> Result<BaselineFile, BaselineError> {
@@ -301,4 +308,71 @@ fn extract_file_and_line(location: Option<&Value>) -> (String, u64) {
         return (file, 1);
     }
     (String::from("workspace"), 1)
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+    use titania_core::ReportKind;
+
+    use super::{check_value_against_baseline, create_baseline_from_value};
+
+    fn finding() -> serde_json::Value {
+        json!({
+            "lane": "AstGrep",
+            "rule_id": "BYPASS_ALLOW_ATTR",
+            "effect": "Reject",
+            "location": { "Span": { "file": "src/a.rs", "line_start": 4 } },
+            "message": "allow"
+        })
+    }
+
+    fn outcome(report: &serde_json::Value, baselined: &serde_json::Value) -> ReportKind {
+        let baseline = create_baseline_from_value(baselined);
+        check_value_against_baseline(&baseline, report).fail_on_new_outcome()
+    }
+
+    #[test]
+    fn fail_on_new_outcome_follows_the_filtered_variant() {
+        let empty = json!({ "variant": "Reject", "code_findings": [], "gate_failures": [], "per_lane": [] });
+        let known = json!({ "variant": "Reject", "code_findings": [finding()], "gate_failures": [], "per_lane": [] });
+        let gated = json!({
+            "variant": "Reject",
+            "code_findings": [finding()],
+            "gate_failures": [{ "InfraFailure": { "tool": "cargo", "reason": "boom" } }],
+            "per_lane": []
+        });
+        let policy = json!({ "variant": "PolicyError", "diagnostics": [] });
+        let input = json!({ "variant": "InputError", "diagnostics": [] });
+        let outcomes = [
+            outcome(&known, &known),
+            outcome(&known, &empty),
+            outcome(&gated, &known),
+            outcome(&policy, &empty),
+            outcome(&input, &empty),
+        ];
+        assert_eq!(
+            outcomes,
+            [
+                ReportKind::Pass,
+                ReportKind::Reject,
+                ReportKind::Reject,
+                ReportKind::PolicyError,
+                ReportKind::InputError
+            ]
+        );
+    }
+
+    #[test]
+    fn a_pass_carrying_new_findings_fails_as_reject() {
+        let pass = json!({ "variant": "Pass", "code_findings": [finding()], "per_lane": [] });
+        let empty = json!({ "variant": "Pass", "per_lane": [] });
+        assert_eq!(outcome(&pass, &empty), ReportKind::Reject);
+    }
+
+    #[test]
+    fn an_unrecognised_report_fails_as_input_error() {
+        let unknown = json!({ "variant": "Bogus" });
+        assert_eq!(outcome(&unknown, &unknown), ReportKind::InputError);
+    }
 }

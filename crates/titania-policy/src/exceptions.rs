@@ -56,6 +56,25 @@ impl ExceptionError {
     }
 }
 
+impl std::fmt::Display for ExceptionError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&exception_detail(self))
+    }
+}
+
+fn exception_detail(error: &ExceptionError) -> String {
+    match error {
+        ExceptionError::ParseError { message } => message.to_string(),
+        ExceptionError::MissingField { field } => format!("missing required field: {field}"),
+        ExceptionError::InvalidField { field, message } => format!("{field}: {message}"),
+        ExceptionError::ExceptionExpired { rule_id, expires_on, today } => {
+            format!("exception for rule {rule_id} expired on {expires_on} (today {today})")
+        }
+    }
+}
+
+impl std::error::Error for ExceptionError {}
+
 pub fn parse_exceptions(content: &str, today: &str) -> Result<Vec<Exception>, ExceptionError> {
     let today_date = parse_date(today, "today")?;
     toml_edit::de::from_str::<ExceptionsDocument>(content)
