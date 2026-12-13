@@ -91,6 +91,7 @@ pub mod html_report;
 pub mod junit;
 pub mod markdown;
 pub mod merge;
+pub mod report_shape;
 pub mod sarif;
 pub mod stats;
 pub mod trends;

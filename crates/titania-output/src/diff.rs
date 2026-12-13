@@ -5,10 +5,16 @@ use serde_json::Value;
 use thiserror::Error;
 use titania_core::Digest;
 
+use crate::report_shape::{ReportShapeError, check_report_shape};
+
 #[derive(Debug, Error)]
 pub enum ReportDiffError {
     #[error("failed to parse report JSON for diff: {0}")]
     ParseReport(#[from] serde_json::Error),
+    #[error("baseline report: {0}")]
+    InvalidBaseline(ReportShapeError),
+    #[error("current report: {0}")]
+    InvalidCurrent(ReportShapeError),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -44,6 +50,8 @@ pub fn diff_report_json(
 ) -> Result<ReportDiff, ReportDiffError> {
     let baseline: Value = serde_json::from_str(baseline_json)?;
     let current: Value = serde_json::from_str(current_json)?;
+    check_report_shape(&baseline).map_err(ReportDiffError::InvalidBaseline)?;
+    check_report_shape(&current).map_err(ReportDiffError::InvalidCurrent)?;
     Ok(diff_report_values(&baseline, &current))
 }
 

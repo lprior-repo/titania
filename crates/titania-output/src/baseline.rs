@@ -5,12 +5,16 @@ use serde_json::{Map, Value};
 use thiserror::Error;
 use titania_core::Digest;
 
+use crate::report_shape::{ReportShapeError, check_report_shape};
+
 pub const BASELINE_SCHEMA_VERSION: &str = "titania-baseline-v1";
 
 #[derive(Debug, Error)]
 pub enum BaselineError {
     #[error("failed to parse report JSON for baseline: {0}")]
     ParseReport(serde_json::Error),
+    #[error(transparent)]
+    InvalidReport(ReportShapeError),
     #[error("failed to parse baseline JSON: {0}")]
     ParseBaseline(serde_json::Error),
     #[error("unsupported baseline schema `{0}`; expected `{BASELINE_SCHEMA_VERSION}`")]
@@ -83,7 +87,7 @@ pub fn compute_baseline_digest(entries: &[BaselineEntry]) -> String {
 }
 
 pub fn create_baseline_from_report_json(report_json: &str) -> Result<BaselineFile, BaselineError> {
-    let value: Value = serde_json::from_str(report_json).map_err(BaselineError::ParseReport)?;
+    let value = parse_report_value(report_json)?;
     Ok(create_baseline_from_value(&value))
 }
 
@@ -122,6 +126,12 @@ fn build_baseline_file(mut entries: Vec<BaselineEntry>) -> BaselineFile {
     BaselineFile { schema: String::from(BASELINE_SCHEMA_VERSION), digest, total, entries }
 }
 
+fn parse_report_value(report_json: &str) -> Result<Value, BaselineError> {
+    let value: Value = serde_json::from_str(report_json).map_err(BaselineError::ParseReport)?;
+    check_report_shape(&value).map_err(BaselineError::InvalidReport)?;
+    Ok(value)
+}
+
 pub fn parse_and_verify_baseline(raw: &str) -> Result<BaselineFile, BaselineError> {
     let parsed: BaselineFile = serde_json::from_str(raw).map_err(BaselineError::ParseBaseline)?;
     if parsed.schema != BASELINE_SCHEMA_VERSION {
@@ -143,7 +153,7 @@ pub fn check_report_json_against_baseline(
     report_json: &str,
 ) -> Result<BaselineCheckResult, BaselineError> {
     let baseline = parse_and_verify_baseline(baseline_raw)?;
-    let report: Value = serde_json::from_str(report_json).map_err(BaselineError::ParseReport)?;
+    let report = parse_report_value(report_json)?;
     Ok(check_value_against_baseline(&baseline, &report))
 }
 
@@ -238,7 +248,7 @@ pub fn ratchet_baseline_from_json(
     report_json: &str,
 ) -> Result<BaselineRatchetResult, BaselineError> {
     let baseline = parse_and_verify_baseline(baseline_raw)?;
-    let report: Value = serde_json::from_str(report_json).map_err(BaselineError::ParseReport)?;
+    let report = parse_report_value(report_json)?;
     Ok(ratchet_baseline_from_value(&baseline, &report))
 }
 
