@@ -29,7 +29,7 @@ use run_lane_outcome::{
     OutcomeBuildError, clean_outcome_unchecked, findings_outcome, outcome_from_report,
     process_termination, write_artifacts,
 };
-use run_lane_sources::{SourceWalkError, collect_rust_sources};
+use run_lane_sources::{SourceWalkError, collect_rust_inventory};
 
 const AST_GREP_RULES: &[&str] = &[
     include_str!("../rules/functional.yml"),
@@ -139,7 +139,8 @@ fn mutants_outcome(target: &TargetProject) -> Result<LaneOutcome, RunLaneError> 
 }
 
 fn ast_grep_outcome(target: &TargetProject) -> Result<LaneOutcome, RunLaneError> {
-    let sources = collect_rust_sources(target.as_std_path())?;
+    let inventory = collect_rust_inventory(target.as_std_path())?;
+    let crate_roots = crate_root_strings(&inventory);
     let today = policy_run_lane::policy_date(target)?;
     let mut report = LaneReport::new();
     let exceptions = load_exceptions(target.as_std_path(), &today, &mut report)?;
@@ -150,7 +151,26 @@ fn ast_grep_outcome(target: &TargetProject) -> Result<LaneOutcome, RunLaneError>
         .into_iter()
         .map(|exception| (exception.rule_id, exception.path.as_str().to_owned()))
         .collect::<Vec<_>>();
-    ast_grep_lane::run(AST_GREP_RULES, &sources, &exception_pairs).map_err(Into::into)
+    ast_grep_lane::run_with_crate_roots(
+        AST_GREP_RULES,
+        &inventory.files,
+        &exception_pairs,
+        &crate_roots,
+    )
+    .map_err(Into::into)
+}
+
+fn crate_root_strings(inventory: &run_lane_sources::SourceInventory) -> Vec<String> {
+    inventory
+        .crate_roots
+        .iter()
+        .map(|root| {
+            root.components()
+                .map(|part| part.as_os_str().to_string_lossy())
+                .collect::<Vec<_>>()
+                .join("/")
+        })
+        .collect()
 }
 
 fn panic_scan_outcome(_target: &TargetProject) -> LaneOutcome {

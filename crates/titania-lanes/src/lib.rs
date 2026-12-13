@@ -30,7 +30,10 @@ pub mod trust_binding;
 
 pub use command::{CommandBudget, CommandIn, CommandOutput, EnvPolicy, LaneError, OutputStream};
 pub use discover::{CurrentTargetError, discover_target, target_project_from_path, try_from_path};
-pub use run_lane::run_lane_sources::{SourceWalkError, SourceWalkResource, collect_rust_sources};
+pub use run_lane::run_lane_sources::{
+    SourceInventory, SourceWalkError, SourceWalkResource, collect_rust_inventory,
+    collect_rust_sources,
+};
 pub use source_line::{SourceLine, SourceLineState};
 pub use titania_core::{RuleId, RuleIdError};
 

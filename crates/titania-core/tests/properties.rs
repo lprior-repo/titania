@@ -1,8 +1,3 @@
-#![allow(clippy::as_conversions)]
-#![allow(clippy::arithmetic_side_effects)]
-#![allow(clippy::type_complexity)]
-#![allow(clippy::map_identity)]
-
 use proptest::prelude::*;
 
 use titania_core::{Digest, OutcomeError, RuleId, TextRange, WorkspacePath};
