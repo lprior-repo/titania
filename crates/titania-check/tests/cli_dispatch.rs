@@ -20,11 +20,63 @@ USAGE:
     titania-check setup-hermetic            Create hermetic CARGO_HOME / RUSTUP_HOME symlinks.
     titania-check verify-production-proofs  Require fresh production proof for Titania.
 
+RULES AND POLICY:
+    titania-check list-rules [OPTIONS]      List catalog rules (--prefix <id>, --source <tool>).
+    titania-check policy-audit [OPTIONS]    Print the policy digest and expiring exceptions
+                                            (--warn-days <n>, default 14).
+    titania-check init-exception --rule <id> --path <file> --owner <who> --reason <why>
+                                 --review <ref> [--days <n>] [--write]
+                                            Print a validated [[exceptions]] entry expiring in
+                                            --days (default 30); --write appends it to the
+                                            exceptions file.
+    titania-check prune-exceptions [--write] [OPTIONS]
+                                            List expired entries in
+                                            .titania/profiles/strict-ai/exceptions.toml;
+                                            --write removes them from that file.
+
+REPORTS:
+    titania-check diff <base.json> <curr.json> [--fail-on-regression] [OPTIONS]
+                                            Compare two reports; --fail-on-regression exits 1
+                                            on added findings or gate failures.
+    titania-check stats <report.json> [OPTIONS]
+                                            Count findings by rule, lane, and file.
+    titania-check filter <report.json> [OPTIONS]
+                                            Keep findings matching --rule <prefix>, --lane,
+                                            --file <prefix>, and --effect.
+    titania-check merge <report.json>... [OPTIONS]
+                                            Merge reports: worst variant wins, findings are
+                                            de-duplicated.
+    titania-check trend <report.json>... [OPTIONS]
+                                            Track finding counts across an ordered series.
+    titania-check baseline create <report.json> [--out <path>]
+                                            Write a digest-sealed baseline of the findings.
+    titania-check baseline check <baseline.json> <report.json> [--fail-on-new] [OPTIONS]
+                                            Emit only findings absent from the baseline;
+                                            --fail-on-new exits 1 when any remain.
+    titania-check baseline ratchet <baseline.json> <report.json> [--out <path>]
+                                            Drop baseline entries the report no longer has.
+    titania-check verify-receipt <report.json> [OPTIONS]
+                                            Check a Pass receipt: digests, clean lanes, and
+                                            the scope's lane set; --expect-policy-digest,
+                                            --expect-source-digest, --expect-toolchain-digest
+                                            pin digests (exit 1 when invalid).
+
 OPTIONS:
     --scope <edit|prepush|release>          Gate scope (default: edit).
-    --emit <json>                           Check/aggregate output (default: json); doctor accepts json|human (default: human).
-    --out <path>                            Write report to file instead of stdout.
+    --emit <format>                         Output format. Report formats: json, sarif, github,
+                                            junit, markdown, codeclimate, checkstyle, csv, html
+                                            for check, aggregate (default json), filter, merge,
+                                            baseline check (default json).
+                                            json|human: doctor, list-rules, policy-audit, stats,
+                                            prune-exceptions, verify-receipt (default human).
+                                            json|human|markdown: diff, trend (default human).
+    --out <path>                            Write output to a file instead of stdout.
     --version, -V                           Print version and git SHA, then exit 0.
+
+FILES:
+    .titania/profiles/strict-ai/policy.toml      strict-ai policy profile (v1-spec §9.7).
+    .titania/profiles/strict-ai/exceptions.toml  Policy exceptions file (v1-spec §9.8).
+    .titania/out/<scope>/<lane>.json             Lane artifacts read by aggregate.
 
 LANES (run-lane):
     fmt, compile, clippy, ast-grep, dylint, panic-scan, policy-scan,
@@ -1119,4 +1171,72 @@ fn run_lane_policy_scan_clean_with_hermetic_env() {
         "outcome must be Clean, got: {:#}",
         json["outcome"]
     );
+}
+
+#[test]
+fn help_contract_lines_fit_in_one_hundred_columns() {
+    let too_wide: Vec<&str> =
+        EXPECTED_HELP.lines().filter(|line| line.chars().count() > 100).collect();
+    assert!(too_wide.is_empty(), "help lines wider than 100 columns: {too_wide:?}");
+}
+
+#[test]
+fn help_contract_names_every_subcommand_and_the_canonical_profile_files() {
+    let subcommands = [
+        "check",
+        "run-lane",
+        "aggregate",
+        "doctor",
+        "explain",
+        "list-rules",
+        "policy-audit",
+        "diff",
+        "stats",
+        "init-exception",
+        "filter",
+        "merge",
+        "prune-exceptions",
+        "baseline create",
+        "baseline check",
+        "baseline ratchet",
+        "verify-receipt",
+        "trend",
+        "setup-hermetic",
+        "verify-production-proofs",
+    ];
+    let missing: Vec<&str> = subcommands
+        .iter()
+        .copied()
+        .filter(|name| !EXPECTED_HELP.contains(&format!("titania-check {name}")))
+        .collect();
+    assert!(missing.is_empty(), "help omits subcommands: {missing:?}");
+    assert!(EXPECTED_HELP.contains(".titania/profiles/strict-ai/policy.toml"));
+    assert!(EXPECTED_HELP.contains(".titania/profiles/strict-ai/exceptions.toml"));
+    assert!(!EXPECTED_HELP.contains(".titania/exceptions.toml"));
+}
+
+#[test]
+fn every_help_listed_subcommand_accepts_help_flag() {
+    let invocations: [&[&str]; 19] = [
+        &["check", "--help"],
+        &["aggregate", "--help"],
+        &["doctor", "--help"],
+        &["explain", "--help"],
+        &["run-lane", "--help"],
+        &["list-rules", "--help"],
+        &["policy-audit", "--help"],
+        &["diff", "--help"],
+        &["stats", "--help"],
+        &["init-exception", "--help"],
+        &["filter", "--help"],
+        &["merge", "--help"],
+        &["prune-exceptions", "--help"],
+        &["baseline", "--help"],
+        &["baseline", "create", "--help"],
+        &["baseline", "check", "--help"],
+        &["baseline", "ratchet", "--help"],
+        &["verify-receipt", "--help"],
+        &["trend", "--help"],
+    ];
+    invocations.iter().for_each(|args| assert_exact_help(args));
 }
