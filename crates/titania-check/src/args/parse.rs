@@ -93,44 +93,27 @@ fn version_request() -> Result<Cli, CliError> {
 }
 
 fn parse_check(args: &[String]) -> Result<Cli, CliError> {
-    let options = parse_check_options(args, CheckOptions::default())?;
+    let options = fold_tokens(args, CheckOptions::default(), apply_check_token)?;
     Ok(Cli { command: Command::Check(options) })
 }
 
-fn parse_check_options(args: &[String], options: CheckOptions) -> Result<CheckOptions, CliError> {
-    match args.split_first() {
-        None => Ok(options),
-        Some((flag, _)) if is_help_flag(flag) => Err(help_request_error()),
-        Some((flag, tail)) if flag == "--scope" => parse_check_scope(tail, options),
-        Some((flag, tail)) if flag == "--emit" => parse_check_emit(tail, options),
-        Some((flag, tail)) if flag == "--out" => parse_check_out(tail, &options),
-        Some((flag, _)) if flag.starts_with('-') => Err(CliError::UnknownFlag(flag.clone())),
-        Some((value, _)) => Err(CliError::UnknownSubcommand(value.clone())),
+fn apply_check_token<'a>(
+    head: &str,
+    tail: &'a [String],
+    options: &mut CheckOptions,
+) -> Result<&'a [String], CliError> {
+    match head {
+        flag if is_help_flag(flag) => Err(help_request_error()),
+        "--scope" => take_parsed("--scope", tail, parse_scope, &mut options.scope),
+        "--emit" => take_parsed("--emit", tail, parse_primary_emit, &mut options.emit),
+        "--out" => take_path("--out", tail, &mut options.out),
+        flag if flag.starts_with('-') => Err(CliError::UnknownFlag(flag.to_owned())),
+        value => Err(CliError::UnknownSubcommand(value.to_owned())),
     }
 }
 
-fn parse_check_scope(args: &[String], options: CheckOptions) -> Result<CheckOptions, CliError> {
-    let (value, rest) = take_value("--scope", args)?;
-    let scope = parse_scope(value)?;
-    parse_check_options(rest, CheckOptions { scope, emit: options.emit, out: options.out })
-}
-
-fn parse_check_emit(args: &[String], options: CheckOptions) -> Result<CheckOptions, CliError> {
-    let (value, rest) = take_value("--emit", args)?;
-    let emit = parse_primary_emit(value)?;
-    parse_check_options(rest, CheckOptions { scope: options.scope, emit, out: options.out })
-}
-
-fn parse_check_out(args: &[String], options: &CheckOptions) -> Result<CheckOptions, CliError> {
-    let (value, rest) = take_value("--out", args)?;
-    parse_check_options(
-        rest,
-        CheckOptions { scope: options.scope, emit: options.emit, out: Some(PathBuf::from(value)) },
-    )
-}
-
 fn parse_aggregate(args: &[String]) -> Result<Cli, CliError> {
-    let state = parse_aggregate_options(args, AggregateState::default())?;
+    let state = fold_tokens(args, AggregateState::default(), apply_aggregate_token)?;
     match state.scope {
         Some(scope) => Ok(Cli {
             command: Command::Aggregate(AggregateOptions {
@@ -143,86 +126,65 @@ fn parse_aggregate(args: &[String]) -> Result<Cli, CliError> {
     }
 }
 
-fn parse_aggregate_options(
-    args: &[String],
-    state: AggregateState,
-) -> Result<AggregateState, CliError> {
-    match args.split_first() {
-        None => Ok(state),
-        Some((flag, _)) if is_help_flag(flag) => Err(help_request_error()),
-        Some((flag, tail)) if flag == "--scope" => parse_aggregate_scope(tail, state),
-        Some((flag, tail)) if flag == "--emit" => parse_aggregate_emit(tail, state),
-        Some((flag, tail)) if flag == "--out" => parse_aggregate_out(tail, &state),
-        Some((flag, _)) if flag.starts_with('-') => Err(CliError::UnknownFlag(flag.clone())),
-        Some((value, _)) => {
-            Err(CliError::ExtraArgument { command: "aggregate", value: value.clone() })
-        }
+fn apply_aggregate_token<'a>(
+    head: &str,
+    tail: &'a [String],
+    state: &mut AggregateState,
+) -> Result<&'a [String], CliError> {
+    match head {
+        flag if is_help_flag(flag) => Err(help_request_error()),
+        "--scope" => take_parsed("--scope", tail, parse_optional_scope, &mut state.scope),
+        "--emit" => take_parsed("--emit", tail, parse_primary_emit, &mut state.emit),
+        "--out" => take_path("--out", tail, &mut state.out),
+        flag if flag.starts_with('-') => Err(CliError::UnknownFlag(flag.to_owned())),
+        value => Err(CliError::ExtraArgument { command: "aggregate", value: value.to_owned() }),
     }
-}
-
-fn parse_aggregate_scope(
-    args: &[String],
-    state: AggregateState,
-) -> Result<AggregateState, CliError> {
-    let (value, rest) = take_value("--scope", args)?;
-    let scope = parse_scope(value)?;
-    parse_aggregate_options(
-        rest,
-        AggregateState { scope: Some(scope), emit: state.emit, out: state.out },
-    )
-}
-
-fn parse_aggregate_emit(
-    args: &[String],
-    state: AggregateState,
-) -> Result<AggregateState, CliError> {
-    let (value, rest) = take_value("--emit", args)?;
-    let emit = parse_primary_emit(value)?;
-    parse_aggregate_options(rest, AggregateState { scope: state.scope, emit, out: state.out })
-}
-
-fn parse_aggregate_out(
-    args: &[String],
-    state: &AggregateState,
-) -> Result<AggregateState, CliError> {
-    let (value, rest) = take_value("--out", args)?;
-    parse_aggregate_options(
-        rest,
-        AggregateState { scope: state.scope, emit: state.emit, out: Some(PathBuf::from(value)) },
-    )
 }
 
 fn parse_doctor(args: &[String]) -> Result<Cli, CliError> {
-    let options = parse_doctor_options(args, DoctorOptions::default())?;
+    let options = fold_tokens(args, DoctorOptions::default(), apply_doctor_token)?;
     Ok(Cli { command: Command::Doctor(options) })
 }
 
-fn parse_doctor_options(
-    args: &[String],
-    options: DoctorOptions,
-) -> Result<DoctorOptions, CliError> {
-    match args.split_first() {
-        None => Ok(options),
-        Some((flag, _)) if is_help_flag(flag) => Err(help_request_error()),
-        Some((flag, tail)) if flag == "--scope" => parse_doctor_scope(tail, options),
-        Some((flag, tail)) if flag == "--emit" => parse_doctor_emit(tail, options),
-        Some((flag, _)) if flag.starts_with('-') => Err(CliError::UnknownFlag(flag.clone())),
-        Some((value, _)) => {
-            Err(CliError::ExtraArgument { command: "doctor", value: value.clone() })
-        }
+fn apply_doctor_token<'a>(
+    head: &str,
+    tail: &'a [String],
+    options: &mut DoctorOptions,
+) -> Result<&'a [String], CliError> {
+    match head {
+        flag if is_help_flag(flag) => Err(help_request_error()),
+        "--scope" => take_parsed("--scope", tail, parse_scope, &mut options.scope),
+        "--emit" => take_parsed("--emit", tail, parse_emit, &mut options.emit),
+        flag if flag.starts_with('-') => Err(CliError::UnknownFlag(flag.to_owned())),
+        value => Err(CliError::ExtraArgument { command: "doctor", value: value.to_owned() }),
     }
 }
 
-fn parse_doctor_scope(args: &[String], options: DoctorOptions) -> Result<DoctorOptions, CliError> {
-    let (value, rest) = take_value("--scope", args)?;
-    let scope = parse_scope(value)?;
-    parse_doctor_options(rest, DoctorOptions { scope, emit: options.emit })
+type ValueParser<T> = fn(&str) -> Result<T, CliError>;
+
+fn take_parsed<'a, T>(
+    flag: &'static str,
+    tail: &'a [String],
+    parse: ValueParser<T>,
+    slot: &mut T,
+) -> Result<&'a [String], CliError> {
+    let (value, next) = take_value(flag, tail)?;
+    *slot = parse(value)?;
+    Ok(next)
 }
 
-fn parse_doctor_emit(args: &[String], options: DoctorOptions) -> Result<DoctorOptions, CliError> {
-    let (value, rest) = take_value("--emit", args)?;
-    let emit = parse_emit(value)?;
-    parse_doctor_options(rest, DoctorOptions { scope: options.scope, emit })
+fn take_path<'a>(
+    flag: &'static str,
+    tail: &'a [String],
+    slot: &mut Option<PathBuf>,
+) -> Result<&'a [String], CliError> {
+    let (value, next) = take_value(flag, tail)?;
+    *slot = Some(PathBuf::from(value));
+    Ok(next)
+}
+
+fn parse_optional_scope(value: &str) -> Result<Option<GateScope>, CliError> {
+    parse_scope(value).map(Some)
 }
 
 fn parse_explain(args: &[String]) -> Result<Cli, CliError> {
@@ -330,107 +292,46 @@ where
 }
 
 fn parse_list_rules(args: &[String]) -> Result<Cli, CliError> {
-    let options = parse_list_rules_options(args, ListRulesOptions::default())?;
+    let options = fold_tokens(args, ListRulesOptions::default(), apply_list_rules_token)?;
     Ok(Cli { command: Command::ListRules(options) })
 }
 
-fn parse_list_rules_options(
-    args: &[String],
-    options: ListRulesOptions,
-) -> Result<ListRulesOptions, CliError> {
-    match args.split_first() {
-        None => Ok(options),
-        Some((flag, _)) if is_help_flag(flag) => Err(help_request_error()),
-        Some((flag, tail)) if flag == "--emit" => parse_list_rules_emit(tail, options),
-        Some((flag, tail)) if flag == "--prefix" => parse_list_rules_prefix(tail, options),
-        Some((flag, tail)) if flag == "--source" => parse_list_rules_source(tail, options),
-        Some((flag, _)) if flag.starts_with('-') => Err(CliError::UnknownFlag(flag.clone())),
-        Some((value, _)) => {
-            Err(CliError::ExtraArgument { command: "list-rules", value: value.clone() })
-        }
+fn apply_list_rules_token<'a>(
+    head: &str,
+    tail: &'a [String],
+    options: &mut ListRulesOptions,
+) -> Result<&'a [String], CliError> {
+    match head {
+        flag if is_help_flag(flag) => Err(help_request_error()),
+        "--emit" => take_parsed("--emit", tail, parse_emit, &mut options.emit),
+        "--prefix" => apply_opt_string("--prefix", tail, &mut options.prefix),
+        "--source" => apply_opt_string("--source", tail, &mut options.source),
+        flag if flag.starts_with('-') => Err(CliError::UnknownFlag(flag.to_owned())),
+        value => Err(CliError::ExtraArgument { command: "list-rules", value: value.to_owned() }),
     }
-}
-
-fn parse_list_rules_emit(
-    args: &[String],
-    options: ListRulesOptions,
-) -> Result<ListRulesOptions, CliError> {
-    let (value, rest) = take_value("--emit", args)?;
-    let emit = parse_emit(value)?;
-    parse_list_rules_options(
-        rest,
-        ListRulesOptions { prefix: options.prefix, source: options.source, emit },
-    )
-}
-
-fn parse_list_rules_prefix(
-    args: &[String],
-    options: ListRulesOptions,
-) -> Result<ListRulesOptions, CliError> {
-    let (value, rest) = take_value("--prefix", args)?;
-    parse_list_rules_options(
-        rest,
-        ListRulesOptions {
-            prefix: Some(value.to_owned()),
-            source: options.source,
-            emit: options.emit,
-        },
-    )
-}
-
-fn parse_list_rules_source(
-    args: &[String],
-    options: ListRulesOptions,
-) -> Result<ListRulesOptions, CliError> {
-    let (value, rest) = take_value("--source", args)?;
-    parse_list_rules_options(
-        rest,
-        ListRulesOptions {
-            prefix: options.prefix,
-            source: Some(value.to_owned()),
-            emit: options.emit,
-        },
-    )
 }
 
 fn parse_policy_audit(args: &[String]) -> Result<Cli, CliError> {
-    let options = parse_policy_audit_options(args, PolicyAuditOptions::default())?;
+    let options = fold_tokens(args, PolicyAuditOptions::default(), apply_policy_audit_token)?;
     Ok(Cli { command: Command::PolicyAudit(options) })
 }
 
-fn parse_policy_audit_options(
-    args: &[String],
-    options: PolicyAuditOptions,
-) -> Result<PolicyAuditOptions, CliError> {
-    match args.split_first() {
-        None => Ok(options),
-        Some((flag, _)) if is_help_flag(flag) => Err(help_request_error()),
-        Some((flag, tail)) if flag == "--emit" => parse_policy_audit_emit(tail, options),
-        Some((flag, tail)) if flag == "--warn-days" => parse_policy_audit_warn_days(tail, options),
-        Some((flag, _)) if flag.starts_with('-') => Err(CliError::UnknownFlag(flag.clone())),
-        Some((value, _)) => {
-            Err(CliError::ExtraArgument { command: "policy-audit", value: value.clone() })
-        }
+fn apply_policy_audit_token<'a>(
+    head: &str,
+    tail: &'a [String],
+    options: &mut PolicyAuditOptions,
+) -> Result<&'a [String], CliError> {
+    match head {
+        flag if is_help_flag(flag) => Err(help_request_error()),
+        "--emit" => take_parsed("--emit", tail, parse_emit, &mut options.emit),
+        "--warn-days" => take_parsed("--warn-days", tail, parse_warn_days, &mut options.warn_days),
+        flag if flag.starts_with('-') => Err(CliError::UnknownFlag(flag.to_owned())),
+        value => Err(CliError::ExtraArgument { command: "policy-audit", value: value.to_owned() }),
     }
 }
 
-fn parse_policy_audit_emit(
-    args: &[String],
-    options: PolicyAuditOptions,
-) -> Result<PolicyAuditOptions, CliError> {
-    let (value, rest) = take_value("--emit", args)?;
-    let emit = parse_emit(value)?;
-    parse_policy_audit_options(rest, PolicyAuditOptions { warn_days: options.warn_days, emit })
-}
-
-fn parse_policy_audit_warn_days(
-    args: &[String],
-    options: PolicyAuditOptions,
-) -> Result<PolicyAuditOptions, CliError> {
-    let (value, rest) = take_value("--warn-days", args)?;
-    let warn_days =
-        value.parse::<u32>().map_err(|_parse_err| CliError::InvalidWarnDays(value.to_owned()))?;
-    parse_policy_audit_options(rest, PolicyAuditOptions { warn_days, emit: options.emit })
+fn parse_warn_days(value: &str) -> Result<u32, CliError> {
+    value.parse::<u32>().map_err(|_parse_err| CliError::InvalidWarnDays(value.to_owned()))
 }
 
 struct DiffDraft {
