@@ -297,10 +297,15 @@ fn resolve_built_on_demand(required: bool, dylint_link_path: Option<&Path>) -> T
     if dylint_link_path.is_none() {
         return dylint_link_missing_library(required);
     }
-    if workspace_dylint_metadata_available() {
-        return metadata_dylint_library_row(required);
+    built_on_demand_row(required, workspace_dylint_metadata_verdict())
+}
+
+fn built_on_demand_row(required: bool, verdict: DylintMetadataVerdict) -> ToolRow {
+    match verdict {
+        DylintMetadataVerdict::Names => metadata_dylint_library_row(required),
+        DylintMetadataVerdict::Absent => missing_dylint_library(required),
+        DylintMetadataVerdict::TooLarge => oversized_dylint_metadata_row(required),
     }
-    missing_dylint_library(required)
 }
 
 fn metadata_dylint_library_row(required: bool) -> ToolRow {
@@ -312,22 +317,45 @@ fn metadata_dylint_library_row(required: bool) -> ToolRow {
     )
 }
 
-fn workspace_dylint_metadata_available() -> bool {
-    let manifest = match std::env::current_dir() {
-        Ok(dir) => dir.join("Cargo.toml"),
-        Err(_) => return false,
+fn oversized_dylint_metadata_row(required: bool) -> ToolRow {
+    ToolRow::external(
+        "libtitania_dylint",
+        ToolPresence { required, installed: false },
+        Some(format!(
+            "dylint metadata too large to inspect (walk stopped after {MAX_DYLINT_METADATA_NODES} TOML nodes)"
+        )),
+        None,
+    )
+}
+
+fn workspace_dylint_metadata_verdict() -> DylintMetadataVerdict {
+    let Ok(dir) = std::env::current_dir() else {
+        return DylintMetadataVerdict::Absent;
     };
-    std::fs::read_to_string(&manifest).is_ok_and(|content| manifest_names_titania_dylint(&content))
+    std::fs::read_to_string(dir.join("Cargo.toml"))
+        .map_or(DylintMetadataVerdict::Absent, |content| dylint_metadata_verdict(&content))
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DylintMetadataVerdict {
+    Names,
+    Absent,
+    TooLarge,
 }
 
 #[must_use]
 pub fn manifest_names_titania_dylint(content: &str) -> bool {
-    content
-        .parse::<toml_edit::DocumentMut>()
-        .is_ok_and(|document| dylint_metadata_names_titania(&document))
+    dylint_metadata_verdict(content) == DylintMetadataVerdict::Names
 }
 
-fn dylint_metadata_names_titania(document: &toml_edit::DocumentMut) -> bool {
+#[must_use]
+pub fn dylint_metadata_verdict(content: &str) -> DylintMetadataVerdict {
+    content
+        .parse::<toml_edit::DocumentMut>()
+        .map_or(DylintMetadataVerdict::Absent, |document| dylint_document_verdict(&document))
+}
+
+fn dylint_document_verdict(document: &toml_edit::DocumentMut) -> DylintMetadataVerdict {
     document
         .get("workspace")
         .and_then(toml_edit::Item::as_table_like)
@@ -336,7 +364,7 @@ fn dylint_metadata_names_titania(document: &toml_edit::DocumentMut) -> bool {
         .and_then(|metadata| metadata.get("dylint"))
         .and_then(toml_edit::Item::as_table_like)
         .and_then(|dylint| dylint.get("libraries"))
-        .is_some_and(dylint_item_names_titania)
+        .map_or(DylintMetadataVerdict::Absent, dylint_item_verdict)
 }
 
 const MAX_DYLINT_METADATA_NODES: usize = 4096;
@@ -347,14 +375,20 @@ enum TomlNode<'a> {
     Value(&'a toml_edit::Value),
 }
 
-fn dylint_item_names_titania(root: &toml_edit::Item) -> bool {
+fn dylint_item_verdict(root: &toml_edit::Item) -> DylintMetadataVerdict {
     let mut pending = vec![TomlNode::Item(root)];
     let outcome = (0..MAX_DYLINT_METADATA_NODES).try_for_each(|_| match pending.pop() {
-        None => ControlFlow::Break(false),
-        Some(node) if toml_node_names_titania(node, &mut pending) => ControlFlow::Break(true),
+        None => ControlFlow::Break(DylintMetadataVerdict::Absent),
+        Some(node) if toml_node_names_titania(node, &mut pending) => {
+            ControlFlow::Break(DylintMetadataVerdict::Names)
+        }
         Some(_) => ControlFlow::Continue(()),
     });
-    matches!(outcome, ControlFlow::Break(true))
+    match outcome {
+        ControlFlow::Break(verdict) => verdict,
+        ControlFlow::Continue(()) if pending.is_empty() => DylintMetadataVerdict::Absent,
+        ControlFlow::Continue(()) => DylintMetadataVerdict::TooLarge,
+    }
 }
 
 fn toml_node_names_titania<'a>(node: TomlNode<'a>, pending: &mut Vec<TomlNode<'a>>) -> bool {
@@ -566,8 +600,73 @@ pub fn doctor_report(scope: GateScope) -> Result<DoctorReport, OutputError> {
 #[cfg(test)]
 mod tests {
     use super::{
-        embedded_rustc_version, manifest_names_titania_dylint, parse_rustc_version_output,
+        DoctorReport, DoctorStatus, DylintMetadataVerdict, built_on_demand_row,
+        dylint_metadata_verdict, embedded_rustc_version, manifest_names_titania_dylint,
+        parse_rustc_version_output,
     };
+    use titania_core::GateScope;
+
+    fn libraries_manifest(first: &str, filler: usize) -> String {
+        let entries = std::iter::once(format!("\"{first}\""))
+            .chain((0..filler).map(|index| format!("\"crates/other-{index}\"")))
+            .collect::<Vec<_>>()
+            .join(", ");
+        format!("[workspace.metadata.dylint]\nlibraries = [{entries}]\n")
+    }
+
+    #[test]
+    fn metadata_walk_finishing_exactly_at_cap_is_absent_not_too_large() {
+        let manifest = libraries_manifest("crates/unrelated-lint", 4094);
+        assert_eq!(dylint_metadata_verdict(&manifest), DylintMetadataVerdict::Absent);
+    }
+
+    #[test]
+    fn metadata_walk_exhausting_cap_with_work_left_is_too_large() {
+        let manifest = libraries_manifest("crates/unrelated-lint", 4095);
+        assert_eq!(dylint_metadata_verdict(&manifest), DylintMetadataVerdict::TooLarge);
+        assert!(!manifest_names_titania_dylint(&manifest));
+    }
+
+    #[test]
+    fn titania_hidden_past_cap_is_too_large_not_missing() {
+        let manifest = libraries_manifest("crates/titania-dylint", 5000);
+        assert_eq!(dylint_metadata_verdict(&manifest), DylintMetadataVerdict::TooLarge);
+    }
+
+    #[test]
+    fn titania_within_cap_is_named() {
+        let manifest = libraries_manifest("crates/titania-dylint", 100);
+        assert_eq!(dylint_metadata_verdict(&manifest), DylintMetadataVerdict::Names);
+        assert!(manifest_names_titania_dylint(&manifest));
+    }
+
+    #[test]
+    fn oversized_metadata_row_is_a_distinct_failure_not_ok() {
+        let row = built_on_demand_row(true, DylintMetadataVerdict::TooLarge);
+        assert_eq!(row.name, "libtitania_dylint");
+        assert!(!row.installed);
+        assert_eq!(
+            row.version.as_deref(),
+            Some("dylint metadata too large to inspect (walk stopped after 4096 TOML nodes)")
+        );
+        let report = DoctorReport::new(GateScope::Edit, vec![row]);
+        assert_eq!(report.status, DoctorStatus::MissingRequiredTools);
+        assert_eq!(report.missing_required, vec!["libtitania_dylint".to_owned()]);
+    }
+
+    #[test]
+    fn absent_metadata_row_still_reports_missing_library() {
+        let row = built_on_demand_row(true, DylintMetadataVerdict::Absent);
+        assert!(!row.installed);
+        assert_eq!(row.version.as_deref(), Some("abi:unknown"));
+    }
+
+    #[test]
+    fn named_metadata_row_is_built_on_demand() {
+        let row = built_on_demand_row(true, DylintMetadataVerdict::Names);
+        assert!(row.installed);
+        assert_eq!(row.version.as_deref(), Some("metadata/built-on-demand"));
+    }
 
     #[test]
     fn embedded_rustc_version_extracts_compiler_identity() {
