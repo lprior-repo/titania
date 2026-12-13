@@ -317,6 +317,18 @@ fn take_value<'a>(flag: &'static str, args: &'a [String]) -> Result<ValueTail<'a
         .ok_or(CliError::MissingValue(flag))
 }
 
+fn fold_tokens<'a, D, F>(args: &'a [String], draft: D, apply: F) -> Result<D, CliError>
+where
+    F: Fn(&str, &'a [String], &mut D) -> Result<&'a [String], CliError>,
+{
+    args.iter()
+        .try_fold((args, draft), |(rest, mut acc), _| match rest.split_first() {
+            None => Ok((rest, acc)),
+            Some((head, tail)) => apply(head, tail, &mut acc).map(|next| (next, acc)),
+        })
+        .map(|(_, acc)| acc)
+}
+
 fn parse_list_rules(args: &[String]) -> Result<Cli, CliError> {
     let options = parse_list_rules_options(args, ListRulesOptions::default())?;
     Ok(Cli { command: Command::ListRules(options) })
@@ -430,16 +442,8 @@ struct DiffDraft {
 fn parse_diff(args: &[String]) -> Result<Cli, CliError> {
     let draft =
         DiffDraft { positionals: Vec::new(), emit: EmitFormat::Human, fail_on_regression: false };
-    let final_draft = parse_diff_step(args, draft)?;
+    let final_draft = fold_tokens(args, draft, apply_diff_token)?;
     build_diff_command(final_draft)
-}
-
-fn parse_diff_step(args: &[String], mut draft: DiffDraft) -> Result<DiffDraft, CliError> {
-    let Some((head, tail)) = args.split_first() else {
-        return Ok(draft);
-    };
-    let next = apply_diff_token(head, tail, &mut draft)?;
-    parse_diff_step(next, draft)
 }
 
 fn apply_diff_token<'a>(
@@ -510,19 +514,12 @@ struct StatsDraft {
 }
 
 fn parse_stats(args: &[String]) -> Result<Cli, CliError> {
-    let draft = parse_stats_step(args, StatsDraft { report: None, emit: EmitFormat::Human })?;
+    let draft =
+        fold_tokens(args, StatsDraft { report: None, emit: EmitFormat::Human }, apply_stats_token)?;
     let Some(report) = draft.report else {
         return Err(CliError::MissingStatsReport);
     };
     Ok(Cli { command: Command::Stats(StatsOptions { report, emit: draft.emit }) })
-}
-
-fn parse_stats_step(args: &[String], mut draft: StatsDraft) -> Result<StatsDraft, CliError> {
-    let Some((head, tail)) = args.split_first() else {
-        return Ok(draft);
-    };
-    let next = apply_stats_token(head, tail, &mut draft)?;
-    parse_stats_step(next, draft)
 }
 
 fn apply_stats_token<'a>(
@@ -572,19 +569,8 @@ struct InitExceptionDraft {
 
 fn parse_init_exception(args: &[String]) -> Result<Cli, CliError> {
     let initial = InitExceptionDraft { days: 30, ..InitExceptionDraft::default() };
-    let draft = parse_init_exception_step(args, initial)?;
+    let draft = fold_tokens(args, initial, apply_init_exception_flag)?;
     finalize_init_exception(draft)
-}
-
-fn parse_init_exception_step(
-    args: &[String],
-    mut draft: InitExceptionDraft,
-) -> Result<InitExceptionDraft, CliError> {
-    let Some((head, tail)) = args.split_first() else {
-        return Ok(draft);
-    };
-    let next = apply_init_exception_flag(head, tail, &mut draft)?;
-    parse_init_exception_step(next, draft)
 }
 
 fn apply_init_exception_flag<'a>(
@@ -669,7 +655,7 @@ fn parse_filter(args: &[String]) -> Result<Cli, CliError> {
         emit: EmitFormat::Json,
         out: None,
     };
-    let draft = parse_filter_step(args, initial)?;
+    let draft = fold_tokens(args, initial, apply_filter_token)?;
     let Some(report) = draft.report else {
         return Err(CliError::MissingFilterReport);
     };
@@ -684,14 +670,6 @@ fn parse_filter(args: &[String]) -> Result<Cli, CliError> {
             out: draft.out,
         }),
     })
-}
-
-fn parse_filter_step(args: &[String], mut draft: FilterDraft) -> Result<FilterDraft, CliError> {
-    let Some((head, tail)) = args.split_first() else {
-        return Ok(draft);
-    };
-    let next = apply_filter_token(head, tail, &mut draft)?;
-    parse_filter_step(next, draft)
 }
 
 fn apply_filter_token<'a>(
@@ -750,7 +728,7 @@ struct MergeDraft {
 
 fn parse_merge(args: &[String]) -> Result<Cli, CliError> {
     let initial = MergeDraft { reports: Vec::new(), emit: EmitFormat::Json, out: None };
-    let draft = parse_merge_step(args, initial)?;
+    let draft = fold_tokens(args, initial, apply_merge_token)?;
     if draft.reports.is_empty() {
         return Err(CliError::MissingMergeReports);
     }
@@ -761,14 +739,6 @@ fn parse_merge(args: &[String]) -> Result<Cli, CliError> {
             out: draft.out,
         }),
     })
-}
-
-fn parse_merge_step(args: &[String], mut draft: MergeDraft) -> Result<MergeDraft, CliError> {
-    let Some((head, tail)) = args.split_first() else {
-        return Ok(draft);
-    };
-    let next = apply_merge_token(head, tail, &mut draft)?;
-    parse_merge_step(next, draft)
 }
 
 fn apply_merge_token<'a>(
@@ -807,35 +777,36 @@ fn apply_merge_out<'a>(
 }
 
 fn parse_prune_exceptions(args: &[String]) -> Result<Cli, CliError> {
-    let options = parse_prune_step(args, PruneExceptionsOptions::default())?;
+    let options = fold_tokens(args, PruneExceptionsOptions::default(), apply_prune_token)?;
     Ok(Cli { command: Command::PruneExceptions(options) })
 }
 
-fn parse_prune_step(
-    args: &[String],
-    options: PruneExceptionsOptions,
-) -> Result<PruneExceptionsOptions, CliError> {
-    match args.split_first() {
-        None => Ok(options),
-        Some((flag, _)) if is_help_flag(flag) => Err(help_request_error()),
-        Some((flag, tail)) if flag == "--write" => {
-            parse_prune_step(tail, PruneExceptionsOptions { write: true, emit: options.emit })
+fn apply_prune_token<'a>(
+    head: &str,
+    tail: &'a [String],
+    options: &mut PruneExceptionsOptions,
+) -> Result<&'a [String], CliError> {
+    match head {
+        flag if is_help_flag(flag) => Err(help_request_error()),
+        "--write" => {
+            options.write = true;
+            Ok(tail)
         }
-        Some((flag, tail)) if flag == "--emit" => parse_prune_emit(tail, options),
-        Some((flag, _)) if flag.starts_with('-') => Err(CliError::UnknownFlag(flag.clone())),
-        Some((value, _)) => {
-            Err(CliError::ExtraArgument { command: "prune-exceptions", value: value.clone() })
+        "--emit" => apply_prune_emit(tail, options),
+        flag if flag.starts_with('-') => Err(CliError::UnknownFlag(flag.to_owned())),
+        value => {
+            Err(CliError::ExtraArgument { command: "prune-exceptions", value: value.to_owned() })
         }
     }
 }
 
-fn parse_prune_emit(
-    args: &[String],
-    options: PruneExceptionsOptions,
-) -> Result<PruneExceptionsOptions, CliError> {
-    let (val, rest) = take_value("--emit", args)?;
-    let emit = parse_emit(val)?;
-    parse_prune_step(rest, PruneExceptionsOptions { write: options.write, emit })
+fn apply_prune_emit<'a>(
+    tail: &'a [String],
+    options: &mut PruneExceptionsOptions,
+) -> Result<&'a [String], CliError> {
+    let (val, next) = take_value("--emit", tail)?;
+    options.emit = parse_emit(val)?;
+    Ok(next)
 }
 
 fn parse_baseline(args: &[String]) -> Result<Cli, CliError> {
@@ -857,7 +828,11 @@ struct BaselineCreateDraft {
 }
 
 fn parse_baseline_create(args: &[String]) -> Result<Cli, CliError> {
-    let draft = parse_baseline_create_step(args, BaselineCreateDraft { report: None, out: None })?;
+    let draft = fold_tokens(
+        args,
+        BaselineCreateDraft { report: None, out: None },
+        apply_baseline_create_token,
+    )?;
     let Some(report) = draft.report else {
         return Err(CliError::MissingBaselineArgs("create requires <report.json>"));
     };
@@ -866,17 +841,6 @@ fn parse_baseline_create(args: &[String]) -> Result<Cli, CliError> {
             action: BaselineAction::Create { report, out: draft.out },
         }),
     })
-}
-
-fn parse_baseline_create_step(
-    args: &[String],
-    mut draft: BaselineCreateDraft,
-) -> Result<BaselineCreateDraft, CliError> {
-    let Some((head, tail)) = args.split_first() else {
-        return Ok(draft);
-    };
-    let next = apply_baseline_create_token(head, tail, &mut draft)?;
-    parse_baseline_create_step(next, draft)
 }
 
 fn apply_baseline_create_token<'a>(
@@ -923,7 +887,7 @@ fn parse_baseline_check(args: &[String]) -> Result<Cli, CliError> {
         out: None,
         fail_on_new: false,
     };
-    let draft = parse_baseline_check_step(args, init)?;
+    let draft = fold_tokens(args, init, apply_baseline_check_token)?;
     build_baseline_check_cli(draft)
 }
 
@@ -946,17 +910,6 @@ fn build_baseline_check_cli(draft: BaselineCheckDraft) -> Result<Cli, CliError> 
             },
         }),
     })
-}
-
-fn parse_baseline_check_step(
-    args: &[String],
-    mut draft: BaselineCheckDraft,
-) -> Result<BaselineCheckDraft, CliError> {
-    let Some((head, tail)) = args.split_first() else {
-        return Ok(draft);
-    };
-    let next = apply_baseline_check_token(head, tail, &mut draft)?;
-    parse_baseline_check_step(next, draft)
 }
 
 fn apply_baseline_check_token<'a>(
@@ -1002,7 +955,7 @@ struct BaselineRatchetDraft {
 
 fn parse_baseline_ratchet(args: &[String]) -> Result<Cli, CliError> {
     let init = BaselineRatchetDraft { positionals: Vec::new(), out: None };
-    let draft = parse_baseline_ratchet_step(args, init)?;
+    let draft = fold_tokens(args, init, apply_baseline_ratchet_token)?;
     build_baseline_ratchet_cli(draft)
 }
 
@@ -1023,17 +976,6 @@ fn build_baseline_ratchet_cli(draft: BaselineRatchetDraft) -> Result<Cli, CliErr
             action: BaselineAction::Ratchet { baseline, report, out: draft.out },
         }),
     })
-}
-
-fn parse_baseline_ratchet_step(
-    args: &[String],
-    mut draft: BaselineRatchetDraft,
-) -> Result<BaselineRatchetDraft, CliError> {
-    let Some((head, tail)) = args.split_first() else {
-        return Ok(draft);
-    };
-    let next = apply_baseline_ratchet_token(head, tail, &mut draft)?;
-    parse_baseline_ratchet_step(next, draft)
 }
 
 fn apply_baseline_ratchet_token<'a>(
@@ -1082,7 +1024,7 @@ fn parse_verify_receipt(args: &[String]) -> Result<Cli, CliError> {
         expect_toolchain_digest: None,
         emit: EmitFormat::Human,
     };
-    let draft = parse_verify_receipt_step(args, init)?;
+    let draft = fold_tokens(args, init, apply_verify_receipt_token)?;
     let Some(report) = draft.report else {
         return Err(CliError::MissingVerifyReceiptReport);
     };
@@ -1095,17 +1037,6 @@ fn parse_verify_receipt(args: &[String]) -> Result<Cli, CliError> {
             emit: draft.emit,
         }),
     })
-}
-
-fn parse_verify_receipt_step(
-    args: &[String],
-    mut draft: VerifyReceiptDraft,
-) -> Result<VerifyReceiptDraft, CliError> {
-    let Some((head, tail)) = args.split_first() else {
-        return Ok(draft);
-    };
-    let next = apply_verify_receipt_token(head, tail, &mut draft)?;
-    parse_verify_receipt_step(next, draft)
 }
 
 fn apply_verify_receipt_token<'a>(
@@ -1156,19 +1087,11 @@ struct TrendDraft {
 
 fn parse_trend(args: &[String]) -> Result<Cli, CliError> {
     let init = TrendDraft { reports: Vec::new(), emit: EmitFormat::Human };
-    let draft = parse_trend_step(args, init)?;
+    let draft = fold_tokens(args, init, apply_trend_token)?;
     if draft.reports.is_empty() {
         return Err(CliError::MissingTrendReports);
     }
     Ok(Cli { command: Command::Trend(TrendOptions { reports: draft.reports, emit: draft.emit }) })
-}
-
-fn parse_trend_step(args: &[String], mut draft: TrendDraft) -> Result<TrendDraft, CliError> {
-    let Some((head, tail)) = args.split_first() else {
-        return Ok(draft);
-    };
-    let next = apply_trend_token(head, tail, &mut draft)?;
-    parse_trend_step(next, draft)
 }
 
 fn apply_trend_token<'a>(
