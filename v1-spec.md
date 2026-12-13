@@ -1555,7 +1555,7 @@ On unknown rule ID, exit code is 3 (InputError) with message
 
 ```yaml
 rust:
-  plugin: 'https://github.com/moonrepo/plugins/releases/download/rust_toolchain-v1.0.6/rust_toolchain.wasm'
+  plugin: 'https://github.com/moonrepo/plugins/releases/download/rust_toolchain-v1.0.9/rust_toolchain.wasm'
   version: 'nightly-2026-04-27'
   binstallVersion: '1.27.0'
   bins:
