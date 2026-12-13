@@ -7,6 +7,57 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Report output formats**: `check` and `aggregate` accept
+  `--emit sarif|github|junit|markdown|codeclimate|checkstyle|csv|html`
+  besides `json`; `filter`, `merge` and `baseline check` accept the same
+  set (v1-spec §12, v1.1 additions).
+- **Rule and policy commands**: `list-rules` (catalog listing with
+  `--prefix` / `--source`), `policy-audit` (policy digest plus exceptions
+  expiring within `--warn-days`), `init-exception` (validated
+  `[[exceptions]]` entry, `--write` to append) and `prune-exceptions`
+  (list or, with `--write`, remove expired exceptions).
+- **Report commands**: `diff` (regressions between two reports,
+  `--fail-on-regression`), `stats`, `filter`, `merge`, `trend`,
+  `baseline create|check|ratchet` (digest-sealed finding baselines,
+  `--fail-on-new`) and `verify-receipt` (structural Pass-receipt check
+  with `--expect-policy-digest`, `--expect-source-digest`,
+  `--expect-toolchain-digest`).
+- README "CLI Reference" section and the v1-spec §12 "v1.1 additions"
+  subsection documenting each command's options, output and exit codes.
+
+### Changed
+
+- `titania-check --help` lists every command grouped as gate, rules and
+  policy, and reports, with each command's real flags, defaults and
+  `--emit` formats, within 100 columns. The pinned help contract in
+  `tests/cli_dispatch.rs` was updated to match.
+
+### Fixed
+
+- **Profile paths**: `policy-audit`, `init-exception --write` and
+  `prune-exceptions` used `.titania/policy.toml` and
+  `.titania/exceptions.toml`, which the gate never reads. They now use the
+  canonical `.titania/profiles/strict-ai/policy.toml` and
+  `.titania/profiles/strict-ai/exceptions.toml` (v1-spec §9.7, §9.8)
+  through one shared definition, so the `policy-audit` digest equals the
+  receipt's `policy_digest` and new exceptions reach the gate. Move any
+  entries written to `.titania/exceptions.toml` by an earlier build into
+  the canonical file.
+- `prune-exceptions --write` no longer fails with exit 4 when the
+  exceptions file is absent, and leaves the file untouched when nothing
+  expired.
+- `verify-receipt` now requires the receipt's lanes to be exactly the
+  lanes of its scope. It previously accepted a Pass receipt with lanes
+  missing or relabelled to another scope.
+- `diff`, `stats`, `filter`, `merge`, `trend` and `baseline` reject input
+  that is not a Titania report with exit 3. `merge {}` used to produce a
+  Pass report, and `diff --fail-on-regression` on two non-report files
+  exited 0.
+- `list-rules --source dylint` (or `ast-grep`) now includes rules whose
+  source is `ast-grep+dylint`.
+
 ## [1.0.0] - 2026-10-21
 
 First release verified end to end against the v1 Definition of Done
