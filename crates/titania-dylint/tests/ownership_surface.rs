@@ -261,6 +261,7 @@ fn run_dylint_on_fixture(test_name: &str, fixture_code: &str) -> std::process::O
         .arg(dylint_library_path())
         .arg("--manifest-path")
         .arg(&manifest)
+        .env("CARGO_TARGET_DIR", tmp_dir.join("target"))
         .output()
         .expect("cargo-dylint must run against fixture manifest");
 
