@@ -73,3 +73,55 @@ fn validate_non_empty(field: &'static str, raw: &str) -> Result<(), ScaffoldErro
     }
     Ok(())
 }
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum AppendExceptionError {
+    ExistingFile(ExceptionError),
+    CombinedFile(ExceptionError),
+}
+
+impl AppendExceptionError {
+    #[must_use]
+    pub const fn exception_error(&self) -> &ExceptionError {
+        match self {
+            Self::ExistingFile(error) | Self::CombinedFile(error) => error,
+        }
+    }
+
+    const fn context(&self) -> &'static str {
+        match self {
+            Self::ExistingFile(_) => "existing exceptions file is invalid",
+            Self::CombinedFile(_) => "exceptions file with the new entry appended is invalid",
+        }
+    }
+}
+
+impl std::fmt::Display for AppendExceptionError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let error = self.exception_error();
+        write!(f, "{}: {}: {error}", error.code(), self.context())
+    }
+}
+
+impl std::error::Error for AppendExceptionError {}
+
+pub fn append_exception_toml(
+    existing: &str,
+    entry: &str,
+    today: &str,
+) -> Result<String, AppendExceptionError> {
+    let _existing =
+        parse_exceptions(existing, today).map_err(AppendExceptionError::ExistingFile)?;
+    let combined = join_exception_tables(existing, entry);
+    let _combined =
+        parse_exceptions(&combined, today).map_err(AppendExceptionError::CombinedFile)?;
+    Ok(combined)
+}
+
+fn join_exception_tables(existing: &str, entry: &str) -> String {
+    if existing.trim().is_empty() {
+        return entry.to_owned();
+    }
+    let separator = if existing.ends_with('\n') { "\n" } else { "\n\n" };
+    format!("{existing}{separator}{entry}")
+}

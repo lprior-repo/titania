@@ -257,3 +257,79 @@ fn prune_exceptions_write_with_nothing_expired_keeps_file_bytes() {
     let after = fs::read_to_string(tmp.path().join(CANONICAL_EXCEPTIONS)).expect("canonical");
     assert_eq!(after, content);
 }
+
+fn profile_dir_entries(root: &Path) -> Vec<String> {
+    let mut names: Vec<String> = fs::read_dir(root.join(PROFILE_DIR))
+        .expect("profile dir")
+        .map(|entry| entry.expect("dir entry").file_name().to_string_lossy().into_owned())
+        .collect();
+    names.sort();
+    names
+}
+
+fn assert_init_exception_refused(existing: &str, needle: &str) {
+    let tmp = tempdir().expect("tempdir");
+    write_profile_file(tmp.path(), CANONICAL_EXCEPTIONS, existing);
+
+    let out = init_exception_write(tmp.path());
+
+    assert_eq!(
+        out.status.code(),
+        Some(2),
+        "stdout: {} stderr: {}",
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    assert!(stdout.starts_with("PolicyError: "), "stdout: {stdout}");
+    assert!(stdout.contains(needle), "stdout: {stdout}");
+    assert!(!stdout.contains("Appended exception entry"), "stdout: {stdout}");
+    let after = fs::read_to_string(tmp.path().join(CANONICAL_EXCEPTIONS)).expect("canonical");
+    assert_eq!(after, existing, "a refused write must leave the file untouched");
+    assert_eq!(profile_dir_entries(tmp.path()), vec![String::from("exceptions.toml")]);
+}
+
+#[test]
+fn init_exception_write_refuses_malformed_existing_file() {
+    assert_init_exception_refused("exceptions = [\n", "POLICY_EXCEPTION_PARSE_ERROR");
+}
+
+#[test]
+fn init_exception_write_refuses_entry_that_breaks_the_combined_file() {
+    assert_init_exception_refused("exceptions = []\n", "POLICY_EXCEPTION_PARSE_ERROR");
+}
+
+#[test]
+fn init_exception_write_refuses_file_the_gate_would_reject() {
+    assert_init_exception_refused(EXPIRED_EXCEPTION, "POLICY_EXCEPTION_EXPIRED");
+}
+
+#[test]
+fn init_exception_write_leaves_only_the_exceptions_file() {
+    let tmp = tempdir().expect("tempdir");
+    write_profile_file(tmp.path(), CANONICAL_EXCEPTIONS, ACTIVE_EXCEPTION);
+
+    let out = init_exception_write(tmp.path());
+
+    assert_eq!(out.status.code(), Some(0), "stderr: {}", String::from_utf8_lossy(&out.stderr));
+    assert_eq!(profile_dir_entries(tmp.path()), vec![String::from("exceptions.toml")]);
+    let written = fs::read_to_string(tmp.path().join(CANONICAL_EXCEPTIONS)).expect("canonical");
+    assert!(written.starts_with(ACTIVE_EXCEPTION), "written: {written}");
+    assert!(written.contains("review = \"PR-42\""), "written: {written}");
+}
+
+#[test]
+fn prune_exceptions_write_leaves_only_the_exceptions_file() {
+    let tmp = tempdir().expect("tempdir");
+    let content = format!("{ACTIVE_EXCEPTION}{EXPIRED_EXCEPTION}");
+    write_profile_file(tmp.path(), CANONICAL_EXCEPTIONS, &content);
+
+    let out = titania_bin()
+        .current_dir(tmp.path())
+        .args(["prune-exceptions", "--write"])
+        .output()
+        .expect("run prune-exceptions");
+
+    assert_eq!(out.status.code(), Some(0), "stderr: {}", String::from_utf8_lossy(&out.stderr));
+    assert_eq!(profile_dir_entries(tmp.path()), vec![String::from("exceptions.toml")]);
+}
