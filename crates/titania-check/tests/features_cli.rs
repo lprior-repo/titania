@@ -113,3 +113,30 @@ fn aggregate_emits_github_and_junit_to_stdout_and_file() {
     assert!(xml.contains("<testsuite name=\"titania\""));
     assert!(xml.contains("failures=\"0\" errors=\"0\""));
 }
+
+fn list_rule_ids(args: &[&str]) -> Vec<String> {
+    let out = titania_bin().args(args).output().expect("run list-rules");
+    assert!(out.status.success(), "stderr: {}", String::from_utf8_lossy(&out.stderr));
+    let val: serde_json::Value = serde_json::from_slice(&out.stdout).expect("valid json");
+    val["rules"]
+        .as_array()
+        .expect("rules array")
+        .iter()
+        .filter_map(|rule| rule["rule_id"].as_str().map(str::to_owned))
+        .collect()
+}
+
+#[test]
+fn list_rules_source_filter_includes_rules_enforced_by_several_sources() {
+    let dylint = list_rule_ids(&["list-rules", "--source", "dylint", "--emit", "json"]);
+    let ast_grep = list_rule_ids(&["list-rules", "--source", "AST-GREP", "--emit", "json"]);
+    let combined = list_rule_ids(&["list-rules", "--source", "ast-grep+dylint", "--emit", "json"]);
+
+    assert!(dylint.iter().any(|id| id == "BOUNDED_EXECUTION_UNBOUNDED_LOOP"), "{dylint:?}");
+    assert!(dylint.iter().any(|id| id == "FUNC_UNWRAP_USED"), "{dylint:?}");
+    assert!(ast_grep.iter().any(|id| id == "BOUNDED_EXECUTION_UNBOUNDED_LOOP"), "{ast_grep:?}");
+    assert!(!ast_grep.iter().any(|id| id == "FUNC_UNWRAP_USED"), "{ast_grep:?}");
+    assert!(combined.iter().any(|id| id == "BOUNDED_EXECUTION_UNBOUNDED_LOOP"), "{combined:?}");
+    assert!(!combined.iter().any(|id| id == "FUNC_UNWRAP_USED"), "{combined:?}");
+    assert!(list_rule_ids(&["list-rules", "--source", "grep", "--emit", "json"]).is_empty());
+}

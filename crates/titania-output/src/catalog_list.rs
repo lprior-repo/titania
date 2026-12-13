@@ -33,8 +33,13 @@ fn matches_filter(row: &CatalogRow, filter: &RuleListFilter) -> bool {
         row.rule_id.to_ascii_uppercase().starts_with(&prefix.to_ascii_uppercase())
     });
     let source_ok =
-        filter.source.as_deref().is_none_or(|source| row.source.eq_ignore_ascii_case(source));
+        filter.source.as_deref().is_none_or(|source| source_matches(row.source, source));
     prefix_ok && source_ok
+}
+
+fn source_matches(row_source: &str, wanted: &str) -> bool {
+    row_source.eq_ignore_ascii_case(wanted)
+        || row_source.split('+').any(|part| part.eq_ignore_ascii_case(wanted))
 }
 
 #[must_use]
