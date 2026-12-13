@@ -1,7 +1,3 @@
-#![allow(clippy::as_conversions)]
-#![allow(clippy::useless_vec)]
-#![allow(clippy::arithmetic_side_effects)]
-
 use titania_core::{Location, LocationError, WorkspacePath};
 
 fn file() -> WorkspacePath {

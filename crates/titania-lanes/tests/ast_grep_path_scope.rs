@@ -71,3 +71,41 @@ fn loop_in_src_build_module_is_scanned_by_structural_rules() -> TestResult {
     assert_eq!(ids, [LOOP_RULE], "only the crate-root build.rs is excluded, not src/build.rs");
     Ok(())
 }
+
+const SPEC: &str = include_str!("../../../v1-spec.md");
+
+fn spec_structural_rule_ids() -> Vec<String> {
+    SPEC.split("### Structural rules")
+        .nth(1)
+        .and_then(|rest| rest.split("### Bypass detection rules").next())
+        .map(|section| {
+            section
+                .lines()
+                .filter(|line| line.starts_with("| `"))
+                .filter_map(|line| line.split('`').nth(1))
+                .map(str::to_owned)
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+#[test]
+fn structural_rule_set_equals_the_spec_structural_table() {
+    let mut spec = spec_structural_rule_ids();
+    spec.sort();
+    let mut actual =
+        titania_lanes::ast_grep_lane::structural_rule_ids().map(str::to_owned).collect::<Vec<_>>();
+    actual.sort();
+    assert_eq!(spec.len(), 9, "spec section 6 lists nine structural rules");
+    assert_eq!(actual, spec);
+}
+
+#[test]
+fn every_rule_family_matches_its_id_prefix() {
+    let structural = titania_lanes::ast_grep_lane::structural_rule_ids().collect::<Vec<_>>();
+    titania_lanes::ast_grep_lane::embedded_rule_ids().for_each(|id| {
+        let is_structural = structural.contains(&id);
+        let prefixed = id.starts_with("BOUNDED_EXECUTION_") || id.starts_with("FUNC_");
+        assert_eq!(is_structural, prefixed, "{id} family classification");
+    });
+}
