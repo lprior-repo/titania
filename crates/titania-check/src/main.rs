@@ -22,6 +22,7 @@ pub mod init_exception;
 pub mod merge_cmd;
 pub mod moon;
 pub mod policy_audit;
+pub mod profile_paths;
 pub mod prune_cmd;
 pub mod report_io;
 pub mod report_render;

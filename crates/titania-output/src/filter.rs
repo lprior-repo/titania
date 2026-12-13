@@ -1,10 +1,14 @@
 use serde_json::{Map, Value};
 use thiserror::Error;
 
+use crate::report_shape::{ReportShapeError, check_report_shape};
+
 #[derive(Debug, Error)]
 pub enum ReportFilterError {
     #[error("failed to parse report JSON for filtering: {0}")]
     ParseReport(#[from] serde_json::Error),
+    #[error(transparent)]
+    InvalidReport(#[from] ReportShapeError),
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -20,6 +24,7 @@ pub fn filter_report_json(
     filter: &ReportFilter,
 ) -> Result<Value, ReportFilterError> {
     let parsed: Value = serde_json::from_str(report_json)?;
+    check_report_shape(&parsed)?;
     Ok(filter_report_value(&parsed, filter))
 }
 

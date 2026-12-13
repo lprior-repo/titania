@@ -86,6 +86,88 @@ build from changed inputs. Run the release gate again after any input change.
 The optional KHI and verifier smoke checks run separately via
 `moon run :verus-supporting` on a trusted development worker.
 
+## CLI Reference
+
+`titania-check --help` prints the full usage. Every command uses the same
+exit codes: `0` Pass, `1` Reject, `2` PolicyError, `3` InputError, `4` or
+higher for internal errors. The exact contract for each command is in
+[`v1-spec.md` §12](./v1-spec.md#12-cli-surface), including the
+[v1.1 additions](./v1-spec.md#v11-additions).
+
+### Gate
+
+| Command | What it does |
+|---|---|
+| `titania-check [check] [--scope edit\|prepush\|release]` | Run the scope's lanes via Moon, then aggregate. |
+| `titania-check run-lane <lane>` | Run one lane and write its findings artifact under `.titania/out/`. |
+| `titania-check aggregate --scope <scope>` | Build the Report (and the receipt on Pass) from existing lane artifacts. |
+| `titania-check doctor [--scope <scope>]` | Show required tools, installed versions and paths. |
+| `titania-check explain <rule-id>` | Show a rule's description, pattern, effect and repair. |
+| `titania-check setup-hermetic` | Create the hermetic `CARGO_HOME` / `RUSTUP_HOME` symlinks. |
+
+`check` and `aggregate` take `--emit json|sarif|github|junit|markdown|codeclimate|checkstyle|csv|html`
+(default `json`) and `--out <path>`:
+
+```bash
+titania-check --scope edit --emit sarif --out titania.sarif   # code scanning upload
+titania-check --scope prepush --emit github                   # inline PR annotations
+titania-check aggregate --scope edit --emit junit --out junit.xml
+```
+
+### Rules and policy
+
+The policy commands read the same files as the gate:
+`.titania/profiles/strict-ai/policy.toml` and
+`.titania/profiles/strict-ai/exceptions.toml`.
+
+| Command | What it does |
+|---|---|
+| `list-rules [--prefix <id>] [--source <tool>]` | List the rule catalog. A combined source such as `ast-grep+dylint` matches either part. |
+| `policy-audit [--warn-days <n>]` | Print the policy digest (equal to the receipt's `policy_digest`) and exceptions expiring within `n` days (default 14). Exit 2 on an invalid or expired entry. |
+| `init-exception --rule <id> --path <p> --owner <o> --reason <r> --review <ref> [--days <n>] [--write]` | Print a validated `[[exceptions]]` entry expiring in `n` days (default 30); `--write` appends it to the exceptions file. |
+| `prune-exceptions [--write]` | List expired exceptions; `--write` removes them from the exceptions file. |
+
+```bash
+titania-check init-exception --rule BYPASS_ALLOW_ATTR --path src/ffi.rs \
+  --owner platform --reason "FFI shim until bindgen 0.71" --review PR-118 --days 30 --write
+titania-check policy-audit --warn-days 30
+```
+
+### Working with reports
+
+These commands read Report JSON written by `aggregate --emit json`. Each
+input must be a Titania report (an object with a `Pass`, `Reject`,
+`PolicyError` or `InputError` variant); anything else is exit 3.
+
+| Command | What it does |
+|---|---|
+| `diff <base.json> <curr.json> [--fail-on-regression]` | Added, resolved and unchanged findings and gate failures. Exit 1 on a regression when `--fail-on-regression` is set. |
+| `stats <report.json>` | Finding counts by rule, lane and file, plus each lane's status. |
+| `filter <report.json> [--rule <prefix>] [--lane <lane>] [--file <prefix>] [--effect <effect>]` | Keep only matching findings. |
+| `merge <report.json>...` | Combine shard or multi-workspace reports; the most severe variant wins and duplicate findings collapse. |
+| `trend <report.json>...` | Finding counts across an ordered series, with deltas and recurring rules. |
+| `baseline create <report.json>` | Write a digest-sealed baseline of the current findings. |
+| `baseline check <baseline.json> <report.json> [--fail-on-new]` | Report only findings that are not in the baseline. Exit 1 on new findings when `--fail-on-new` is set. |
+| `baseline ratchet <baseline.json> <report.json>` | Drop baseline entries that are fixed. A ratchet never adds entries. |
+| `verify-receipt <report.json> [--expect-policy-digest <hex>] [--expect-source-digest <hex>] [--expect-toolchain-digest <hex>]` | Check a Pass receipt's structure, digests, clean lanes and lane coverage for its scope. Exit 1 when invalid. |
+
+`diff` and `trend` emit `human` (default), `json` or `markdown`. `stats`,
+`list-rules`, `policy-audit`, `prune-exceptions`, `verify-receipt` and
+`doctor` emit `human` (default) or `json`. `filter`, `merge` and
+`baseline check` take any of the nine report formats (default `json`) and
+`--out <path>`.
+
+```bash
+titania-check baseline create main.json --out .titania/baseline.json
+titania-check baseline check .titania/baseline.json pr.json --fail-on-new --emit github
+titania-check diff main.json pr.json --fail-on-regression --emit markdown
+titania-check verify-receipt pass.json \
+  --expect-policy-digest "$(titania-check policy-audit --emit json | jq -r .policy_digest)"
+```
+
+`verify-receipt` checks structure only. It does not recompute digests from
+the workspace. Pin the digests you trust with the `--expect-*` flags.
+
 ## What Titania Catches
 
 The boring, high-leverage things LLMs get wrong in Rust:
@@ -267,12 +349,12 @@ contract and `cargo generate titania/template` for workspace adoption.
 ## Crate Layout
 
 ```
-titania-check    CLI binary (run-lane, aggregate, doctor, explain, production-proof)
+titania-check    CLI binary (gate, run-lane, aggregate, policy and report commands, production-proof)
 titania-core     Domain types: Report, Finding, Lane, Receipt, primitives
 titania-policy   strict-ai policy loading, validation, digest, exceptions
 titania-lanes    Lane runner implementations
 titania-dylint   dylint library (loaded by clippy driver, type-aware context)
-titania-output   Report JSON serialization, doctor, explain
+titania-output   Report renderers (SARIF, JUnit, ...), diff/merge/baseline/receipt checks, doctor, explain
 titania-aggregate Reads lane outputs, assembles Report, computes Receipt
 ```
 

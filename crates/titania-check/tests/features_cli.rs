@@ -49,10 +49,10 @@ fn list_rules_emits_filtered_json_and_human() {
 #[test]
 fn policy_audit_reports_valid_policy_and_rejects_expired() {
     let tmp = tempdir().expect("tempdir");
-    let titania_dir = tmp.path().join(".titania");
-    fs::create_dir_all(&titania_dir).expect("titania dir");
+    let profile_dir = tmp.path().join(".titania/profiles/strict-ai");
+    fs::create_dir_all(&profile_dir).expect("profile dir");
     fs::write(
-        titania_dir.join("exceptions.toml"),
+        profile_dir.join("exceptions.toml"),
         "[[exceptions]]\nrule_id = \"BYPASS_ALLOW_ATTR\"\npath = \"src/lib.rs\"\nowner = \"alice\"\nreason = \"temp\"\nreview = \"PR-1\"\nexpires_on = \"2099-12-31\"\n",
     )
     .expect("exceptions");
@@ -68,7 +68,7 @@ fn policy_audit_reports_valid_policy_and_rejects_expired() {
     assert_eq!(report["expiring_soon"].as_array().map(Vec::len), Some(0));
 
     fs::write(
-        titania_dir.join("exceptions.toml"),
+        profile_dir.join("exceptions.toml"),
         "[[exceptions]]\nrule_id = \"BYPASS_ALLOW_ATTR\"\npath = \"src/lib.rs\"\nowner = \"alice\"\nreason = \"old\"\nreview = \"PR-1\"\nexpires_on = \"2020-01-01\"\n",
     )
     .expect("expired");
@@ -112,4 +112,31 @@ fn aggregate_emits_github_and_junit_to_stdout_and_file() {
     assert!(xml.starts_with("<?xml version=\"1.0\" encoding=\"UTF-8\"?>"));
     assert!(xml.contains("<testsuite name=\"titania\""));
     assert!(xml.contains("failures=\"0\" errors=\"0\""));
+}
+
+fn list_rule_ids(args: &[&str]) -> Vec<String> {
+    let out = titania_bin().args(args).output().expect("run list-rules");
+    assert!(out.status.success(), "stderr: {}", String::from_utf8_lossy(&out.stderr));
+    let val: serde_json::Value = serde_json::from_slice(&out.stdout).expect("valid json");
+    val["rules"]
+        .as_array()
+        .expect("rules array")
+        .iter()
+        .filter_map(|rule| rule["rule_id"].as_str().map(str::to_owned))
+        .collect()
+}
+
+#[test]
+fn list_rules_source_filter_includes_rules_enforced_by_several_sources() {
+    let dylint = list_rule_ids(&["list-rules", "--source", "dylint", "--emit", "json"]);
+    let ast_grep = list_rule_ids(&["list-rules", "--source", "AST-GREP", "--emit", "json"]);
+    let combined = list_rule_ids(&["list-rules", "--source", "ast-grep+dylint", "--emit", "json"]);
+
+    assert!(dylint.iter().any(|id| id == "BOUNDED_EXECUTION_UNBOUNDED_LOOP"), "{dylint:?}");
+    assert!(dylint.iter().any(|id| id == "FUNC_UNWRAP_USED"), "{dylint:?}");
+    assert!(ast_grep.iter().any(|id| id == "BOUNDED_EXECUTION_UNBOUNDED_LOOP"), "{ast_grep:?}");
+    assert!(!ast_grep.iter().any(|id| id == "FUNC_UNWRAP_USED"), "{ast_grep:?}");
+    assert!(combined.iter().any(|id| id == "BOUNDED_EXECUTION_UNBOUNDED_LOOP"), "{combined:?}");
+    assert!(!combined.iter().any(|id| id == "FUNC_UNWRAP_USED"), "{combined:?}");
+    assert!(list_rule_ids(&["list-rules", "--source", "grep", "--emit", "json"]).is_empty());
 }

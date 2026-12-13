@@ -3,6 +3,7 @@ use std::collections::BTreeSet;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use thiserror::Error;
+use titania_core::GateScope;
 
 #[derive(Debug, Error)]
 pub enum VerifyReceiptError {
@@ -54,6 +55,7 @@ pub fn verify_receipt_value(
     let scope = receipt.get("scope").and_then(Value::as_str).map(str::to_owned);
     verify_digests(receipt, expectations, &mut issues);
     let lane_count = verify_lane_receipts(receipt.get("lanes"), &mut issues);
+    verify_scope_coverage(scope.as_deref(), receipt.get("lanes"), &mut issues);
     ReceiptVerification { valid: issues.is_empty(), scope, lane_count, issues }
 }
 
@@ -127,6 +129,43 @@ fn verify_single_lane(
     }
     if obj.get("clean").and_then(Value::as_bool) != Some(true) {
         issues.push(format!("lane `{lane_name}` is not marked clean in Pass receipt"));
+    }
+}
+
+fn verify_scope_coverage(scope: Option<&str>, lanes_val: Option<&Value>, issues: &mut Vec<String>) {
+    let Some(scope_name) = scope else {
+        issues.push(String::from("receipt `scope` is missing or not a string"));
+        return;
+    };
+    let Some(gate) = parse_gate_scope(scope_name) else {
+        issues.push(format!("receipt scope `{scope_name}` is not a known gate scope"));
+        return;
+    };
+    let Some(lanes) = lanes_val.and_then(Value::as_array) else {
+        return;
+    };
+    let present: BTreeSet<&str> =
+        lanes.iter().filter_map(|entry| entry.get("lane").and_then(Value::as_str)).collect();
+    let required: BTreeSet<&str> = gate.lanes().iter().map(|lane| lane.name()).collect();
+    issues.extend(
+        required
+            .difference(&present)
+            .map(|missing| format!("receipt is missing required {scope_name} lane `{missing}`")),
+    );
+    issues.extend(
+        present
+            .difference(&required)
+            .filter(|extra| !extra.is_empty())
+            .map(|extra| format!("receipt lane `{extra}` is not part of the {scope_name} gate")),
+    );
+}
+
+fn parse_gate_scope(name: &str) -> Option<GateScope> {
+    match name {
+        "Edit" => Some(GateScope::Edit),
+        "Prepush" => Some(GateScope::Prepush),
+        "Release" => Some(GateScope::Release),
+        _ => None,
     }
 }
 

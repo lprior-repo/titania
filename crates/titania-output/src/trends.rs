@@ -4,12 +4,16 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use thiserror::Error;
 
+use crate::report_shape::{ReportShapeError, check_report_shape};
+
 #[derive(Debug, Error)]
 pub enum TrendError {
     #[error("trend analysis requires at least one report")]
     EmptySeries,
     #[error("failed to parse report JSON at index {index}: {source}")]
     ParseReport { index: usize, source: serde_json::Error },
+    #[error("trend input at index {index} ({label}): {source}")]
+    InvalidReport { index: usize, label: String, source: ReportShapeError },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -51,6 +55,11 @@ pub fn analyze_trend_jsons(inputs: &[(String, String)]) -> Result<TrendReport, T
         .map(|(index, (label, raw))| {
             let value: Value = serde_json::from_str(raw)
                 .map_err(|source| TrendError::ParseReport { index, source })?;
+            check_report_shape(&value).map_err(|source| TrendError::InvalidReport {
+                index,
+                label: label.clone(),
+                source,
+            })?;
             Ok((label.clone(), value))
         })
         .collect::<Result<Vec<_>, TrendError>>()?;

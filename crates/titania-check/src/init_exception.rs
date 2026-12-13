@@ -2,7 +2,7 @@ use std::{fs, io::Write, path::Path};
 
 use titania_policy::{ExceptionDraft, build_exception_toml};
 
-use crate::{CliDisposition, EXIT_PASS, args::InitExceptionOptions};
+use crate::{CliDisposition, EXIT_PASS, args::InitExceptionOptions, profile_paths};
 
 pub(crate) fn run(root: &Path, options: &InitExceptionOptions) -> CliDisposition {
     let today = match titania_lanes::time_util::utc_today() {
@@ -32,13 +32,15 @@ pub(crate) fn run(root: &Path, options: &InitExceptionOptions) -> CliDisposition
 }
 
 fn append_exception_file(root: &Path, toml: &str) -> CliDisposition {
-    let titania_dir = root.join(".titania");
-    if let Err(error) = fs::create_dir_all(&titania_dir) {
+    let path = profile_paths::exceptions_file(root);
+    if let Some(parent) = path.parent()
+        && let Err(error) = fs::create_dir_all(parent)
+    {
         return CliDisposition::internal_error(format!(
-            "InternalError: cannot create .titania directory: {error}"
+            "InternalError: cannot create {}: {error}",
+            parent.display()
         ));
     }
-    let path = titania_dir.join("exceptions.toml");
     let mut file = match fs::OpenOptions::new().create(true).append(true).open(&path) {
         Ok(file) => file,
         Err(error) => {

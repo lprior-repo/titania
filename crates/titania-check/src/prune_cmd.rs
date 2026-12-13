@@ -5,6 +5,7 @@ use titania_policy::{PruneReport, prune_expired_exceptions};
 use crate::{
     CliDisposition, EXIT_PASS, EXIT_POLICY_ERROR,
     args::{EmitFormat, PruneExceptionsOptions},
+    profile_paths,
 };
 
 pub(crate) fn run(root: &Path, options: PruneExceptionsOptions) -> CliDisposition {
@@ -16,10 +17,9 @@ pub(crate) fn run(root: &Path, options: PruneExceptionsOptions) -> CliDispositio
             ));
         }
     };
-    let exc_path = root.join(".titania").join("exceptions.toml");
-    let content = match read_optional(&exc_path) {
-        Ok(Some(text)) => text,
-        Ok(None) => String::new(),
+    let exc_path = profile_paths::exceptions_file(root);
+    let existing = match read_optional(&exc_path) {
+        Ok(existing) => existing,
         Err(error) => {
             return CliDisposition::internal_error(format!(
                 "InternalError: cannot read {}: {error}",
@@ -27,13 +27,15 @@ pub(crate) fn run(root: &Path, options: PruneExceptionsOptions) -> CliDispositio
             ));
         }
     };
-    let report = match prune_expired_exceptions(&content, &today) {
+    let report = match prune_expired_exceptions(existing.as_deref().map_or("", |text| text), &today)
+    {
         Ok(report) => report,
         Err(error) => {
             return CliDisposition::report(format!("PolicyError: {error}"), EXIT_POLICY_ERROR);
         }
     };
-    if let Some(err_disp) = maybe_write_pruned(options.write, &exc_path, &report.rendered_toml) {
+    let needs_write = options.write && existing.is_some() && report.removed_count > 0;
+    if let Some(err_disp) = maybe_write_pruned(needs_write, &exc_path, &report.rendered_toml) {
         return err_disp;
     }
     render_prune(&report, options.emit())

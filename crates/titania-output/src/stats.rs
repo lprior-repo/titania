@@ -4,10 +4,14 @@ use serde::Serialize;
 use serde_json::Value;
 use thiserror::Error;
 
+use crate::report_shape::{ReportShapeError, check_report_shape};
+
 #[derive(Debug, Error)]
 pub enum ReportStatsError {
     #[error("failed to parse report JSON for stats: {0}")]
     ParseReport(#[from] serde_json::Error),
+    #[error(transparent)]
+    InvalidReport(#[from] ReportShapeError),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -25,6 +29,7 @@ pub struct ReportStats {
 
 pub fn stats_from_report_json(report_json: &str) -> Result<ReportStats, ReportStatsError> {
     let parsed: Value = serde_json::from_str(report_json)?;
+    check_report_shape(&parsed)?;
     Ok(compute_report_stats(&parsed))
 }
 

@@ -15,8 +15,8 @@ use titania_policy::{
     ExceptionError, PolicyDefaults, PolicyDigest, ProfileError, parse_exceptions, parse_profile,
 };
 
-const POLICY_PROFILE_PATH: &str = ".titania/profiles/strict-ai/policy.toml";
-const POLICY_EXCEPTIONS_PATH: &str = ".titania/profiles/strict-ai/exceptions.toml";
+use crate::profile_paths;
+
 const RUSTC_TOOL: &str = "rustc";
 const CARGO_TOOL: &str = "cargo";
 const VERSION_ARG: &str = "--version";
@@ -199,19 +199,18 @@ pub(crate) fn report_json(
 }
 
 fn policy_diagnostics(target_root: &Path) -> Result<Box<[PolicyDiagnostic]>, AggregateError> {
-    let profile_dir = target_root.join(".titania").join("profiles").join("strict-ai");
     let mut diagnostics = Vec::new();
-    if let Some(diagnostic) = profile_file_diagnostic(&profile_dir)? {
+    if let Some(diagnostic) = profile_file_diagnostic(target_root)? {
         diagnostics.push(diagnostic);
     }
-    if let Some(diagnostic) = exceptions_file_diagnostic(target_root, &profile_dir)? {
+    if let Some(diagnostic) = exceptions_file_diagnostic(target_root)? {
         diagnostics.push(diagnostic);
     }
     Ok(diagnostics.into_boxed_slice())
 }
 
-fn profile_file_diagnostic(profile_dir: &Path) -> Result<Option<PolicyDiagnostic>, AggregateError> {
-    let Some(content) = read_optional_text(&profile_dir.join("policy.toml"))? else {
+fn profile_file_diagnostic(target_root: &Path) -> Result<Option<PolicyDiagnostic>, AggregateError> {
+    let Some(content) = read_optional_text(&profile_paths::policy_file(target_root))? else {
         return Ok(None);
     };
     Ok(parse_profile(&content).err().as_ref().map(profile_diagnostic))
@@ -219,9 +218,8 @@ fn profile_file_diagnostic(profile_dir: &Path) -> Result<Option<PolicyDiagnostic
 
 fn exceptions_file_diagnostic(
     target_root: &Path,
-    profile_dir: &Path,
 ) -> Result<Option<PolicyDiagnostic>, AggregateError> {
-    let Some(content) = read_optional_text(&profile_dir.join("exceptions.toml"))? else {
+    let Some(content) = read_optional_text(&profile_paths::exceptions_file(target_root))? else {
         return Ok(None);
     };
     let today = policy_today(target_root)?;
@@ -231,14 +229,14 @@ fn exceptions_file_diagnostic(
 fn profile_diagnostic(error: &ProfileError) -> PolicyDiagnostic {
     policy_diagnostic(
         format!("invalid strict-ai policy profile: {}", profile_error_detail(error)),
-        POLICY_PROFILE_PATH,
+        profile_paths::POLICY_PATH,
     )
 }
 
 fn exception_diagnostic(error: &ExceptionError) -> PolicyDiagnostic {
     policy_diagnostic(
         format!("{}: {}", error.code(), exception_error_detail(error)),
-        POLICY_EXCEPTIONS_PATH,
+        profile_paths::EXCEPTIONS_PATH,
     )
 }
 
@@ -432,9 +430,8 @@ fn append_source_file(
 }
 
 fn policy_digest(target_root: &Path) -> Result<Digest, AggregateError> {
-    let profile_dir = target_root.join(".titania").join("profiles").join("strict-ai");
-    let policy_toml = read_optional_text(&profile_dir.join("policy.toml"))?;
-    let exceptions_toml = read_optional_text(&profile_dir.join("exceptions.toml"))?;
+    let policy_toml = read_optional_text(&profile_paths::policy_file(target_root))?;
+    let exceptions_toml = read_optional_text(&profile_paths::exceptions_file(target_root))?;
     let deny_toml = read_optional_text(&target_root.join("deny.toml"))?;
     let clippy_toml = read_optional_text(&target_root.join("clippy.toml"))?;
     let digest = PolicyDigest::compute(

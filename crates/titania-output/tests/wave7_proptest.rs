@@ -23,7 +23,12 @@ fn valid_pass_report(source: &str, policy: &str, toolchain: &str, lock: &str, ev
             "cargo_lock_digest": lock,
             "lanes": [
                 { "lane": "Fmt", "evidence_digest": ev, "clean": true },
-                { "lane": "Clippy", "evidence_digest": ev, "clean": true }
+                { "lane": "Compile", "evidence_digest": ev, "clean": true },
+                { "lane": "Clippy", "evidence_digest": ev, "clean": true },
+                { "lane": "AstGrep", "evidence_digest": ev, "clean": true },
+                { "lane": "Dylint", "evidence_digest": ev, "clean": true },
+                { "lane": "PanicScan", "evidence_digest": ev, "clean": true },
+                { "lane": "PolicyScan", "evidence_digest": ev, "clean": true }
             ]
         }
     })
@@ -77,7 +82,7 @@ proptest! {
         };
         let res = verify_receipt_value(&report, &ok_exp);
         prop_assert!(res.valid);
-        prop_assert_eq!(res.lane_count, 2);
+        prop_assert_eq!(res.lane_count, 7);
         prop_assert!(render_verification_human(&res).contains("VALID"));
 
         let wrong_hex = if policy.starts_with('0') {
@@ -93,6 +98,19 @@ proptest! {
         let bad_res = verify_receipt_value(&report, &bad_exp);
         prop_assert!(!bad_res.valid);
         prop_assert!(!bad_res.issues.is_empty());
+    }
+
+    #[test]
+    fn verify_receipt_rejects_any_missing_scope_lane(drop_index in 0usize..7usize) {
+        let good = "a".repeat(64);
+        let mut report = valid_pass_report(&good, &good, &good, &good, &good);
+        let lanes = report["receipt"]["lanes"].as_array_mut().expect("lanes");
+        let removed = lanes.remove(drop_index);
+        let name = removed["lane"].as_str().expect("lane name").to_owned();
+        let res = verify_receipt_value(&report, &ReceiptExpectations::default());
+        prop_assert!(!res.valid);
+        let expected = format!("receipt is missing required Edit lane `{name}`");
+        prop_assert!(res.issues.contains(&expected), "issues: {:?}", res.issues);
     }
 
     #[test]
