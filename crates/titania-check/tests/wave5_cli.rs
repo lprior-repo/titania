@@ -92,9 +92,9 @@ fn filter_and_merge_cli_work_end_to_end() {
 #[test]
 fn prune_exceptions_cli_removes_only_expired_and_writes_clean_file() {
     let tmp = tempdir().expect("tempdir");
-    let titania_dir = tmp.path().join(".titania");
-    fs::create_dir_all(&titania_dir).expect("dir");
-    let exc_file = titania_dir.join("exceptions.toml");
+    let profile_dir = tmp.path().join(".titania/profiles/strict-ai");
+    fs::create_dir_all(&profile_dir).expect("dir");
+    let exc_file = profile_dir.join("exceptions.toml");
     fs::write(
         &exc_file,
         "[[exceptions]]\nrule_id = \"BYPASS_ALLOW_ATTR\"\npath = \"src/lib.rs\"\nowner = \"alice\"\nreason = \"active\"\nreview = \"PR-1\"\nexpires_on = \"2099-12-31\"\n\n[[exceptions]]\nrule_id = \"BYPASS_UNSAFE_CODE\"\npath = \"src/old.rs\"\nowner = \"bob\"\nreason = \"old\"\nreview = \"PR-2\"\nexpires_on = \"2020-01-01\"\n",

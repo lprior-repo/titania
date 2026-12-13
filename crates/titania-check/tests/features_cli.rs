@@ -49,10 +49,10 @@ fn list_rules_emits_filtered_json_and_human() {
 #[test]
 fn policy_audit_reports_valid_policy_and_rejects_expired() {
     let tmp = tempdir().expect("tempdir");
-    let titania_dir = tmp.path().join(".titania");
-    fs::create_dir_all(&titania_dir).expect("titania dir");
+    let profile_dir = tmp.path().join(".titania/profiles/strict-ai");
+    fs::create_dir_all(&profile_dir).expect("profile dir");
     fs::write(
-        titania_dir.join("exceptions.toml"),
+        profile_dir.join("exceptions.toml"),
         "[[exceptions]]\nrule_id = \"BYPASS_ALLOW_ATTR\"\npath = \"src/lib.rs\"\nowner = \"alice\"\nreason = \"temp\"\nreview = \"PR-1\"\nexpires_on = \"2099-12-31\"\n",
     )
     .expect("exceptions");
@@ -68,7 +68,7 @@ fn policy_audit_reports_valid_policy_and_rejects_expired() {
     assert_eq!(report["expiring_soon"].as_array().map(Vec::len), Some(0));
 
     fs::write(
-        titania_dir.join("exceptions.toml"),
+        profile_dir.join("exceptions.toml"),
         "[[exceptions]]\nrule_id = \"BYPASS_ALLOW_ATTR\"\npath = \"src/lib.rs\"\nowner = \"alice\"\nreason = \"old\"\nreview = \"PR-1\"\nexpires_on = \"2020-01-01\"\n",
     )
     .expect("expired");

@@ -4,7 +4,7 @@ use titania_policy::{
     PolicyAuditError, PolicyAuditInputs, PolicyAuditReport, PolicyDefaults, audit_policy_files,
 };
 
-use crate::{CliDisposition, EXIT_PASS, EXIT_POLICY_ERROR, args::EmitFormat};
+use crate::{CliDisposition, EXIT_PASS, EXIT_POLICY_ERROR, args::EmitFormat, profile_paths};
 
 pub(crate) fn run(root: &Path, emit: EmitFormat, warn_days: u32) -> CliDisposition {
     let today = match titania_lanes::time_util::utc_today() {
@@ -45,8 +45,8 @@ struct PolicyInputs {
 
 fn read_policy_inputs(root: &Path) -> Result<PolicyInputs, io::Error> {
     Ok(PolicyInputs {
-        policy: read_optional(&root.join(".titania").join("policy.toml"))?,
-        exceptions: read_optional(&root.join(".titania").join("exceptions.toml"))?,
+        policy: read_optional(&profile_paths::policy_file(root))?,
+        exceptions: read_optional(&profile_paths::exceptions_file(root))?,
         deny: read_optional(&root.join("deny.toml"))?,
         clippy: read_optional(&root.join("clippy.toml"))?,
     })
