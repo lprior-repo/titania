@@ -45,8 +45,33 @@ pub struct Finding {
     line: u32,
     message: String,
     repair: RepairHint,
-    dependency: Option<(String, String)>,
+    dependency: Option<DependencyRef>,
+    informational: bool,
 }
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DependencyRef {
+    name: String,
+    version: String,
+}
+
+impl DependencyRef {
+    #[must_use]
+    pub const fn new(name: String, version: String) -> Self {
+        Self { name, version }
+    }
+
+    #[must_use]
+    pub fn name(&self) -> &str {
+        &self.name
+    }
+
+    #[must_use]
+    pub fn version(&self) -> &str {
+        &self.version
+    }
+}
+
 impl Finding {
     #[must_use]
     pub fn new(
@@ -56,7 +81,15 @@ impl Finding {
         message: impl Into<String>,
     ) -> Self {
         let repair = titania_core::RepairHint::for_rule(rule.as_str());
-        Self { rule, path: path.into(), line, message: message.into(), repair, dependency: None }
+        Self {
+            rule,
+            path: path.into(),
+            line,
+            message: message.into(),
+            repair,
+            dependency: None,
+            informational: false,
+        }
     }
 
     #[must_use]
@@ -66,14 +99,25 @@ impl Finding {
     }
 
     #[must_use]
-    pub fn with_dependency(mut self, crate_name: String, version: String) -> Self {
-        self.dependency = Some((crate_name, version));
+    pub fn with_dependency(mut self, dependency: DependencyRef) -> Self {
+        self.dependency = Some(dependency);
         self
     }
 
     #[must_use]
-    pub fn dependency(&self) -> Option<(&str, &str)> {
-        self.dependency.as_ref().map(|(name, version)| (name.as_str(), version.as_str()))
+    pub const fn with_informational(mut self, informational: bool) -> Self {
+        self.informational = informational;
+        self
+    }
+
+    #[must_use]
+    pub const fn dependency(&self) -> Option<&DependencyRef> {
+        self.dependency.as_ref()
+    }
+
+    #[must_use]
+    pub const fn is_informational(&self) -> bool {
+        self.informational
     }
 
     #[must_use]

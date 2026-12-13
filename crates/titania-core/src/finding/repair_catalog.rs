@@ -1,6 +1,6 @@
 use std::sync::LazyLock;
 
-use super::repair_hint::RepairHint;
+use super::{FindingEffect, repair_hint::RepairHint};
 
 #[derive(Debug, Clone, Copy)]
 pub struct CatalogRow {
@@ -10,6 +10,17 @@ pub struct CatalogRow {
     pub repair_class: &'static str,
     pub pattern: &'static str,
     pub description: &'static str,
+}
+
+impl CatalogRow {
+    #[must_use]
+    pub fn finding_effect(&self) -> Option<FindingEffect> {
+        match self.effect {
+            "Reject" => Some(FindingEffect::Reject),
+            "Informational" => Some(FindingEffect::Informational),
+            _other => None,
+        }
+    }
 }
 
 const CATALOG_TSV: &str = include_str!("repair_catalog.tsv");
@@ -84,11 +95,26 @@ mod tests {
     use crate::finding::repair_hint::RepairHintClass;
 
     #[test]
+    fn catalog_effect_is_typed_per_rule() {
+        let catalog_effect = |rule: &str| {
+            catalog_rows()
+                .iter()
+                .find(|row| row.rule_id == rule)
+                .and_then(CatalogRow::finding_effect)
+        };
+        assert_eq!(catalog_effect("DENY_MULTIPLE_VERSIONS"), Some(FindingEffect::Informational));
+        assert_eq!(catalog_effect("DENY_ADVISORY"), Some(FindingEffect::Reject));
+        assert_eq!(catalog_effect("DENY_WILDCARD_DEPENDENCY"), Some(FindingEffect::Reject));
+        assert_eq!(catalog_effect("DENY_MALFORMED_OUTPUT"), Some(FindingEffect::Reject));
+        assert_eq!(catalog_effect("NOT_A_RULE"), None);
+    }
+
+    #[test]
     fn catalog_parses_to_expected_row_count() {
         assert_eq!(
             catalog_rows().len(),
-            83,
-            "catalog row count drifted from 83; update catalog_parses_to_expected_row_count"
+            85,
+            "catalog row count drifted from 85; update catalog_parses_to_expected_row_count"
         );
     }
 

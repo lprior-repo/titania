@@ -248,7 +248,7 @@ normalizes their output into typed `Finding` values:
 | Source tool | Rule ID prefix | Example rule ID | How findings are produced |
 |---|---|---|---|
 | clippy | `CLIPPY_*` | `CLIPPY_UNWRAP_USED`, `CLIPPY_INDEXING_SLICING` | Parse `--message-format=json`, map lint name to uppercase rule ID |
-| cargo-deny | `DENY_*` | `DENY_ADVISORY`, `DENY_LICENSE`, `DENY_BANNED_CRATE` | Parse cargo-deny JSON output, map check type to rule ID |
+| cargo-deny | `DENY_*` | `DENY_ADVISORY`, `DENY_LICENSE`, `DENY_BANNED_CRATE`, `DENY_WILDCARD_DEPENDENCY`, `DENY_MALFORMED_OUTPUT` | Parse cargo-deny JSON output, map `fields.code` to rule ID; `warning` severity is informational; unmapped codes are `DENY_UNKNOWN`; malformed JSON lines add `DENY_MALFORMED_OUTPUT` |
 | ast-grep | (as defined in §6) | `BOUNDED_EXECUTION_UNBOUNDED_LOOP`, `BYPASS_ALLOW_ATTR` | Native detectors construct typed findings directly; no external ast-grep process or JSON output is involved |
 | dylint | (as defined in §7) | `BYPASS_PUB_ALLOW`, `FUNC_UNWRAP_USED`, `HOLZMAN_PANIC_ASSERT` | Parse Dylint/rustc diagnostics and construct typed findings |
 | panic-scan | compatibility artifact | — | Emit clean evidence; no Rust text policy scan |

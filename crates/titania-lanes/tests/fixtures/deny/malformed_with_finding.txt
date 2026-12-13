@@ -1,2 +1,2 @@
 {"fields":{"code":"banned","graphs":[{"Krate":{"name":"evil-pkg","version":"0.1.0"}}],"labels":[{"column":1,"line":3,"message":"label","span":"evil-pkg 0.1.0"}],"message":"crate 'evil-pkg = 0.1.0' is banned","severity":"error"},"type":"diagnostic"}
-this line is not json
+{"type":"diagnostic","fields":{"code":"banned"

@@ -191,7 +191,11 @@ fn single(name: &str) -> titania_lanes::Finding {
 fn assert_rule_and_dependency(name: &str, rule: &str, krate: &str, version: &str) {
     let f = single(name);
     assert_eq!(f.rule().as_str(), rule, "{name} rule");
-    assert_eq!(f.dependency(), Some((krate, version)), "{name} dependency");
+    assert_eq!(
+        f.dependency().map(|d| (d.name(), d.version())),
+        Some((krate, version)),
+        "{name} dependency"
+    );
     assert_eq!(f.line(), 0, "{name} must not carry a fabricated line");
     assert_eq!(f.path(), "cargo-deny", "{name} must not use label span text as a file path");
 }
@@ -208,18 +212,13 @@ fn captured_cargo_deny_yanked_uses_krate_dependency_not_span_path() {
 
 #[test]
 fn license_span_text_is_never_a_file_path() {
-    assert_rule_and_dependency(
-        "real_shape_license.json",
-        "DENY_LICENSE",
-        "unlicensed-pkg",
-        "0.5.0",
-    );
+    assert_rule_and_dependency("synthetic_license.json", "DENY_LICENSE", "unlicensed-pkg", "0.5.0");
 }
 
 #[test]
 fn legacy_fixtures_without_krate_graph_derive_dependency_from_span() {
     let f = single("duplicate_versions.json");
-    assert_eq!(f.dependency(), Some(("serde", "1.0.193")));
+    assert_eq!(f.dependency().map(|d| (d.name(), d.version())), Some(("serde", "1.0.193")));
     assert_eq!(f.path(), "cargo-deny");
     assert_eq!(f.line(), 0);
 }
@@ -236,7 +235,7 @@ fn span_without_name_and_version_yields_no_dependency() {
 #[test]
 fn duplicate_code_maps_to_multiple_versions() {
     assert_rule_and_dependency(
-        "real_shape_duplicate.json",
+        "synthetic_duplicate.json",
         "DENY_MULTIPLE_VERSIONS",
         "serde",
         "1.0.193",
@@ -246,7 +245,7 @@ fn duplicate_code_maps_to_multiple_versions() {
 #[test]
 fn source_not_allowed_git_is_unknown_git() {
     assert_rule_and_dependency(
-        "real_shape_git_source.json",
+        "synthetic_git_source.json",
         "DENY_UNKNOWN_GIT",
         "untrusted-crate",
         "0.2.0",
@@ -256,7 +255,7 @@ fn source_not_allowed_git_is_unknown_git() {
 #[test]
 fn source_not_allowed_registry_is_unknown_registry() {
     assert_rule_and_dependency(
-        "real_shape_registry_source.json",
+        "synthetic_registry_source.json",
         "DENY_UNKNOWN_REGISTRY",
         "secret-crate",
         "0.1.0",
@@ -266,7 +265,7 @@ fn source_not_allowed_registry_is_unknown_registry() {
 #[test]
 fn git_source_underspecified_code_is_unknown_git() {
     assert_rule_and_dependency(
-        "real_shape_git_underspecified.json",
+        "synthetic_git_underspecified.json",
         "DENY_UNKNOWN_GIT",
         "gitdep",
         "0.1.0",
@@ -275,20 +274,75 @@ fn git_source_underspecified_code_is_unknown_git() {
 
 #[test]
 fn not_allowed_code_is_banned_crate() {
-    assert_rule_and_dependency("real_shape_not_allowed.json", "DENY_BANNED_CRATE", "foo", "1.2.3");
+    assert_rule_and_dependency("synthetic_not_allowed.json", "DENY_BANNED_CRATE", "foo", "1.2.3");
 }
 
 #[test]
 fn unmapped_codes_remain_deny_unknown() {
-    assert_rule_and_dependency("real_shape_unknown_code.json", "DENY_UNKNOWN", "wild", "0.1.0");
+    let line = r#"{"type":"diagnostic","fields":{"code":"some-future-code","graphs":[{"Krate":{"name":"x","version":"1.0.0"}}],"labels":[],"message":"m","severity":"error"}}"#;
+    let result = titania_lanes::deny_normalizer::normalize_deny_json(line);
+    let f = &result.findings()[0];
+    assert_eq!(f.rule().as_str(), "DENY_UNKNOWN");
+    assert!(!f.is_informational());
+}
+
+#[test]
+fn unmapped_warning_stays_visible_but_is_informational() {
     let f = single("real_advisory_not_detected.json");
     assert_eq!(f.rule().as_str(), "DENY_UNKNOWN");
+    assert!(f.is_informational());
     assert_eq!(f.dependency(), None);
 }
 
 #[test]
+fn wildcard_code_maps_to_wildcard_dependency_rule() {
+    let f = single("synthetic_wildcard.json");
+    assert_eq!(f.rule().as_str(), "DENY_WILDCARD_DEPENDENCY");
+    assert_eq!(f.dependency().map(|d| (d.name(), d.version())), Some(("wild", "0.1.0")));
+    assert!(!f.is_informational());
+}
+
+#[test]
+fn error_severity_is_reject_and_warning_severity_is_informational() {
+    assert!(!single("real_vulnerability.json").is_informational());
+    assert!(single("synthetic_duplicate.json").is_informational());
+}
+
+#[test]
+fn license_span_is_not_treated_as_crate_even_when_it_looks_like_one() {
+    let line = r#"{"type":"diagnostic","fields":{"code":"rejected","graphs":[],"labels":[{"column":1,"line":1,"message":"m","span":"GPL 3.0"}],"message":"m","severity":"error"}}"#;
+    let result = titania_lanes::deny_normalizer::normalize_deny_json(line);
+    assert_eq!(result.findings()[0].dependency(), None);
+}
+
+#[test]
+fn source_rule_does_not_use_message_substrings() {
+    let line = r#"{"type":"diagnostic","fields":{"code":"source-not-allowed","graphs":[],"labels":[{"column":1,"line":1,"message":"m","span":"registry+https://x"}],"message":"detected 'git' source not explicitly allowed","severity":"error"}}"#;
+    let result = titania_lanes::deny_normalizer::normalize_deny_json(line);
+    assert_eq!(result.findings()[0].rule().as_str(), "DENY_UNKNOWN_REGISTRY");
+}
+
+#[test]
+fn plain_text_lines_are_ignored_but_broken_json_lines_are_counted() {
+    use titania_core::LaneFailure;
+    let plain = titania_lanes::deny_normalizer::normalize_deny_json(
+        "Fetching advisory database\nadvisories ok\n",
+    );
+    assert!(plain.is_clean());
+    assert_eq!(plain.failure(), None);
+    let broken = titania_lanes::deny_normalizer::normalize_deny_json("{\"a\n{\"b\nplain\n");
+    assert_eq!(
+        broken.failure(),
+        Some(&LaneFailure::Suspicious {
+            tool: String::from("cargo-deny"),
+            evidence: String::from("malformed cargo-deny JSON lines: 2"),
+        })
+    );
+}
+
+#[test]
 fn message_text_does_not_override_code_mapping() {
-    let line = r#"{"type":"diagnostic","fields":{"code":"wildcard","graphs":[],"labels":[],"message":"banned unlicensed duplicate vulnerability","severity":"error"}}"#;
+    let line = r#"{"type":"diagnostic","fields":{"code":"future-code","graphs":[],"labels":[],"message":"banned unlicensed duplicate vulnerability","severity":"error"}}"#;
     let result = titania_lanes::deny_normalizer::normalize_deny_json(line);
     assert_eq!(result.findings()[0].rule().as_str(), "DENY_UNKNOWN");
 }

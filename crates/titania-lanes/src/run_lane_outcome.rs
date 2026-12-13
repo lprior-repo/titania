@@ -5,9 +5,9 @@ use titania_core::FailureError;
 
 use thiserror::Error;
 use titania_core::{
-    CommandEvidence, Digest, Finding as CoreFinding, GateScope, Lane, LaneEvidence, LaneFailure,
-    LaneOutcome, Location, OutcomeError, ProcessTermination, TargetProject, WorkspacePath,
-    catalog_rows,
+    CatalogRow, CommandEvidence, Digest, Finding as CoreFinding, FindingEffect, GateScope, Lane,
+    LaneEvidence, LaneFailure, LaneOutcome, Location, OutcomeError, ProcessTermination,
+    TargetProject, WorkspacePath, catalog_rows,
 };
 
 use crate::{
@@ -92,11 +92,9 @@ fn termination_from_signal(_status: std::process::ExitStatus) -> ProcessTerminat
 }
 
 fn core_finding(lane: Lane, finding: &Finding) -> CoreFinding {
-    let build = if catalog_is_informational(finding.rule().as_str()) {
-        CoreFinding::informational
-    } else {
-        CoreFinding::reject
-    };
+    let informational = finding.is_informational()
+        || catalog_effect(finding.rule().as_str()) == Some(FindingEffect::Informational);
+    let build = if informational { CoreFinding::informational } else { CoreFinding::reject };
     build(
         lane,
         finding.rule().clone(),
@@ -106,13 +104,13 @@ fn core_finding(lane: Lane, finding: &Finding) -> CoreFinding {
     )
 }
 
-fn catalog_is_informational(rule_id: &str) -> bool {
-    catalog_rows().iter().any(|row| row.rule_id == rule_id && row.effect == "Informational")
+fn catalog_effect(rule_id: &str) -> Option<FindingEffect> {
+    catalog_rows().iter().find(|row| row.rule_id == rule_id).and_then(CatalogRow::finding_effect)
 }
 
 fn legacy_location(finding: &Finding) -> Location {
-    if let Some((name, version)) = finding.dependency() {
-        return Location::dependency(name.to_owned(), version.to_owned());
+    if let Some(dependency) = finding.dependency() {
+        return Location::dependency(dependency.name().to_owned(), dependency.version().to_owned());
     }
     if finding.line() == 0 {
         return Location::workspace();
@@ -190,11 +188,11 @@ const fn lane_cli_name(lane: Lane) -> &'static str {
 #[cfg(test)]
 mod tests {
     use super::{CoreFinding, Finding, GateScope, Lane, Location, containing_scopes, core_finding};
-    use crate::RuleId;
+    use crate::{DependencyRef, RuleId};
 
     fn deny_finding(rule: &str) -> Finding {
         Finding::new(RuleId::new(rule).unwrap(), "cargo-deny", 0, "m")
-            .with_dependency(String::from("serde"), String::from("1.0.193"))
+            .with_dependency(DependencyRef::new(String::from("serde"), String::from("1.0.193")))
     }
 
     #[test]
@@ -207,6 +205,8 @@ mod tests {
             ("DENY_UNKNOWN_REGISTRY", true),
             ("DENY_UNKNOWN_GIT", true),
             ("DENY_UNKNOWN", true),
+            ("DENY_WILDCARD_DEPENDENCY", true),
+            ("DENY_MALFORMED_OUTPUT", true),
             ("DENY_INFRA_FAILURE", true),
         ];
         expected.iter().for_each(|(rule, is_reject)| {
@@ -224,6 +224,24 @@ mod tests {
             &Location::dependency(String::from("serde"), String::from("1.0.193"))
         );
         assert!(!core.location().is_span());
+    }
+
+    #[test]
+    fn severity_informational_flag_downgrades_a_reject_rule() {
+        let finding = deny_finding("DENY_UNKNOWN").with_informational(true);
+        let core = core_finding(Lane::Deny, &finding);
+        assert!(core.is_informational());
+        assert!(!core.is_reject());
+    }
+
+    #[test]
+    fn dependency_location_serializes_with_crate_name_and_version() {
+        let core = core_finding(Lane::Deny, &deny_finding("DENY_ADVISORY"));
+        let value = serde_json::to_value(core.location()).unwrap();
+        assert_eq!(
+            value,
+            serde_json::json!({"Dependency": {"crate_name": "serde", "version": "1.0.193"}})
+        );
     }
 
     #[test]
