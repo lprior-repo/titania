@@ -106,17 +106,19 @@ fn span_location(path: &WorkspacePath, finding: &Finding) -> Location {
     let line = finding.line();
     let line_only = FindingSpan { line_start: line, col_start: 0, line_end: line, col_end: 0 };
     let span = finding.span().map_or(line_only, std::convert::identity);
-    [span, line_only]
-        .into_iter()
-        .find_map(|candidate| {
-            Location::span(
-                path.clone(),
-                candidate.line_start,
-                candidate.col_start,
-                candidate.line_end,
-                candidate.col_end,
-            )
-            .ok()
-        })
-        .map_or(Location::workspace(), std::convert::identity)
+    let located =
+        Location::span(path.clone(), span.line_start, span.col_start, span.line_end, span.col_end)
+            .or_else(|_| {
+                Location::span(
+                    path.clone(),
+                    line_only.line_start,
+                    line_only.col_start,
+                    line_only.line_end,
+                    line_only.col_end,
+                )
+            });
+    let Ok(location) = located else {
+        return Location::workspace();
+    };
+    location
 }

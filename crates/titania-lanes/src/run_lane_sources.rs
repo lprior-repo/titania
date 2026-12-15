@@ -252,8 +252,7 @@ impl SourceWalk {
         path.join(MANIFEST).is_file()
             && !path
                 .strip_prefix(root)
-                .ok()
-                .and_then(slash_joined)
+                .map_or(None, slash_joined)
                 .is_some_and(|relative| self.members.admits(&relative))
     }
 
@@ -346,7 +345,7 @@ const fn limit_error(resource: SourceWalkResource, limit: usize) -> SourceWalkEr
 fn crate_root_of(root: &Path, path: &Path) -> Option<PathBuf> {
     path.join(MANIFEST)
         .is_file()
-        .then(|| path.strip_prefix(root).ok().map(Path::to_path_buf))
+        .then(|| path.strip_prefix(root).map_or(None, |relative| Some(relative.to_path_buf())))
         .flatten()
 }
 

@@ -116,9 +116,10 @@ fn malformed_evidence(lines: &[usize]) -> String {
 }
 
 fn malformed_finding(lines: &[usize]) -> Option<Finding> {
-    RuleId::new(CLIPPY_MALFORMED_OUTPUT)
-        .ok()
-        .map(|rule| Finding::new(rule, TOOL, 0, malformed_evidence(lines)))
+    let Ok(rule) = RuleId::new(CLIPPY_MALFORMED_OUTPUT) else {
+        return None;
+    };
+    Some(Finding::new(rule, TOOL, 0, malformed_evidence(lines)))
 }
 
 fn suspicious_failure(lines: &[usize]) -> LaneFailure {
@@ -182,7 +183,10 @@ fn lint_code(message: &Value) -> Option<&str> {
 
 fn rule_for_diagnostic(code: Option<&str>, message: &Value) -> Option<RuleId> {
     let name = code.map_or_else(|| codeless_error_rule(message), |c| Some(rule_for_code(c)))?;
-    RuleId::new(&name).ok().or_else(|| RuleId::new(RUSTC_UNKNOWN).ok())
+    let Ok(rule) = RuleId::new(&name).or_else(|_| RuleId::new(RUSTC_UNKNOWN)) else {
+        return None;
+    };
+    Some(rule)
 }
 
 fn codeless_error_rule(message: &Value) -> Option<String> {
@@ -274,7 +278,11 @@ fn full_span(span: &Value) -> Option<FindingSpan> {
 }
 
 fn span_u32(span: &Value, key: &str) -> Option<u32> {
-    span.get(key).and_then(Value::as_u64).and_then(|raw| u32::try_from(raw).ok())
+    let raw = span.get(key).and_then(Value::as_u64)?;
+    let Ok(value) = u32::try_from(raw) else {
+        return None;
+    };
+    Some(value)
 }
 
 fn span_line(span: &Value) -> u32 {

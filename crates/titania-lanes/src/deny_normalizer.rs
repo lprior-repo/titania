@@ -81,7 +81,9 @@ fn finding_for_malformed(failure: &LaneFailure) -> Option<Finding> {
     let LaneFailure::Suspicious { evidence, .. } = failure else {
         return None;
     };
-    let rule = RuleId::new(RULE_MALFORMED).ok()?;
+    let Ok(rule) = RuleId::new(RULE_MALFORMED) else {
+        return None;
+    };
     Some(Finding::new(rule, TOOL, 0, evidence.clone()))
 }
 
@@ -201,7 +203,10 @@ fn diagnostic_message(fields: &Value) -> String {
 
 fn rule_for_diagnostic(fields: &Value) -> Option<RuleId> {
     let code = fields.get("code").and_then(Value::as_str);
-    RuleId::new(rule_name(code, fields)).ok()
+    let Ok(rule) = RuleId::new(rule_name(code, fields)) else {
+        return None;
+    };
+    Some(rule)
 }
 
 fn rule_name(code: Option<&str>, fields: &Value) -> &'static str {
