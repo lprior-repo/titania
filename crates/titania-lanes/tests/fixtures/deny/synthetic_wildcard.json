@@ -1,0 +1,1 @@
+{"fields":{"code":"wildcard","graphs":[{"Krate":{"name":"wild","version":"0.1.0"}}],"labels":[{"column":1,"line":3,"message":"label","span":"wild"}],"message":"found 1 wildcard dependency for crate 'wild'","severity":"error"},"type":"diagnostic"}

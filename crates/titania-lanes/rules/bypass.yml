@@ -8,11 +8,6 @@ message: "BYPASS_ALLOW_ATTR: remove item-level #[allow(...)] suppression"
 files:
   - "**/*.rs"
 ignores:
-  - "**/fixtures/**"
-  - "**/tests/**"
-  - "**/benches/**"
-  - "**/examples/**"
-  - "**/build.rs"
   - "**/ast_grep_lane/rules/**"
 rule:
   pattern: "#[allow($$$LINTS)]"
@@ -27,11 +22,6 @@ message: "BYPASS_EXPECT_ATTR: remove item-level #[expect(...)] suppression"
 files:
   - "**/*.rs"
 ignores:
-  - "**/fixtures/**"
-  - "**/tests/**"
-  - "**/benches/**"
-  - "**/examples/**"
-  - "**/build.rs"
   - "**/ast_grep_lane/rules/**"
 rule:
   pattern: "#[expect($$$LINTS)]"
@@ -46,11 +36,6 @@ message: "BYPASS_CFG_ATTR_ALLOW: remove cfg_attr allow(...) suppression"
 files:
   - "**/*.rs"
 ignores:
-  - "**/fixtures/**"
-  - "**/tests/**"
-  - "**/benches/**"
-  - "**/examples/**"
-  - "**/build.rs"
   - "**/ast_grep_lane/rules/**"
 rule:
   pattern: "#[cfg_attr($COND, allow($$$LINTS))]"
@@ -65,11 +50,6 @@ message: "BYPASS_CRATE_ALLOW: remove crate-level #![allow(...)] suppression"
 files:
   - "**/*.rs"
 ignores:
-  - "**/fixtures/**"
-  - "**/tests/**"
-  - "**/benches/**"
-  - "**/examples/**"
-  - "**/build.rs"
   - "**/ast_grep_lane/rules/**"
 rule:
   pattern: "#![allow($$$LINTS)]"
@@ -84,11 +64,6 @@ message: "BYPASS_CRATE_EXPECT: remove crate-level #![expect(...)] suppression"
 files:
   - "**/*.rs"
 ignores:
-  - "**/fixtures/**"
-  - "**/tests/**"
-  - "**/benches/**"
-  - "**/examples/**"
-  - "**/build.rs"
   - "**/ast_grep_lane/rules/**"
 rule:
   pattern: "#![expect($$$LINTS)]"
@@ -103,11 +78,6 @@ message: "BYPASS_INLINE_SUPPRESSION: remove ast-grep-ignore or sg-ignore inline 
 files:
   - "**/*.rs"
 ignores:
-  - "**/fixtures/**"
-  - "**/tests/**"
-  - "**/benches/**"
-  - "**/examples/**"
-  - "**/build.rs"
   - "**/ast_grep_lane/rules/**"
 rule:
   any:
@@ -124,11 +94,6 @@ message: "BYPASS_GENERATED_INCLUDE: do not include generated code through OUT_DI
 files:
   - "**/*.rs"
 ignores:
-  - "**/fixtures/**"
-  - "**/tests/**"
-  - "**/benches/**"
-  - "**/examples/**"
-  - "**/build.rs"
   - "**/ast_grep_lane/rules/**"
 rule:
   pattern: "include!(concat!(env!(\"OUT_DIR\"), $PATH))"

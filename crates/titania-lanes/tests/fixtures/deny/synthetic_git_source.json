@@ -1,0 +1,1 @@
+{"fields":{"code":"source-not-allowed","graphs":[{"Krate":{"name":"untrusted-crate","version":"0.2.0"}}],"labels":[{"column":1,"line":3,"message":"label","span":"untrusted-crate 0.2.0 git+https://github.com/unknown-org/untrusted-crate"}],"message":"detected 'git' source not explicitly allowed","severity":"error"},"type":"diagnostic"}

@@ -9,7 +9,6 @@ message: "BOUNDED_EXECUTION_UNBOUNDED_LOOP: unbounded retry requires a named bou
 files:
   - "**/*.rs"
 ignores:
-  - "**/fixtures/**"
   - "**/tests/**"
   - "**/benches/**"
   - "**/examples/**"
@@ -30,7 +29,6 @@ message: "BOUNDED_EXECUTION_UNBOUNDED_ITERATOR: unbounded iterator source requir
 files:
   - "**/*.rs"
 ignores:
-  - "**/fixtures/**"
   - "**/tests/**"
   - "**/benches/**"
   - "**/examples/**"
@@ -54,7 +52,6 @@ message: "FUNC_PRINT_STDOUT: use typed output/reporting instead of print! or pri
 files:
   - "**/*.rs"
 ignores:
-  - "**/fixtures/**"
   - "**/tests/**"
   - "**/benches/**"
   - "**/examples/**"
@@ -75,7 +72,6 @@ message: "FUNC_PRINT_STDERR: use typed diagnostics instead of eprint! or eprintl
 files:
   - "**/*.rs"
 ignores:
-  - "**/fixtures/**"
   - "**/tests/**"
   - "**/benches/**"
   - "**/examples/**"
@@ -96,7 +92,6 @@ message: "FUNC_WILDCARD_IMPORT: replace wildcard imports with explicit imports"
 files:
   - "**/*.rs"
 ignores:
-  - "**/fixtures/**"
   - "**/tests/**"
   - "**/benches/**"
   - "**/examples/**"
@@ -115,7 +110,6 @@ message: "FUNC_UNWRAP_OR: replace unwrap_or defaults with explicit typed recover
 files:
   - "**/*.rs"
 ignores:
-  - "**/fixtures/**"
   - "**/tests/**"
   - "**/benches/**"
   - "**/examples/**"
@@ -137,7 +131,6 @@ message: "FUNC_RESULT_STRING: use typed error types instead of String for Result
 files:
   - "**/*.rs"
 ignores:
-  - "**/fixtures/**"
   - "**/tests/**"
   - "**/benches/**"
   - "**/examples/**"
@@ -156,7 +149,6 @@ message: "FUNC_NESTING_DEPTH: flatten deeply nested control flow (max nesting de
 files:
   - "**/*.rs"
 ignores:
-  - "**/fixtures/**"
   - "**/tests/**"
   - "**/benches/**"
   - "**/examples/**"
@@ -177,7 +169,6 @@ message: "FUNC_RECURSION_DIRECT: function calls itself by name; rewrite to itera
 files:
   - "**/*.rs"
 ignores:
-  - "**/fixtures/**"
   - "**/tests/**"
   - "**/benches/**"
   - "**/examples/**"

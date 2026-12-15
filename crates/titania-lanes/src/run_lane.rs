@@ -1,3 +1,6 @@
+#[cfg(test)]
+#[path = "deny_outcome_tests.rs"]
+mod deny_outcome_tests;
 #[path = "policy_run_lane.rs"]
 mod policy_run_lane;
 #[path = "run_cargo/mod.rs"]
@@ -29,7 +32,7 @@ use run_lane_outcome::{
     OutcomeBuildError, clean_outcome_unchecked, findings_outcome, outcome_from_report,
     process_termination, write_artifacts,
 };
-use run_lane_sources::{SourceWalkError, collect_rust_sources};
+use run_lane_sources::{SourceWalkError, collect_rust_inventory};
 
 const AST_GREP_RULES: &[&str] = &[
     include_str!("../rules/functional.yml"),
@@ -139,7 +142,8 @@ fn mutants_outcome(target: &TargetProject) -> Result<LaneOutcome, RunLaneError> 
 }
 
 fn ast_grep_outcome(target: &TargetProject) -> Result<LaneOutcome, RunLaneError> {
-    let sources = collect_rust_sources(target.as_std_path())?;
+    let inventory = collect_rust_inventory(target.as_std_path())?;
+    let crate_roots = crate_root_strings(&inventory);
     let today = policy_run_lane::policy_date(target)?;
     let mut report = LaneReport::new();
     let exceptions = load_exceptions(target.as_std_path(), &today, &mut report)?;
@@ -150,7 +154,26 @@ fn ast_grep_outcome(target: &TargetProject) -> Result<LaneOutcome, RunLaneError>
         .into_iter()
         .map(|exception| (exception.rule_id, exception.path.as_str().to_owned()))
         .collect::<Vec<_>>();
-    ast_grep_lane::run(AST_GREP_RULES, &sources, &exception_pairs).map_err(Into::into)
+    ast_grep_lane::run_with_crate_roots(
+        AST_GREP_RULES,
+        &inventory.files,
+        &exception_pairs,
+        &crate_roots,
+    )
+    .map_err(Into::into)
+}
+
+fn crate_root_strings(inventory: &run_lane_sources::SourceInventory) -> Vec<String> {
+    inventory
+        .crate_roots
+        .iter()
+        .map(|root| {
+            root.components()
+                .map(|part| part.as_os_str().to_string_lossy())
+                .collect::<Vec<_>>()
+                .join("/")
+        })
+        .collect()
 }
 
 fn panic_scan_outcome(_target: &TargetProject) -> LaneOutcome {
@@ -194,28 +217,31 @@ fn deny_normalization(output: &CommandOutput) -> Result<DenyNormalization, RunLa
 }
 
 fn deny_normalization_outcome(output: &CommandOutput, result: &DenyNormalization) -> LaneOutcome {
+    if result.findings().is_empty() {
+        return deny_empty_outcome(output, result);
+    }
+    let report = result.gate_report();
+    let outcome = findings_outcome(Lane::Deny, &report);
+    if output.success() || !outcome.is_pass() { outcome } else { deny_tool_failure(output) }
+}
+
+fn deny_empty_outcome(output: &CommandOutput, result: &DenyNormalization) -> LaneOutcome {
     if let Some(failure) = result.failure() {
         return LaneOutcome::Failed { failure: failure.clone() };
     }
-    let report = report_from_deny(result);
-    if output.success() && report.is_clean() {
+    if output.success() {
         return clean_outcome_unchecked(Lane::Deny, "cargo-deny-json", b"deny-clean");
     }
-    if report.is_clean() {
-        return LaneOutcome::Failed {
-            failure: LaneFailure::Tool {
-                tool: String::from(DENY_TOOL),
-                termination: process_termination(output),
-            },
-        };
-    }
-    findings_outcome(Lane::Deny, &report)
+    deny_tool_failure(output)
 }
 
-fn report_from_deny(result: &DenyNormalization) -> LaneReport {
-    let mut report = LaneReport::new();
-    report.extend_finding(result.findings().iter().cloned());
-    report
+fn deny_tool_failure(output: &CommandOutput) -> LaneOutcome {
+    LaneOutcome::Failed {
+        failure: LaneFailure::Tool {
+            tool: String::from(DENY_TOOL),
+            termination: process_termination(output),
+        },
+    }
 }
 
 fn deny_failure_outcome(error: &LaneError) -> LaneOutcome {

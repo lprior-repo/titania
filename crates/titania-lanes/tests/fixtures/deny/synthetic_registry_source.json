@@ -1,0 +1,1 @@
+{"fields":{"code":"source-not-allowed","graphs":[{"Krate":{"name":"secret-crate","version":"0.1.0"}}],"labels":[{"column":1,"line":3,"message":"label","span":"secret-crate 0.1.0 registry+https://packages.evil-registry.io/index"}],"message":"detected 'registry' source not explicitly allowed","severity":"error"},"type":"diagnostic"}

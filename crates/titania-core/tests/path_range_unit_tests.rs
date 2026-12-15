@@ -1,5 +1,3 @@
-#![allow(clippy::as_conversions)]
-
 use titania_core::{TextRange, TextRangeError, WorkspacePath, WorkspacePathError};
 
 #[test]

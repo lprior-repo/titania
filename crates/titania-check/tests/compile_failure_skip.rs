@@ -213,8 +213,8 @@ fn assert_recorded_clippy_findings(report: &Value) {
     let finding = &findings[0];
     assert_eq!(finding["lane"], "Clippy", "recorded finding must belong to Clippy: {finding}");
     assert_eq!(
-        finding["rule_id"], "CLIPPY_E0308",
-        "recorded finding must be CLIPPY_E0308: {finding}"
+        finding["rule_id"], "RUSTC_E0308",
+        "recorded finding must be RUSTC_E0308: {finding}"
     );
     assert_eq!(
         finding["location"]["Span"]["file"], "src/lib.rs",
@@ -228,8 +228,8 @@ fn assert_recorded_clippy_findings(report: &Value) {
     assert!(
         code_findings
             .iter()
-            .any(|entry| entry["lane"] == "Clippy" && entry["rule_id"] == "CLIPPY_E0308"),
-        "code_findings must surface the recorded CLIPPY_E0308 finding, got: {code_findings:?}"
+            .any(|entry| entry["lane"] == "Clippy" && entry["rule_id"] == "RUSTC_E0308"),
+        "code_findings must surface the recorded RUSTC_E0308 finding, got: {code_findings:?}"
     );
 }
 

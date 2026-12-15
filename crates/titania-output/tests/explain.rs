@@ -44,6 +44,7 @@ const REQUIRED: &[&str] = &[
     "MUTANTS_RESIDUE",
     "COMPILE_SPLIT",
     "CLIPPY_UNKNOWN",
+    "CLIPPY_MALFORMED_OUTPUT",
 ];
 
 #[test]
@@ -113,6 +114,16 @@ fn dynamic_clippy_rule_covers_arbitrary_normalized_lint() {
     let entry = explain_rule("CLIPPY_NEEDLESS_BOOL").expect("dynamic clippy rule exists");
     assert_eq!(entry.source, "clippy");
     assert!(entry.pattern.contains("clippy::needless_bool"));
+}
+
+#[test]
+fn dynamic_rustc_rule_covers_rustc_lints_and_error_codes() {
+    let lint = explain_rule("RUSTC_DEAD_CODE").expect("dynamic rustc rule exists");
+    assert_eq!(lint.source, "rustc");
+    assert_eq!(lint.pattern, "dead_code");
+    let error = explain_rule("RUSTC_E0308").expect("dynamic rustc error exists");
+    assert_eq!(error.source, "rustc");
+    assert_eq!(error.pattern, "E0308");
 }
 
 #[test]

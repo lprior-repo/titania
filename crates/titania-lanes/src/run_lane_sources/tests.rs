@@ -1,8 +1,12 @@
 use super::{
     SOURCE_WALK_LIMITS, SourceWalkError, SourceWalkResource, WalkLimits, collect_rust_sources,
-    collect_with_limits,
+    inventory_with_limits,
 };
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
+
+fn collect_with_limits(root: &Path, limits: WalkLimits) -> Result<Vec<PathBuf>, SourceWalkError> {
+    inventory_with_limits(root, limits).map(|inventory| inventory.files)
+}
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;
 
@@ -21,7 +25,7 @@ fn assert_limit(
 }
 
 #[test]
-fn sources_are_complete_sorted_and_keep_existing_exclusions() -> TestResult {
+fn sources_are_complete_sorted_and_exclude_only_target_and_hidden_dirs() -> TestResult {
     let root = tempfile::tempdir()?;
     std::fs::create_dir(root.path().join("src"))?;
     std::fs::create_dir(root.path().join("src/tests"))?;
@@ -38,14 +42,20 @@ fn sources_are_complete_sorted_and_keep_existing_exclusions() -> TestResult {
     std::fs::write(root.path().join("foo/build.rs"), "")?;
     std::fs::write(root.path().join("build.rs"), "")?;
     std::fs::write(root.path().join("other.txt"), "")?;
+    std::fs::create_dir(root.path().join(".hidden"))?;
+    std::fs::write(root.path().join(".hidden/excluded.rs"), "")?;
 
     let actual = collect_with_limits(root.path(), SOURCE_WALK_LIMITS)?;
     assert_eq!(
         actual,
         vec![
             PathBuf::from("a.rs"),
+            PathBuf::from("build.rs"),
+            PathBuf::from("foo/build.rs"),
             PathBuf::from("m.rs"),
             PathBuf::from("src/a.rs"),
+            PathBuf::from("src/tests/nested.rs"),
+            PathBuf::from("tests/excluded.rs"),
             PathBuf::from("z.rs")
         ]
     );

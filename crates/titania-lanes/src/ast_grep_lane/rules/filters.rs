@@ -2,32 +2,66 @@ use std::path::Path;
 
 use titania_core::WorkspacePath;
 
-use super::{RuleDef, RuleScope};
+use super::{RuleDef, RuleFamily, RuleScope};
 
-pub(super) fn rule_applies(rule: &RuleDef, workspace_path: &WorkspacePath) -> bool {
+const CRATE_ROOT_EXCLUDED_DIRS: &[&str] = &["tests/", "benches/", "examples/"];
+
+#[derive(Debug, Clone, Copy)]
+pub(in crate::ast_grep_lane) enum CrateRoots<'a> {
+    Inferred,
+    Known(&'a [String]),
+}
+
+pub(super) fn rule_applies(
+    rule: &RuleDef,
+    workspace_path: &WorkspacePath,
+    roots: CrateRoots<'_>,
+) -> bool {
     let path = workspace_path.as_str();
     is_rust_source(path)
-        && !is_ignored_production_path(path)
         && !is_meta_code_path(path)
         && !is_rule_ignored(rule.id, path)
         && scope_matches(rule.scope, path)
+        && !(rule.family == RuleFamily::Structural && is_structural_exclusion_path(path, roots))
 }
 
 fn is_rust_source(path: &str) -> bool {
     Path::new(path).extension().is_some_and(|ext| ext == "rs")
 }
 
-fn is_ignored_production_path(path: &str) -> bool {
-    path.starts_with("tests/")
-        || path.contains("/tests/")
-        || path.starts_with("benches/")
-        || path.contains("/benches/")
-        || path.starts_with("examples/")
-        || path.contains("/examples/")
-        || path.starts_with("fixtures/")
-        || path.contains("/fixtures/")
-        || path == "build.rs"
-        || path.ends_with("/build.rs")
+fn is_structural_exclusion_path(path: &str, roots: CrateRoots<'_>) -> bool {
+    let crate_relative = crate_relative_path(path, roots);
+    crate_relative == "build.rs"
+        || CRATE_ROOT_EXCLUDED_DIRS.iter().any(|dir| crate_relative.starts_with(*dir))
+}
+
+fn crate_relative_path<'p>(path: &'p str, roots: CrateRoots<'_>) -> &'p str {
+    match roots {
+        CrateRoots::Inferred => inferred_relative_path(path),
+        CrateRoots::Known(known) => known_relative_path(path, known),
+    }
+}
+
+fn inferred_relative_path(path: &str) -> &str {
+    path.strip_prefix("crates/")
+        .and_then(|rest| rest.split_once('/'))
+        .map_or(path, |(_, relative)| relative)
+}
+
+fn known_relative_path<'p>(path: &'p str, roots: &[String]) -> &'p str {
+    roots
+        .iter()
+        .filter_map(|root| strip_crate_root(path, root).map(|relative| (root.len(), relative)))
+        .max_by_key(|(depth, _)| *depth)
+        .map_or(path, |(_, relative)| relative)
+}
+
+fn strip_crate_root<'p>(path: &'p str, root: &str) -> Option<&'p str> {
+    let root = root.trim_end_matches('/');
+    if root.is_empty() {
+        return Some(path);
+    }
+    path.strip_prefix(root).and_then(|rest| rest.strip_prefix('/'))
 }
 
 fn is_meta_code_path(path: &str) -> bool {
@@ -98,5 +132,83 @@ mod scope_tests {
         assert!(!is_core_domain_path("crates/titania-core/tests/effect_boundary.rs"));
         assert!(!is_core_domain_path("src/main.rs"));
         assert!(!is_core_domain_path("crates/titania-core/build.rs"));
+    }
+}
+
+#[cfg(test)]
+mod crate_root_tests {
+    use titania_core::WorkspacePath;
+
+    use super::{CrateRoots, rule_applies};
+    use crate::ast_grep_lane::rules::RULES;
+
+    const LOOP: &str = "BOUNDED_EXECUTION_UNBOUNDED_LOOP";
+    const ALLOW: &str = "BYPASS_ALLOW_ATTR";
+
+    fn applies(rule_id: &str, path: &str, roots: CrateRoots<'_>) -> bool {
+        let rule = RULES.iter().find(|rule| rule.id == rule_id).expect("rule exists");
+        let workspace_path = WorkspacePath::new(path).expect("valid workspace path");
+        rule_applies(rule, &workspace_path, roots)
+    }
+
+    fn roots(values: &[&str]) -> Vec<String> {
+        values.iter().map(|value| (*value).to_owned()).collect()
+    }
+
+    #[test]
+    fn root_level_single_crate_excludes_only_its_own_root_dirs() {
+        let known = roots(&[""]);
+        let known = CrateRoots::Known(&known);
+        assert!(!applies(LOOP, "tests/x.rs", known));
+        assert!(!applies(LOOP, "benches/x.rs", known));
+        assert!(!applies(LOOP, "examples/x.rs", known));
+        assert!(!applies(LOOP, "build.rs", known));
+        assert!(applies(LOOP, "src/tests/x.rs", known));
+        assert!(applies(LOOP, "src/build.rs", known));
+        assert!(applies(LOOP, "src/lib.rs", known));
+    }
+
+    #[test]
+    fn nested_package_anchors_at_its_own_manifest_directory() {
+        let known = roots(&["crates/a", "crates/a/b"]);
+        let known = CrateRoots::Known(&known);
+        assert!(!applies(LOOP, "crates/a/b/tests/x.rs", known));
+        assert!(!applies(LOOP, "crates/a/b/build.rs", known));
+        assert!(!applies(LOOP, "crates/a/tests/x.rs", known));
+        assert!(applies(LOOP, "crates/a/b/src/tests/x.rs", known));
+        assert!(applies(LOOP, "crates/a/src/b/tests/x.rs", known));
+    }
+
+    #[test]
+    fn member_outside_crates_dir_is_anchored() {
+        let known = roots(&["", "fuzz"]);
+        let known = CrateRoots::Known(&known);
+        assert!(!applies(LOOP, "fuzz/tests/x.rs", known));
+        assert!(!applies(LOOP, "fuzz/build.rs", known));
+        assert!(applies(LOOP, "fuzz/fuzz_targets/x.rs", known));
+        assert!(applies(LOOP, "fuzz/src/tests/x.rs", known));
+    }
+
+    #[test]
+    fn root_prefix_must_end_on_a_path_segment() {
+        let known = roots(&["crates/a"]);
+        let known = CrateRoots::Known(&known);
+        assert!(applies(LOOP, "crates/ab/tests/x.rs", known));
+    }
+
+    #[test]
+    fn fixtures_directory_is_not_a_structural_exclusion() {
+        let known = roots(&["crates/a"]);
+        assert!(applies(LOOP, "crates/a/fixtures/x.rs", CrateRoots::Known(&known)));
+        assert!(applies(LOOP, "crates/a/fixtures/x.rs", CrateRoots::Inferred));
+    }
+
+    #[test]
+    fn bypass_rules_apply_under_every_excluded_location() {
+        let known = roots(&["", "crates/a"]);
+        let known = CrateRoots::Known(&known);
+        ["tests/x.rs", "crates/a/tests/x.rs", "crates/a/benches/x.rs", "crates/a/build.rs"]
+            .iter()
+            .for_each(|path| assert!(applies(ALLOW, path, known), "{path}"));
     }
 }

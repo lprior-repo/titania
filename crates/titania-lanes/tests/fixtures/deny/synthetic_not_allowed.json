@@ -1,0 +1,1 @@
+{"fields":{"code":"not-allowed","graphs":[{"Krate":{"name":"foo","version":"1.2.3"}}],"labels":[{"column":1,"line":3,"message":"label","span":"foo 1.2.3"}],"message":"crate 'foo = 1.2.3' is not explicitly allowed","severity":"error"},"type":"diagnostic"}

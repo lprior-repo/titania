@@ -1,7 +1,3 @@
-#![allow(clippy::as_conversions)]
-#![allow(clippy::useless_vec)]
-#![allow(clippy::arithmetic_side_effects)]
-
 use titania_core::{
     CommandEvidence, DiagnosticSeverity, Digest, Finding, FindingEffect, GateScope,
     InputDiagnostic, Lane, LaneEvidence, LaneFailure, LaneOutcome, LaneReceipt, Location,

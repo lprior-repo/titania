@@ -5,8 +5,9 @@ use titania_core::FailureError;
 
 use thiserror::Error;
 use titania_core::{
-    CommandEvidence, Digest, Finding as CoreFinding, GateScope, Lane, LaneEvidence, LaneFailure,
-    LaneOutcome, Location, OutcomeError, ProcessTermination, TargetProject, WorkspacePath,
+    CatalogRow, CommandEvidence, Digest, Finding as CoreFinding, FindingEffect, GateScope, Lane,
+    LaneEvidence, LaneFailure, LaneOutcome, Location, OutcomeError, ProcessTermination,
+    TargetProject, WorkspacePath, catalog_rows,
 };
 
 use crate::{
@@ -91,7 +92,10 @@ fn termination_from_signal(_status: std::process::ExitStatus) -> ProcessTerminat
 }
 
 fn core_finding(lane: Lane, finding: &Finding) -> CoreFinding {
-    CoreFinding::reject(
+    let informational = finding.is_informational()
+        || catalog_effect(finding.rule().as_str()) == Some(FindingEffect::Informational);
+    let build = if informational { CoreFinding::informational } else { CoreFinding::reject };
+    build(
         lane,
         finding.rule().clone(),
         legacy_location(finding),
@@ -100,7 +104,14 @@ fn core_finding(lane: Lane, finding: &Finding) -> CoreFinding {
     )
 }
 
+fn catalog_effect(rule_id: &str) -> Option<FindingEffect> {
+    catalog_rows().iter().find(|row| row.rule_id == rule_id).and_then(CatalogRow::finding_effect)
+}
+
 fn legacy_location(finding: &Finding) -> Location {
+    if let Some(dependency) = finding.dependency() {
+        return Location::dependency(dependency.name().to_owned(), dependency.version().to_owned());
+    }
     if finding.line() == 0 {
         return Location::workspace();
     }
@@ -176,7 +187,68 @@ const fn lane_cli_name(lane: Lane) -> &'static str {
 
 #[cfg(test)]
 mod tests {
-    use super::{GateScope, Lane, containing_scopes};
+    use super::{CoreFinding, Finding, GateScope, Lane, Location, containing_scopes, core_finding};
+    use crate::{DependencyRef, RuleId};
+
+    fn deny_finding(rule: &str) -> Finding {
+        Finding::new(RuleId::new(rule).unwrap(), "cargo-deny", 0, "m")
+            .with_dependency(DependencyRef::new(String::from("serde"), String::from("1.0.193")))
+    }
+
+    #[test]
+    fn deny_effects_follow_the_catalog_for_every_deny_rule() {
+        let expected = [
+            ("DENY_ADVISORY", true),
+            ("DENY_LICENSE", true),
+            ("DENY_BANNED_CRATE", true),
+            ("DENY_MULTIPLE_VERSIONS", false),
+            ("DENY_UNKNOWN_REGISTRY", true),
+            ("DENY_UNKNOWN_GIT", true),
+            ("DENY_UNKNOWN", true),
+            ("DENY_WILDCARD_DEPENDENCY", true),
+            ("DENY_MALFORMED_OUTPUT", true),
+            ("DENY_INFRA_FAILURE", true),
+        ];
+        expected.iter().for_each(|(rule, is_reject)| {
+            let core: CoreFinding = core_finding(Lane::Deny, &deny_finding(rule));
+            assert_eq!(core.is_reject(), *is_reject, "{rule}");
+            assert_eq!(core.is_informational(), !*is_reject, "{rule}");
+        });
+    }
+
+    #[test]
+    fn dependency_findings_emit_dependency_location() {
+        let core = core_finding(Lane::Deny, &deny_finding("DENY_ADVISORY"));
+        assert_eq!(
+            core.location(),
+            &Location::dependency(String::from("serde"), String::from("1.0.193"))
+        );
+        assert!(!core.location().is_span());
+    }
+
+    #[test]
+    fn severity_informational_flag_downgrades_a_reject_rule() {
+        let finding = deny_finding("DENY_UNKNOWN").with_informational(true);
+        let core = core_finding(Lane::Deny, &finding);
+        assert!(core.is_informational());
+        assert!(!core.is_reject());
+    }
+
+    #[test]
+    fn dependency_location_serializes_with_crate_name_and_version() {
+        let core = core_finding(Lane::Deny, &deny_finding("DENY_ADVISORY"));
+        let value = serde_json::to_value(core.location()).unwrap();
+        assert_eq!(
+            value,
+            serde_json::json!({"Dependency": {"crate_name": "serde", "version": "1.0.193"}})
+        );
+    }
+
+    #[test]
+    fn dependency_free_deny_finding_is_workspace_location() {
+        let finding = Finding::new(RuleId::new("DENY_UNKNOWN").unwrap(), "WTFPL", 0, "m");
+        assert_eq!(core_finding(Lane::Deny, &finding).location(), &Location::workspace());
+    }
 
     const SCOPES: &[GateScope] = &[GateScope::Edit, GateScope::Prepush, GateScope::Release];
 
