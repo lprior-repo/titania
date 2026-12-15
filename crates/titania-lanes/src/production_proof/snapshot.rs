@@ -227,3 +227,122 @@ fn capture_tool(
     match_pin(name, pinned, Some(&hash))?;
     Ok((path.into(), hash))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::{
+        LOCK_PATH, SOURCE_LIMIT, TOOL_LIMIT, candidates, canonical_registered, pins,
+        proof_extension, source,
+    };
+    use crate::production_proof::{ProofError, files};
+    use std::{
+        fs,
+        os::unix::fs::PermissionsExt,
+        path::{Path, PathBuf},
+    };
+
+    const SOURCE_PINS: [&str; 6] = [
+        super::RECEIPT,
+        "crates/titania-core/Cargo.toml",
+        "crates/titania-core/src/lib.rs",
+        "crates/titania-core/src/receipt.rs",
+        "crates/titania-core/src/receipt/schema.rs",
+        "crates/titania-core/src/receipt/serde_support.rs",
+    ];
+
+    fn workspace_root() -> PathBuf {
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../..").canonicalize().expect("workspace")
+    }
+
+    fn scratch(label: &str) -> PathBuf {
+        let dir = std::env::temp_dir()
+            .join(format!("titania-proof-snapshot-{label}-{}", std::process::id()));
+        drop(fs::remove_dir_all(&dir));
+        fs::create_dir(&dir).expect("scratch dir");
+        fs::set_permissions(&dir, fs::Permissions::from_mode(0o700)).expect("private scratch");
+        dir
+    }
+
+    #[test]
+    fn size_limits_are_one_and_sixty_four_mebibytes() {
+        assert_eq!(SOURCE_LIMIT, 1_048_576);
+        assert_eq!(TOOL_LIMIT, 67_108_864);
+    }
+
+    #[test]
+    fn proof_extensions_are_rust_and_verus_in_any_case() {
+        assert!(proof_extension(Path::new("a.rs")));
+        assert!(proof_extension(Path::new("a.VR")));
+        assert!(!proof_extension(Path::new("a.txt")));
+        assert!(!proof_extension(Path::new("rs")));
+    }
+
+    #[test]
+    fn registered_proofs_sit_directly_in_the_verus_directory() {
+        assert!(canonical_registered("verification/verus/a.rs"));
+        assert!(canonical_registered("verification/verus/a.vr"));
+        assert!(!canonical_registered("verification/verus/sub/a.rs"));
+        assert!(!canonical_registered("verification/verus/a.txt"));
+        assert!(!canonical_registered("verification/other/a.rs"));
+    }
+
+    #[test]
+    fn candidates_keep_only_proof_files_and_cap_the_listing() {
+        let dir = scratch("candidates");
+        fs::write(dir.join("a.rs"), b"").expect("a");
+        fs::write(dir.join("b.vr"), b"").expect("b");
+        fs::write(dir.join("notes.txt"), b"").expect("notes");
+        let fd = files::open_absolute(&dir).expect("open");
+        let names = candidates(&fd).expect("candidates");
+        assert_eq!(
+            names.into_iter().collect::<Vec<_>>(),
+            vec![PathBuf::from("a.rs"), PathBuf::from("b.vr")]
+        );
+        (0..70).for_each(|index| {
+            fs::write(dir.join(format!("extra-{index}.rs")), b"").expect("extra");
+        });
+        let fd = files::open_absolute(&dir).expect("reopen");
+        assert!(matches!(candidates(&fd), Err(ProofError::Limit(_))));
+        drop(fs::remove_dir_all(&dir));
+    }
+
+    #[test]
+    fn lock_pins_match_their_sections() {
+        assert_eq!(pins("source", &SOURCE_PINS).expect("source pins").len(), 6);
+        let tool = [
+            "verus",
+            "rust_verify",
+            "z3",
+            "verus-root",
+            "version.json",
+            "libverus_builtin.rlib",
+            "libverus_builtin_macros.so",
+            "libverus_state_machines_macros.so",
+            "libvstd.rlib",
+            "vstd.vir",
+        ];
+        assert_eq!(pins("tool", &tool).expect("tool pins").len(), 10);
+        assert!(pins("source", &SOURCE_PINS[..5]).is_err());
+        let unknown = ["a", "b", "c", "d", "e", "f"];
+        assert!(pins("source", &unknown).is_err());
+    }
+
+    #[test]
+    fn workspace_source_snapshot_captures_fixed_files_and_proofs() {
+        let root = files::open_absolute(&workspace_root()).expect("open workspace");
+        let manifest = source(&root, None).expect("source snapshot");
+        assert!(manifest.contains_key(Path::new(LOCK_PATH)));
+        assert!(manifest.contains_key(Path::new(super::RECEIPT)));
+        assert!(manifest.values().all(|digest| digest.len() == 64));
+    }
+
+    #[test]
+    fn source_snapshot_rejects_a_changed_lock() {
+        let dir = scratch("lock");
+        fs::create_dir(dir.join(".titania")).expect("titania dir");
+        fs::write(dir.join(LOCK_PATH), b"tampered\n").expect("lock");
+        let fd = files::open_absolute(&dir).expect("open");
+        assert!(matches!(source(&fd, None), Err(ProofError::Pin(_))));
+        drop(fs::remove_dir_all(&dir));
+    }
+}
