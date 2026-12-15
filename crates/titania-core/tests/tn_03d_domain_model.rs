@@ -789,3 +789,46 @@ fn finding_effect_serde_round_trip() {
         assert_eq!(*e, back);
     }
 }
+
+#[test]
+fn report_accessors_follow_the_variant() {
+    let pass = Report::pass(make_quality_receipt().unwrap(), make_edit_per_lane_skipped()).unwrap();
+    let reject = Report::reject(
+        GateScope::Release,
+        Box::new([make_valid_finding()]),
+        Box::new([]),
+        make_edit_per_lane_skipped(),
+    )
+    .unwrap();
+    let policy = Report::policy_error(Box::new([PolicyDiagnostic {
+        message: "bad policy".to_string(),
+        file: None,
+        severity: DiagnosticSeverity::Error,
+    }]));
+    let input = Report::input_error(Box::new([InputDiagnostic {
+        message: "missing workspace".to_string(),
+        tool: Some("cargo".to_string()),
+        severity: DiagnosticSeverity::Error,
+    }]));
+
+    let flags = |report: &Report| {
+        [report.is_pass(), report.is_reject(), report.is_policy_error(), report.is_input_error()]
+    };
+    assert_eq!(flags(&pass), [true, false, false, false]);
+    assert_eq!(flags(&reject), [false, true, false, false]);
+    assert_eq!(flags(&policy), [false, false, true, false]);
+    assert_eq!(flags(&input), [false, false, false, true]);
+
+    assert_eq!(pass.per_lane().map(<[_]>::len), Some(make_edit_per_lane_skipped().len()));
+    assert_eq!(reject.per_lane().map(<[_]>::len), Some(make_edit_per_lane_skipped().len()));
+    assert!(policy.per_lane().is_none());
+    assert!(input.per_lane().is_none());
+
+    assert_eq!(policy.policy_diagnostics().map(|d| d[0].message.as_str()), Some("bad policy"));
+    assert!(pass.policy_diagnostics().is_none());
+    assert!(input.policy_diagnostics().is_none());
+
+    assert_eq!(input.input_diagnostics().map(|d| d[0].message.as_str()), Some("missing workspace"));
+    assert!(pass.input_diagnostics().is_none());
+    assert!(policy.input_diagnostics().is_none());
+}
