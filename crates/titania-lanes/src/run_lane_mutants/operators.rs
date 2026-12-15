@@ -11,6 +11,9 @@ pub(super) fn operator_for_raw(
         "BinaryOperator" => binary_operator(name),
         "UnaryOperator" => unary_operator(name),
         "FnValue" => Ok(fn_value_operator(replacement)),
+        "MatchArm" => Ok(MutantOperator::MatchArmDelete),
+        "MatchArmGuard" => Ok(MutantOperator::MatchGuardReplace),
+        "StructField" => Ok(MutantOperator::StructFieldDelete),
         _ => Err(MutantsLaneError::UnknownOperator {
             name: Box::from(name),
             genre: Box::from(genre),
@@ -24,27 +27,49 @@ const BINARY_OPERATOR_PATTERNS: &[(&str, MutantOperator)] = &[
     ("replace != with ==", MutantOperator::NotInserted),
     ("replace && with ||", MutantOperator::AndOr),
     ("replace || with &&", MutantOperator::AndOr),
-    ("replace + with -", MutantOperator::ArithmeticOpFlip),
-    ("replace - with +", MutantOperator::ArithmeticOpFlip),
-    ("replace * with /", MutantOperator::ArithmeticOpFlip),
-    ("replace / with *", MutantOperator::ArithmeticOpFlip),
 ];
 
+/// Classifies a binary-operator mutant by the operator cargo-mutants
+/// replaced, read from `replace <from> with <to>` in its name.
 fn binary_operator(name: &str) -> Result<MutantOperator, MutantsLaneError> {
-    BINARY_OPERATOR_PATTERNS.iter().find(|(pattern, _)| name.contains(pattern)).map_or_else(
-        || {
-            Err(MutantsLaneError::UnknownOperator {
-                name: Box::from(name),
-                genre: Box::from("BinaryOperator"),
-                raw: Box::from(name),
-            })
-        },
-        |(_, operator)| Ok(*operator),
-    )
+    if let Some((_, operator)) =
+        BINARY_OPERATOR_PATTERNS.iter().find(|(pattern, _)| name.contains(pattern))
+    {
+        return Ok(*operator);
+    }
+    replaced_binary_operator(name).and_then(binary_operator_family).ok_or_else(|| {
+        MutantsLaneError::UnknownOperator {
+            name: Box::from(name),
+            genre: Box::from("BinaryOperator"),
+            raw: Box::from(name),
+        }
+    })
+}
+
+fn replaced_binary_operator(name: &str) -> Option<&str> {
+    let (_, after) = name.split_once("replace ")?;
+    let (from, _) = after.split_once(" with ")?;
+    Some(from)
+}
+
+fn binary_operator_family(from: &str) -> Option<MutantOperator> {
+    match from {
+        "==" => Some(MutantOperator::EqualReplace),
+        "!=" => Some(MutantOperator::NotInserted),
+        "&&" | "||" => Some(MutantOperator::AndOr),
+        "<" | ">" | "<=" | ">=" => Some(MutantOperator::RelationalReplace),
+        "+" | "-" | "*" | "/" | "%" | "+=" | "-=" | "*=" | "/=" | "%=" => {
+            Some(MutantOperator::ArithmeticOpFlip)
+        }
+        "&" | "|" | "^" | "<<" | ">>" | "&=" | "|=" | "^=" | "<<=" | ">>=" => {
+            Some(MutantOperator::BitwiseOpFlip)
+        }
+        _ => None,
+    }
 }
 
 fn unary_operator(name: &str) -> Result<MutantOperator, MutantsLaneError> {
-    if name.contains("delete !") {
+    if name.contains("delete !") || name.contains("delete -") {
         Ok(MutantOperator::RemoveNegation)
     } else {
         Err(MutantsLaneError::UnknownOperator {
@@ -184,8 +209,65 @@ mod tests {
 
     #[test]
     fn operator_for_raw_unknown_genre_fails_typed_infra() {
-        let result = operator_for_raw("MatchArmGuard", "replace guard", "true");
+        let result = operator_for_raw("FutureGenre", "replace guard", "true");
         assert!(result.is_err(), "unknown genre must surface typed error");
+    }
+
+    #[test]
+    fn operator_for_raw_classifies_cargo_mutants_27_genres() {
+        let cases = [
+            (
+                "MatchArm",
+                "src/a.rs:1:1: delete match arm \"x\" in f",
+                MutantOperator::MatchArmDelete,
+            ),
+            (
+                "MatchArmGuard",
+                "src/a.rs:1:1: replace match guard x > 1 with true in f",
+                MutantOperator::MatchGuardReplace,
+            ),
+            (
+                "StructField",
+                "src/a.rs:1:1: delete field days from struct Draft expression in f",
+                MutantOperator::StructFieldDelete,
+            ),
+            (
+                "BinaryOperator",
+                "src/a.rs:1:1: replace > with >= in f",
+                MutantOperator::RelationalReplace,
+            ),
+            (
+                "BinaryOperator",
+                "src/a.rs:1:1: replace <= with > in f",
+                MutantOperator::RelationalReplace,
+            ),
+            (
+                "BinaryOperator",
+                "src/a.rs:1:1: replace % with / in f",
+                MutantOperator::ArithmeticOpFlip,
+            ),
+            (
+                "BinaryOperator",
+                "src/a.rs:1:1: replace + with * in f",
+                MutantOperator::ArithmeticOpFlip,
+            ),
+            (
+                "BinaryOperator",
+                "src/a.rs:1:1: replace | with ^ in f",
+                MutantOperator::BitwiseOpFlip,
+            ),
+            (
+                "BinaryOperator",
+                "src/a.rs:1:1: replace &= with |= in f",
+                MutantOperator::BitwiseOpFlip,
+            ),
+            ("UnaryOperator", "src/a.rs:1:1: delete - in f", MutantOperator::RemoveNegation),
+        ];
+        for (genre, name, expected) in cases {
+            let got = operator_for_raw(genre, name, "")
+                .unwrap_or_else(|error| panic!("{genre} {name} must classify: {error}"));
+            assert_eq!(got, expected, "{genre} {name}");
+        }
     }
 
     #[test]

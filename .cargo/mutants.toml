@@ -1,0 +1,13 @@
+# cargo-mutants settings for Titania's own mutants lane (v1.5).
+#
+# The two template smoke tests build a fresh workspace from titania/template
+# and run Moon on it, which needs Moon to download its toolchain plugins. They
+# test the template, not the code being mutated, and they cannot run offline,
+# so mutation runs skip them. `cargo test` still runs them in the normal gates.
+additional_cargo_test_args = ["--", "--skip", "generated_workspace_smoke"]
+
+# Kani harnesses compile only under `cargo kani` (cfg(kani)), so a normal
+# `cargo test` can never catch a mutant in them. Mutating them only adds
+# false survivors; the Kani lane checks them instead.
+exclude_globs = ["crates/titania-core/src/kani.rs"]
+exclude_re = ["kani_proofs::"]
