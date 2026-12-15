@@ -1,6 +1,3 @@
-#![allow(clippy::needless_borrow)]
-#![allow(clippy::useless_vec)]
-
 use titania_core::{
     CommandEvidence, Digest, Finding, Lane, LaneEvidence, LaneFailure, LaneOutcome, Location,
     OutcomeError, ProcessTermination, RepairHint, RuleId, SkipReason, WorkspacePath,

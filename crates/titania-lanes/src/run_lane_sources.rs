@@ -6,18 +6,8 @@ use std::{
 
 use thiserror::Error;
 
-const SKIP_DIRS: &[&str] = &[
-    ".beads",
-    ".git",
-    ".moon",
-    ".titania",
-    ".worktrees",
-    "benches",
-    "examples",
-    "fixtures",
-    "target",
-    "tests",
-];
+const SKIP_DIRS: &[&str] = &["target"];
+const MANIFEST: &str = "Cargo.toml";
 
 const SOURCE_WALK_LIMITS: WalkLimits = WalkLimits {
     steps: 250_000,
@@ -50,6 +40,81 @@ pub enum SourceWalkError {
     Allocation { source: TryReserveError },
     #[error("source walk stack invariant violated")]
     InvalidTraversalStack,
+    #[error("workspace manifest {path} is unreadable: {message}")]
+    Manifest { path: PathBuf, message: String },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SourceInventory {
+    pub files: Vec<PathBuf>,
+    pub crate_roots: Vec<PathBuf>,
+}
+
+#[derive(Debug, Default)]
+struct WorkspaceMembers {
+    declared: bool,
+    members: Vec<String>,
+    excluded: Vec<String>,
+}
+
+fn manifest_error(path: &Path, source: &dyn std::fmt::Display) -> SourceWalkError {
+    SourceWalkError::Manifest { path: path.to_path_buf(), message: source.to_string() }
+}
+
+fn load_workspace_members(root: &Path) -> Result<WorkspaceMembers, SourceWalkError> {
+    let manifest = root.join(MANIFEST);
+    if !manifest.is_file() {
+        return Ok(WorkspaceMembers::default());
+    }
+    let text =
+        std::fs::read_to_string(&manifest).map_err(|source| manifest_error(&manifest, &source))?;
+    let document = text
+        .parse::<toml_edit::DocumentMut>()
+        .map_err(|source| manifest_error(&manifest, &source))?;
+    let workspace = document.get("workspace").and_then(toml_edit::Item::as_table_like);
+    Ok(workspace.map_or_else(WorkspaceMembers::default, |table| WorkspaceMembers {
+        declared: true,
+        members: string_array(table, "members"),
+        excluded: string_array(table, "exclude"),
+    }))
+}
+
+impl WorkspaceMembers {
+    fn admits(&self, relative: &str) -> bool {
+        self.declared
+            && self.members.iter().any(|pattern| pattern_matches(pattern, relative))
+            && !self.excluded.iter().any(|pattern| pattern_matches(pattern, relative))
+    }
+}
+
+fn string_array(table: &dyn toml_edit::TableLike, key: &str) -> Vec<String> {
+    table.get(key).and_then(toml_edit::Item::as_array).map_or_else(Vec::new, |array| {
+        array.iter().filter_map(|value| value.as_str().map(str::to_owned)).collect()
+    })
+}
+
+fn pattern_matches(pattern: &str, relative: &str) -> bool {
+    let pattern = pattern.trim_start_matches("./").trim_end_matches('/');
+    let pattern_parts = pattern.split('/').collect::<Vec<_>>();
+    let path_parts = relative.split('/').collect::<Vec<_>>();
+    pattern_parts.len() == path_parts.len()
+        && pattern_parts.iter().zip(&path_parts).all(|(p, s)| segment_matches(p, s))
+}
+
+fn segment_matches(pattern: &str, segment: &str) -> bool {
+    let pieces = pattern.split('*').collect::<Vec<_>>();
+    match pieces.as_slice() {
+        [] => segment.is_empty(),
+        [only] => *only == segment,
+        [first, middle @ .., last] => segment
+            .strip_prefix(first)
+            .and_then(|tail| {
+                middle
+                    .iter()
+                    .try_fold(tail, |rest, piece| rest.split_once(piece).map(|(_, after)| after))
+            })
+            .is_some_and(|rest| rest.ends_with(last)),
+    }
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -71,6 +136,8 @@ struct DirectoryFrame {
 struct SourceWalk {
     frames: Vec<DirectoryFrame>,
     files: Vec<PathBuf>,
+    crate_roots: Vec<PathBuf>,
+    members: WorkspaceMembers,
     remaining_path_bytes: usize,
 }
 
@@ -81,17 +148,27 @@ enum WalkProgress {
 }
 
 pub fn collect_rust_sources(root: &Path) -> Result<Vec<PathBuf>, SourceWalkError> {
-    collect_with_limits(root, SOURCE_WALK_LIMITS)
+    collect_rust_inventory(root).map(|inventory| inventory.files)
 }
 
-fn collect_with_limits(root: &Path, limits: WalkLimits) -> Result<Vec<PathBuf>, SourceWalkError> {
+pub fn collect_rust_inventory(root: &Path) -> Result<SourceInventory, SourceWalkError> {
+    inventory_with_limits(root, SOURCE_WALK_LIMITS)
+}
+
+fn inventory_with_limits(
+    root: &Path,
+    limits: WalkLimits,
+) -> Result<SourceInventory, SourceWalkError> {
     require_room(0, limits.steps, SourceWalkResource::Steps)?;
     let mut walk = SourceWalk {
         frames: Vec::new(),
         files: Vec::new(),
+        crate_roots: Vec::new(),
+        members: load_workspace_members(root)?,
         remaining_path_bytes: limits.admitted_path_bytes,
     };
     walk.enter_directory(root, limits)?;
+    walk.record_crate_root(root, root);
     let completion = (0..limits.steps).find_map(|_| match advance_walk(&mut walk, root, limits) {
         Ok(WalkProgress::Continue) => None,
         Ok(WalkProgress::Complete) => Some(Ok(())),
@@ -102,7 +179,8 @@ fn collect_with_limits(root: &Path, limits: WalkLimits) -> Result<Vec<PathBuf>, 
         None => return Err(limit_error(SourceWalkResource::Steps, limits.steps)),
     }
     walk.files.sort();
-    Ok(walk.files)
+    walk.crate_roots.sort();
+    Ok(SourceInventory { files: walk.files, crate_roots: walk.crate_roots })
 }
 
 fn advance_walk(
@@ -121,14 +199,17 @@ fn advance_walk(
 
 fn enter_if_wanted(
     walk: &mut SourceWalk,
+    root: &Path,
     path: &Path,
     kind: std::fs::FileType,
     limits: WalkLimits,
 ) -> Result<(), SourceWalkError> {
-    if !kind.is_dir() || skip_dir(path) {
+    if !kind.is_dir() || skip_dir(path) || walk.is_foreign_project(root, path) {
         return Ok(());
     }
-    walk.enter_directory(path, limits)
+    walk.enter_directory(path, limits)?;
+    walk.record_crate_root(root, path);
+    Ok(())
 }
 
 fn push_if_wanted(
@@ -138,8 +219,7 @@ fn push_if_wanted(
     kind: std::fs::FileType,
     limits: WalkLimits,
 ) -> Result<(), SourceWalkError> {
-    let wanted =
-        kind.is_file() && !skip_file(path) && path.extension().is_some_and(|ext| ext == "rs");
+    let wanted = kind.is_file() && path.extension().is_some_and(|ext| ext == "rs");
     if !wanted {
         return Ok(());
     }
@@ -168,6 +248,18 @@ impl SourceWalk {
         Ok(WalkProgress::Continue)
     }
 
+    fn is_foreign_project(&self, root: &Path, path: &Path) -> bool {
+        path.join(MANIFEST).is_file()
+            && !path
+                .strip_prefix(root)
+                .map_or(None, slash_joined)
+                .is_some_and(|relative| self.members.admits(&relative))
+    }
+
+    fn record_crate_root(&mut self, root: &Path, path: &Path) {
+        self.crate_roots.extend(crate_root_of(root, path));
+    }
+
     fn finish_directory(&mut self) -> Result<WalkProgress, SourceWalkError> {
         match self.frames.pop() {
             Some(_completed) if self.frames.is_empty() => Ok(WalkProgress::Complete),
@@ -187,7 +279,7 @@ impl SourceWalk {
         let kind = entry
             .file_type()
             .map_err(|source| SourceWalkError::Entry { path: path.clone(), source })?;
-        enter_if_wanted(self, &path, kind, limits)?;
+        enter_if_wanted(self, root, &path, kind, limits)?;
         push_if_wanted(self, root, &path, kind, limits)
     }
 
@@ -250,12 +342,24 @@ const fn limit_error(resource: SourceWalkResource, limit: usize) -> SourceWalkEr
     SourceWalkError::LimitExceeded { resource, limit }
 }
 
-fn skip_dir(path: &Path) -> bool {
-    path.file_name().and_then(|name| name.to_str()).is_some_and(|name| SKIP_DIRS.contains(&name))
+fn crate_root_of(root: &Path, path: &Path) -> Option<PathBuf> {
+    path.join(MANIFEST)
+        .is_file()
+        .then(|| path.strip_prefix(root).map_or(None, |relative| Some(relative.to_path_buf())))
+        .flatten()
 }
 
-fn skip_file(path: &Path) -> bool {
-    path.file_name().and_then(|name| name.to_str()).is_some_and(|name| name == "build.rs")
+fn slash_joined(path: &Path) -> Option<String> {
+    path.components()
+        .map(|component| component.as_os_str().to_str())
+        .collect::<Option<Vec<_>>>()
+        .map(|parts| parts.join("/"))
+}
+
+fn skip_dir(path: &Path) -> bool {
+    path.file_name()
+        .and_then(|name| name.to_str())
+        .is_some_and(|name| name.starts_with('.') || SKIP_DIRS.contains(&name))
 }
 
 #[cfg(test)]

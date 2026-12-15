@@ -1,4 +1,4 @@
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use camino::Utf8Path;
 use titania_core::{
@@ -193,14 +193,4 @@ fn classify_manifest_detects_workspace_and_package() {
         titania_core::classify_manifest("[workspace\nmembers = [\"a\"]"),
         titania_core::ManifestStatus::Malformed
     );
-}
-
-#[allow(dead_code)]
-fn _force_use_cargo_manifest() -> String {
-    cargo_manifest("noop")
-}
-
-#[allow(dead_code)]
-fn _force_use_pathbuf() -> PathBuf {
-    PathBuf::from("/tmp/noop")
 }

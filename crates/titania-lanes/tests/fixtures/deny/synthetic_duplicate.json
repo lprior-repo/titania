@@ -1,0 +1,1 @@
+{"fields":{"code":"duplicate","graphs":[{"Krate":{"name":"serde","version":"1.0.193"}}],"labels":[{"column":1,"line":3,"message":"label","span":"serde 1.0.193 registry+https://github.com/rust-lang/crates.io-index"}],"message":"found 2 duplicate entries for crate 'serde'","severity":"warning"},"type":"diagnostic"}

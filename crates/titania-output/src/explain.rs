@@ -24,6 +24,7 @@ pub fn explain_rule(rule_id: &str) -> Result<RuleExplanation, OutputError> {
         .find(|row| row.rule_id == rule_id)
         .map(row_entry)
         .or_else(|| dynamic_clippy_rule(rule_id))
+        .or_else(|| dynamic_rustc_rule(rule_id))
         .or_else(|| dynamic_proof_kani_rule(rule_id))
         .or_else(|| dynamic_mutant_rule(rule_id))
         .ok_or_else(|| OutputError::unknown_rule(rule_id))
@@ -132,6 +133,29 @@ fn dynamic_clippy_rule(rule_id: &str) -> Option<RuleExplanation> {
         example_violation: Cow::Owned(format!("code triggering `{pattern}`")),
         example_repair: Some(Cow::Borrowed("change the code so Clippy no longer emits the lint")),
     })
+}
+
+fn dynamic_rustc_rule(rule_id: &str) -> Option<RuleExplanation> {
+    let code = rule_id.strip_prefix("RUSTC_").filter(|code| !code.is_empty())?;
+    let pattern = if is_error_code(code) { code.to_owned() } else { code.to_ascii_lowercase() };
+    Some(RuleExplanation {
+        rule_id: Cow::Owned(rule_id.to_owned()),
+        description: Cow::Owned(format!("Explains reportable rustc diagnostic `{pattern}`.")),
+        source: Cow::Borrowed("rustc"),
+        pattern: Cow::Owned(pattern.clone()),
+        effect: Cow::Borrowed("Reject"),
+        repair: Some(Cow::Borrowed("RequiresHumanReview")),
+        repair_note: Cow::Borrowed(""),
+        example_violation: Cow::Owned(format!("code triggering `{pattern}`")),
+        example_repair: Some(Cow::Borrowed(
+            "change the code so rustc no longer emits the diagnostic",
+        )),
+    })
+}
+
+fn is_error_code(code: &str) -> bool {
+    code.strip_prefix('E')
+        .is_some_and(|digits| digits.len() == 4 && digits.chars().all(|ch| ch.is_ascii_digit()))
 }
 
 fn dynamic_proof_kani_rule(rule_id: &str) -> Option<RuleExplanation> {

@@ -1,5 +1,3 @@
-#![allow(clippy::as_conversions)]
-
 use titania_core::{Digest, DigestError, RuleId, RuleIdError};
 
 const DIGEST_HEX_LEN: usize = 64;
@@ -87,7 +85,6 @@ fn digest_fromstr_round_trip() {
 }
 
 #[test]
-#[allow(clippy::type_complexity)]
 fn digest_distinct_inputs_produce_distinct_digests_sampled() {
     type BytePair = (&'static [u8], &'static [u8]);
     let pairs: &[BytePair] =
@@ -130,7 +127,6 @@ fn rule_id_rejects_no_underscore() {
 }
 
 #[test]
-#[allow(clippy::as_conversions)]
 fn rule_id_rejects_lowercase_letter_at_each_position() {
     let bases = ["FUNC_LOOPS_FOR", "CLIPPY_UNWRAP_USED", "RULE_X"];
     for base in bases {

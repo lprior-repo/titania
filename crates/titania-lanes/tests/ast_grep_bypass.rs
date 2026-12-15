@@ -143,19 +143,22 @@ fn ast_grep_bypass_repair_hints_present() {
 }
 
 #[test]
-fn ast_grep_bypass_production_only_path_exclusions_present() {
+fn ast_grep_bypass_catalog_declares_no_structural_path_exclusions() {
     for exclusion in PROD_EXCLUSIONS {
+        let glob = if *exclusion == "build.rs" {
+            "**/build.rs".to_owned()
+        } else {
+            format!("**/{exclusion}/**")
+        };
         assert!(
-            BYPASS_YAML.contains("exclude:")
-                || BYPASS_YAML.contains("files:")
-                || BYPASS_YAML.contains("ignores:"),
-            "Catalog must contain 'exclude:', 'files:', or 'ignores:' keys for path filtering"
-        );
-        assert!(
-            BYPASS_YAML.contains(exclusion),
-            "Path exclusion '{exclusion}' must be present in catalog"
+            !BYPASS_YAML.contains(&glob),
+            "Bypass rules apply on any item (spec section 6); '{glob}' must not be excluded"
         );
     }
+    assert!(
+        !BYPASS_YAML.contains("**/fixtures/**"),
+        "Bypass rules must not exclude fixtures/ (spec section 6)"
+    );
 }
 
 #[test]

@@ -34,6 +34,9 @@ fn checked_in_strict_ai_policy_parses_with_expected_architecture() {
     assert_eq!(policy.architecture.infra_crates, ["tokio", "axum", "sqlx", "reqwest"]);
 }
 
+const AST_GREP_FIXTURE_REVIEW: &str = "ast-grep-fixture-review-2026-12-13";
+const AST_GREP_FIXTURE_DIR: &str = "crates/titania-lanes/tests/fixtures/";
+
 #[test]
 fn checked_in_strict_ai_exceptions_parse_audit_exception() {
     let content =
@@ -42,14 +45,26 @@ fn checked_in_strict_ai_exceptions_parse_audit_exception() {
     let exceptions =
         parse_exceptions(&content, "2026-07-04").expect("checked-in exceptions must parse");
 
+    let (fixtures, audited): (Vec<_>, Vec<_>) =
+        exceptions.iter().partition(|ex| ex.review.as_ref() == AST_GREP_FIXTURE_REVIEW);
+
     assert_eq!(
-        exceptions.len(),
+        audited.len(),
         5,
         "expected exactly five audited exceptions in strict-ai/exceptions.toml"
     );
+    assert_eq!(
+        fixtures.len(),
+        13,
+        "expected exactly thirteen ast-grep violation-fixture exceptions in strict-ai/exceptions.toml"
+    );
+    assert!(
+        fixtures.iter().all(|ex| ex.path.as_str().starts_with(AST_GREP_FIXTURE_DIR)),
+        "ast-grep fixture exceptions must stay inside {AST_GREP_FIXTURE_DIR}"
+    );
 
     let by_rule: std::collections::BTreeMap<&str, &_> =
-        exceptions.iter().map(|ex| (ex.rule_id.as_str(), ex)).collect();
+        audited.iter().map(|ex| (ex.rule_id.as_str(), *ex)).collect();
     let expect_attr =
         by_rule.get("BYPASS_EXPECT_ATTR").expect("BYPASS_EXPECT_ATTR exception must be present");
     assert_eq!(expect_attr.path.as_str(), "crates/titania-dylint/src/lib.rs");

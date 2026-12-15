@@ -5,14 +5,14 @@ use titania_core::FailureError;
 
 use titania_core::{
     CommandEvidence, Digest, Finding as CoreFinding, LaneEvidence, Location, ProcessTermination,
-    RepairHint, TargetProject, WorkspacePath,
+    TargetProject, WorkspacePath,
 };
 
 use super::{
     CargoLane, RunCargoError,
     args::{args_for_lane, core_lane, version_args},
 };
-use crate::{CommandIn, Finding, LaneReport};
+use crate::{CommandIn, Finding, FindingSpan, LaneReport};
 
 pub(super) fn clean_outcome(
     target: &TargetProject,
@@ -90,18 +90,35 @@ fn core_finding(lane: CargoLane, finding: &Finding) -> CoreFinding {
         finding.rule().clone(),
         finding_location(finding),
         finding.message().to_owned(),
-        RepairHint::requires_human_review(finding.path().to_owned()),
+        finding.repair().clone(),
     )
 }
 
 fn finding_location(finding: &Finding) -> Location {
     match WorkspacePath::new(finding.path()) {
-        Ok(path) if finding.line() > 0 => span_location(path, finding.line()),
+        Ok(path) if finding.line() > 0 => span_location(&path, finding),
         Ok(path) => Location::manifest(path),
         Err(_) => Location::workspace(),
     }
 }
 
-fn span_location(path: WorkspacePath, line: u32) -> Location {
-    Location::span(path, line, 0, line, 0).map_or(Location::workspace(), std::convert::identity)
+fn span_location(path: &WorkspacePath, finding: &Finding) -> Location {
+    let line = finding.line();
+    let line_only = FindingSpan { line_start: line, col_start: 0, line_end: line, col_end: 0 };
+    let span = finding.span().map_or(line_only, std::convert::identity);
+    let located =
+        Location::span(path.clone(), span.line_start, span.col_start, span.line_end, span.col_end)
+            .or_else(|_| {
+                Location::span(
+                    path.clone(),
+                    line_only.line_start,
+                    line_only.col_start,
+                    line_only.line_end,
+                    line_only.col_end,
+                )
+            });
+    let Ok(location) = located else {
+        return Location::workspace();
+    };
+    location
 }

@@ -7,7 +7,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use rules::{RULES, RuleDef, repair_hint, rule_applies};
+use rules::{CrateRoots, RULES, RuleDef, RuleFamily, repair_hint, rule_applies};
 use thiserror::Error;
 use titania_core::{
     CommandEvidence, Digest, Finding, FindingEffect, Lane, LaneEvidence, LaneOutcome, Location,
@@ -47,15 +47,37 @@ pub fn embedded_rule_ids() -> impl Iterator<Item = &'static str> {
     RULES.iter().map(|rule| rule.id)
 }
 
+pub fn structural_rule_ids() -> impl Iterator<Item = &'static str> {
+    RULES.iter().filter(|rule| rule.family == RuleFamily::Structural).map(|rule| rule.id)
+}
+
 pub fn run(
     rules_yaml: &[&'static str],
     fixture_paths: &[PathBuf],
     exceptions: &[(RuleId, String)],
 ) -> Result<LaneOutcome, AstGrepLaneError> {
+    run_with_roots(rules_yaml, fixture_paths, exceptions, CrateRoots::Inferred)
+}
+
+pub fn run_with_crate_roots(
+    rules_yaml: &[&'static str],
+    paths: &[PathBuf],
+    exceptions: &[(RuleId, String)],
+    crate_roots: &[String],
+) -> Result<LaneOutcome, AstGrepLaneError> {
+    run_with_roots(rules_yaml, paths, exceptions, CrateRoots::Known(crate_roots))
+}
+
+fn run_with_roots(
+    rules_yaml: &[&'static str],
+    fixture_paths: &[PathBuf],
+    exceptions: &[(RuleId, String)],
+    roots: CrateRoots<'_>,
+) -> Result<LaneOutcome, AstGrepLaneError> {
     let catalog = catalog_text(rules_yaml)?;
     let findings = fixture_paths
         .iter()
-        .map(|path| scan_path(path.as_path(), &catalog, exceptions))
+        .map(|path| scan_path(path.as_path(), &catalog, exceptions, roots))
         .collect::<Result<Vec<_>, _>>()?
         .into_iter()
         .flatten()
@@ -69,6 +91,7 @@ fn scan_path(
     path: &Path,
     catalog: &str,
     exceptions: &[(RuleId, String)],
+    roots: CrateRoots<'_>,
 ) -> Result<Vec<Finding>, AstGrepLaneError> {
     let source = read_source(path)?;
     let workspace_path = workspace_path(path)?;
@@ -78,7 +101,7 @@ fn scan_path(
         .iter()
         .copied()
         .filter(|rule| rule_enabled(catalog, rule.id))
-        .filter(|rule| rule_applies(rule, &workspace_path))
+        .filter(|rule| rule_applies(rule, &workspace_path, roots))
         .flat_map(|rule| {
             detect_sites(rule, &engine, &source)
                 .into_iter()

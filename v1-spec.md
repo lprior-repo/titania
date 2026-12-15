@@ -247,8 +247,9 @@ normalizes their output into typed `Finding` values:
 
 | Source tool | Rule ID prefix | Example rule ID | How findings are produced |
 |---|---|---|---|
-| clippy | `CLIPPY_*` | `CLIPPY_UNWRAP_USED`, `CLIPPY_INDEXING_SLICING` | Parse `--message-format=json`, map lint name to uppercase rule ID |
-| cargo-deny | `DENY_*` | `DENY_ADVISORY`, `DENY_LICENSE`, `DENY_BANNED_CRATE` | Parse cargo-deny JSON output, map check type to rule ID |
+| clippy | `CLIPPY_*` | `CLIPPY_UNWRAP_USED`, `CLIPPY_INDEXING_SLICING` | Parse `--message-format=json`, map `clippy::` lint name to uppercase rule ID |
+| rustc / rustdoc (via cargo clippy) | `RUSTC_*`, `RUSTDOC_*` | `RUSTC_DEAD_CODE`, `RUSTC_E0308`, `RUSTC_ERROR`, `RUSTDOC_BARE_URLS` | Same JSON stream; non-clippy lint names and compile error codes map to uppercase rule IDs; unrecognized codes map to `RUSTC_UNKNOWN`; diagnostics without a code at error level map to `RUSTC_ERROR`; malformed JSON lines add a `CLIPPY_MALFORMED_OUTPUT` finding |
+| cargo-deny | `DENY_*` | `DENY_ADVISORY`, `DENY_LICENSE`, `DENY_BANNED_CRATE`, `DENY_WILDCARD_DEPENDENCY`, `DENY_MALFORMED_OUTPUT` | Parse cargo-deny JSON output, map `fields.code` to rule ID; `warning` severity is informational; unmapped codes are `DENY_UNKNOWN`; malformed JSON lines add `DENY_MALFORMED_OUTPUT` |
 | ast-grep | (as defined in §6) | `BOUNDED_EXECUTION_UNBOUNDED_LOOP`, `BYPASS_ALLOW_ATTR` | Native detectors construct typed findings directly; no external ast-grep process or JSON output is involved |
 | dylint | (as defined in §7) | `BYPASS_PUB_ALLOW`, `FUNC_UNWRAP_USED`, `HOLZMAN_PANIC_ASSERT` | Parse Dylint/rustc diagnostics and construct typed findings |
 | panic-scan | compatibility artifact | — | Emit clean evidence; no Rust text policy scan |
@@ -2046,7 +2047,7 @@ Titania-check v1 is done when:
     `titania-check --scope prepush` out of the box.
 11. Titania-check's own repository passes `titania-check --scope release`.
 12. The dylint library loads correctly via `[workspace.metadata.dylint]`.
-13. Clippy findings are normalized to typed Findings with `CLIPPY_*` rule IDs.
+13. Clippy findings are normalized to typed Findings with `CLIPPY_*` rule IDs; rustc lints and compile errors in the same stream use `RUSTC_*` / `RUSTDOC_*`.
 14. Cargo-deny findings are normalized to typed Findings with `DENY_*` rule IDs.
 
 ### Killer demo
