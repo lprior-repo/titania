@@ -956,3 +956,126 @@ fn decorated_item_range(attr: &Node<'_, StrDoc<Rust>>) -> Option<(usize, usize)>
         })
         .map(|item| (item.range().start, item.range().end))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::{
+        AstEngine, decode_concat_expression, decode_literal, matching_use_close_brace,
+        top_level_use_members, valid_use_alias,
+    };
+
+    fn engine(source: &str) -> AstEngine {
+        AstEngine::new(source)
+    }
+
+    #[test]
+    fn test_range_ends_before_the_next_item() {
+        let source = "#[cfg(test)]\nmod t {}\nfn f() {}\n";
+        let end = source.find("mod t {}").expect("module") + "mod t {}".len();
+        let engine = engine(source);
+        assert!(engine.is_in_test_code(end - 1));
+        assert!(!engine.is_in_test_code(end));
+    }
+
+    #[test]
+    fn iterator_alias_comes_from_the_use_declaration_itself() {
+        let source = "fn decoy() -> &'static str { \"use nothing;\" }\nuse std::iter::repeat as forever;\nfn f() { forever(1); }\n";
+        assert_eq!(engine(source).detect_unbounded_iterator().len(), 1);
+    }
+
+    #[test]
+    fn bounded_iter_function_alias_is_not_flagged() {
+        let source = "use std::iter::once as single;\nfn f() { single(1); }\n";
+        assert!(engine(source).detect_unbounded_iterator().is_empty());
+    }
+
+    #[test]
+    fn unbounded_function_alias_from_another_iter_module_is_not_flagged() {
+        let source = "use mylib::iter::repeat as forever;\nfn f() { forever(1); }\n";
+        assert!(engine(source).detect_unbounded_iterator().is_empty());
+    }
+
+    #[test]
+    fn use_alias_must_be_a_plain_identifier() {
+        assert_eq!(valid_use_alias("forever_1"), Some("forever_1"));
+        assert_eq!(valid_use_alias(""), None);
+        assert_eq!(valid_use_alias("bad-name"), None);
+        assert_eq!(valid_use_alias("r#loop"), None);
+    }
+
+    #[test]
+    fn matching_close_brace_skips_nested_groups() {
+        assert_eq!(matching_use_close_brace("a, b::{c, d}}"), Some(12));
+        assert_eq!(matching_use_close_brace("a{b}c}"), Some(5));
+        assert_eq!(matching_use_close_brace("a{b}"), None);
+    }
+
+    #[test]
+    fn top_level_members_keep_nested_groups_whole() {
+        assert_eq!(top_level_use_members("a, b::{c, d}, e"), vec!["a", "b::{c, d}", "e"]);
+        assert_eq!(top_level_use_members("a, b,"), vec!["a", "b"]);
+    }
+
+    #[test]
+    fn decode_literal_handles_every_escape() {
+        assert_eq!(decode_literal("\\x41\\u{4_2}", false), Some("AB".to_owned()));
+        assert_eq!(decode_literal("a\\\n   b", false), Some("ab".to_owned()));
+        assert_eq!(decode_literal("a\\\r\n   b", false), Some("ab".to_owned()));
+        assert_eq!(decode_literal("\\n\\r\\t\\\\\\\"", false), Some("\n\r\t\\\"".to_owned()));
+        assert_eq!(decode_literal("\\q", false), None);
+        assert_eq!(decode_literal("\\x4", false), None);
+        assert_eq!(decode_literal("\\u41}", false), None);
+        assert_eq!(decode_literal("\\u{4{1}", false), None);
+        assert_eq!(decode_literal("\\n", true), Some("\\n".to_owned()));
+    }
+
+    #[test]
+    fn concat_of_one_literal_decodes_to_its_text() {
+        let concat = ast_grep_core::Pattern::new("concat!($$$PARTS)", ast_grep_language::Rust);
+        let decode = |source: &str| {
+            let grep = ast_grep_core::AstGrep::new(source, ast_grep_language::Rust);
+            decode_concat_expression(&grep.root(), &concat)
+        };
+        assert_eq!(decode("concat!(r\"OUT_DIR\");"), Some("OUT_DIR".to_owned()));
+        assert_eq!(decode("concat!(name);"), None);
+        assert_eq!(decode("value;"), None);
+    }
+
+    #[test]
+    fn generated_include_from_another_variable_is_not_flagged() {
+        let single = "include!(concat!(env!(\"OTHER\"), \"/gen.rs\"));\n";
+        assert!(engine(single).detect_generated_include().is_empty());
+        let many = "include!(concat!(env!(\"OTHER\"), \"/a\", \"/b.rs\"));\n";
+        assert!(engine(many).detect_generated_include().is_empty());
+        let message = "include!(concat!(env!(\"OTHER\", \"why\"), \"/gen.rs\"));\n";
+        assert!(engine(message).detect_generated_include().is_empty());
+    }
+
+    #[test]
+    fn generated_include_from_out_dir_is_flagged() {
+        let many = "include!(concat!(env!(\"OUT_DIR\"), \"/a\", \"/b.rs\"));\n";
+        assert_eq!(engine(many).detect_generated_include().len(), 1);
+        let raw = "include!(concat!(env!(r\"OUT_DIR\"), \"/gen.rs\"));\n";
+        assert_eq!(engine(raw).detect_generated_include().len(), 1);
+    }
+
+    #[test]
+    fn qualified_call_on_another_type_is_not_recursion() {
+        let other = "impl X { fn f() { <Other as T>::f(); } }\n";
+        assert!(engine(other).detect_recursion_direct().is_empty());
+        let own = "impl X { fn f() { <Self as T>::f(); } }\n";
+        assert_eq!(engine(own).detect_recursion_direct().len(), 1);
+    }
+
+    #[test]
+    fn only_test_cfg_hides_code() {
+        let all_other = "#[cfg(all(unix, feature = \"x\"))]\nfn f() { loop {} }\n";
+        assert_eq!(engine(all_other).detect_unbounded_loop().len(), 1);
+        let any_test = "#[cfg(any(unix, test))]\nfn f() { loop {} }\n";
+        assert_eq!(engine(any_test).detect_unbounded_loop().len(), 1);
+        let all_test = "#[cfg(all(unix, test))]\nfn f() { loop {} }\n";
+        assert!(engine(all_test).detect_unbounded_loop().is_empty());
+        let test_first = "#[cfg(all(test, unix))]\nfn f() { loop {} }\n";
+        assert!(engine(test_first).detect_unbounded_loop().is_empty());
+    }
+}
