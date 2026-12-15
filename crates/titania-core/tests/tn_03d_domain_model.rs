@@ -851,3 +851,30 @@ fn diagnostic_severity_predicates_follow_the_severity() {
     assert!(!input_error.is_warning());
     assert!(input_error.is_error());
 }
+
+#[test]
+fn lane_outcome_predicates_name_exactly_one_variant() {
+    let clean = LaneOutcome::Clean { evidence: make_valid_evidence() };
+    let findings = LaneOutcome::Findings { findings: Box::new([]) };
+    let failed = LaneOutcome::Failed {
+        failure: LaneFailure::Infra { tool: "dylint".to_string(), reason: "gone".to_string() },
+    };
+    let skipped = LaneOutcome::Skipped { reason: SkipReason::NotApplicable };
+    let flags =
+        |outcome: &LaneOutcome| (outcome.is_findings(), outcome.is_failed(), outcome.is_skipped());
+    assert_eq!(flags(&clean), (false, false, false));
+    assert_eq!(flags(&findings), (true, false, false));
+    assert_eq!(flags(&failed), (false, true, false));
+    assert_eq!(flags(&skipped), (false, false, true));
+}
+
+#[test]
+fn embedded_command_evidence_reports_its_mode() {
+    let embedded =
+        CommandEvidence::embedded("ast-grep".to_string(), Box::new(["ast-grep".to_string()]))
+            .expect("argv0 matches");
+    assert_eq!(format!("{:?}", embedded.mode()), "Some(Embedded)");
+    let child = CommandEvidence::new("cargo".to_string(), Box::new(["cargo".to_string()]))
+        .expect("argv0 matches");
+    assert!(child.mode().is_none());
+}

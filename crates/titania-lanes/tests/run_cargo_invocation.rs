@@ -79,3 +79,25 @@ fn rejection_names_offending_token() -> TestResult {
     assert!(message.contains("cap"), "rejection must state the ceiling consequence: {message}",);
     Ok(())
 }
+
+#[test]
+fn joined_severity_and_location_flags_are_rejected() {
+    let joined = [
+        "-Aclippy::all",
+        "--allow=warnings",
+        "-Wunused",
+        "--warn=unused",
+        "--config=build.rustflags=[]",
+        "-Zunstable-options",
+        "--manifest-path=other/Cargo.toml",
+        "--target-dir=/tmp/elsewhere",
+    ];
+    for flag in joined {
+        assert_eq!(
+            validate_extra_args(&args(&["--all-targets", flag])),
+            Err(InvocationError::CapLints { arg: flag.to_owned() }),
+            "{flag}"
+        );
+    }
+    assert_eq!(validate_extra_args(&args(&["--all-targets", "--locked"])), Ok(()));
+}

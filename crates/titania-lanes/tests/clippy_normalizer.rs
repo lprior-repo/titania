@@ -194,3 +194,37 @@ fn clippy_normalizer_finding_repair_equals_catalog_hint() {
         )
     );
 }
+
+#[test]
+fn clippy_normalizer_empty_output_is_clean() {
+    let result = titania_lanes::clippy_normalizer::normalize_clippy_jsonl("");
+    assert!(result.is_clean());
+    assert_eq!(result.finding_count(), 0);
+}
+
+#[test]
+fn clippy_normalizer_codeless_warning_is_not_a_rustc_error() {
+    let line = r#"{"reason":"compiler-message","message":{"message":"something odd","level":"warning","spans":[]}}"#;
+    let result = titania_lanes::clippy_normalizer::normalize_clippy_jsonl(line);
+    assert_eq!(result.finding_count(), 0);
+    assert!(result.is_clean());
+}
+
+#[test]
+fn clippy_normalizer_spanless_diagnostic_points_at_the_tool() {
+    let line = r#"{"reason":"compiler-message","message":{"message":"cannot build","level":"error","spans":[]}}"#;
+    let result = titania_lanes::clippy_normalizer::normalize_clippy_jsonl(line);
+    assert_eq!(result.finding_count(), 1);
+    let finding = &result.findings()[0];
+    assert_eq!(finding.rule().as_str(), "RUSTC_ERROR");
+    assert_eq!(finding.path(), "cargo clippy");
+    assert_eq!(finding.line(), 0);
+}
+
+#[test]
+fn clippy_normalizer_does_not_repeat_a_code_already_in_the_message() {
+    let line = r#"{"reason":"compiler-message","message":{"message":"lint unknown_lints fired","level":"warning","code":{"code":"unknown_lints"},"spans":[]}}"#;
+    let result = titania_lanes::clippy_normalizer::normalize_clippy_jsonl(line);
+    assert_eq!(result.finding_count(), 1);
+    assert_eq!(result.findings()[0].message(), "lint unknown_lints fired");
+}
