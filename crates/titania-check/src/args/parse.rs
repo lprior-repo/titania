@@ -1024,3 +1024,151 @@ fn apply_trend_emit<'a>(
     };
     Ok(next)
 }
+
+// v1.5 Kani lane: panic-freedom and exactness proofs for CLI parsing and
+// dispatch. Each harness keeps its inputs small so CBMC stays bounded.
+#[cfg(kani)]
+mod kani_proofs {
+    use titania_core::{GateScope, Lane};
+
+    use super::{
+        CliError, EmitFormat, parse_emit, parse_lane, parse_scope, parse_subcommand,
+        parse_warn_days,
+    };
+
+    const ALL_LANES: [Lane; 12] = [
+        Lane::Fmt,
+        Lane::Compile,
+        Lane::Clippy,
+        Lane::AstGrep,
+        Lane::Dylint,
+        Lane::PanicScan,
+        Lane::PolicyScan,
+        Lane::Test,
+        Lane::Deny,
+        Lane::Build,
+        Lane::Kani,
+        Lane::Mutants,
+    ];
+
+    fn any_lane() -> Lane {
+        let index: usize = kani::any();
+        kani::assume(index < ALL_LANES.len());
+        ALL_LANES[index]
+    }
+
+    /// Up to `N` symbolic ASCII bytes on the stack, with their length.
+    fn bounded_ascii<const N: usize>() -> ([u8; N], usize) {
+        let len: usize = kani::any();
+        kani::assume(len <= N);
+        let bytes: [u8; N] = kani::any();
+        kani::assume(bytes.iter().all(u8::is_ascii));
+        (bytes, len)
+    }
+
+    fn as_str(bytes: &[u8]) -> &str {
+        match core::str::from_utf8(bytes) {
+            Ok(text) => text,
+            Err(_) => {
+                kani::assert(false, "ASCII bytes are valid UTF-8");
+                ""
+            }
+        }
+    }
+
+    #[kani::proof]
+    #[kani::unwind(16)]
+    fn parse_lane_accepts_every_file_stem() {
+        let lane = any_lane();
+        let parsed = parse_lane(lane.file_stem());
+        kani::assert(matches!(parsed, Ok(got) if got == lane), "file stem parses to its lane");
+    }
+
+    #[kani::proof]
+    #[kani::unwind(8)]
+    fn parse_lane_rejects_short_unknown_input_exactly() {
+        let (bytes, len) = bounded_ascii::<3>();
+        let value = as_str(&bytes[..len]);
+        match parse_lane(value) {
+            Ok(lane) => kani::assert(lane.file_stem() == value, "only a file stem is accepted"),
+            Err(CliError::UnknownLane(echoed)) => {
+                kani::assert(echoed == value, "unknown lane echoes the input");
+            }
+            Err(_) => kani::assert(false, "parse_lane fails only with UnknownLane"),
+        }
+    }
+
+    #[kani::proof]
+    #[kani::unwind(10)]
+    fn parse_scope_is_exact() {
+        let (bytes, len) = bounded_ascii::<7>();
+        let value = as_str(&bytes[..len]);
+        match parse_scope(value) {
+            Ok(GateScope::Edit) => kani::assert(value == "edit", "edit"),
+            Ok(GateScope::Prepush) => kani::assert(value == "prepush", "prepush"),
+            Ok(GateScope::Release) => kani::assert(value == "release", "release"),
+            Ok(_) => kani::assert(false, "no other scope parses in v1"),
+            Err(CliError::UnknownScope(echoed)) => kani::assert(echoed == value, "echoes input"),
+            Err(_) => kani::assert(false, "parse_scope fails only with UnknownScope"),
+        }
+    }
+
+    #[kani::proof]
+    #[kani::unwind(8)]
+    fn parse_emit_is_exact() {
+        let (bytes, len) = bounded_ascii::<5>();
+        let value = as_str(&bytes[..len]);
+        match parse_emit(value) {
+            Ok(EmitFormat::Human) => kani::assert(value == "human", "human"),
+            Ok(EmitFormat::Json) => kani::assert(value == "json", "json"),
+            Ok(_) => kani::assert(false, "parse_emit yields only human or json"),
+            Err(CliError::UnknownEmit(echoed)) => kani::assert(echoed == value, "echoes input"),
+            Err(_) => kani::assert(false, "parse_emit fails only with UnknownEmit"),
+        }
+    }
+
+    /// Arithmetic: up to four decimal digits parse to exactly their value.
+    #[kani::proof]
+    #[kani::unwind(6)]
+    fn parse_warn_days_matches_decimal_value() {
+        let len: usize = kani::any();
+        kani::assume((1..=4).contains(&len));
+        let digits: [u8; 4] = kani::any();
+        kani::assume(digits.iter().all(|digit| *digit <= 9));
+        let ascii = digits.map(|digit| b'0' + digit);
+        let expected = digits[..len].iter().fold(0_u32, |acc, d| acc * 10 + u32::from(*d));
+        kani::assert(
+            matches!(parse_warn_days(as_str(&ascii[..len])), Ok(days) if days == expected),
+            "digits parse to their decimal value",
+        );
+    }
+
+    /// Arithmetic: values just above u32::MAX are rejected, never wrapped.
+    #[kani::proof]
+    #[kani::unwind(14)]
+    fn parse_warn_days_rejects_overflow() {
+        let last: u8 = kani::any();
+        kani::assume(last >= 6 && last <= 9);
+        // 4294967295 is u32::MAX, so 429496729 followed by 6..=9 overflows.
+        let mut text = String::from("429496729");
+        text.push(char::from(b'0' + last));
+        kani::assert(
+            matches!(parse_warn_days(&text), Err(CliError::InvalidWarnDays(ref v)) if *v == text),
+            "values above u32::MAX are rejected",
+        );
+    }
+
+    /// Dispatch: a short unknown head word never panics and is echoed back.
+    #[kani::proof]
+    #[kani::unwind(8)]
+    fn parse_subcommand_unknown_head_is_rejected() {
+        let (bytes, len) = bounded_ascii::<3>();
+        let head = as_str(&bytes[..len]);
+        kani::assume(!head.starts_with('-'));
+        let result = parse_subcommand(head, &[], &[]);
+        kani::assert(
+            matches!(result, Err(CliError::UnknownSubcommand(ref echoed)) if *echoed == head),
+            "unknown subcommand is rejected with the input echoed",
+        );
+    }
+}
