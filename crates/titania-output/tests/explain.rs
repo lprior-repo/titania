@@ -222,3 +222,45 @@ fn for_rule_unknown_dynamic_id_returns_human_review() {
     let hint = RepairHint::for_rule("CLIPPY_SOMETHING_NOT_IN_CATALOG_XYZ");
     assert_eq!(hint.class(), RepairHintClass::RequiresHumanReview);
 }
+
+#[test]
+fn curated_examples_are_shown_for_their_rules() {
+    let violations = [
+        ("BOUNDED_EXECUTION_UNBOUNDED_ITERATOR", "std::iter::repeat(work).map(|job| run(job))"),
+        ("OWNERSHIP_ARC_MUTEX", "struct State { shared: Arc<Mutex<Vec<u8>>> }"),
+        ("OWNERSHIP_RC_REFCELL", "struct Cache { entries: Rc<RefCell<Vec<u8>>> }"),
+        ("OWNERSHIP_CLONE_IN_LOOP", "for item in items { out.push(prefix.clone()); }"),
+        ("OWNERSHIP_CLONE_ON_COPY", "let copy = count.clone();"),
+        ("AI_LAZY_BOX_DYN_ERROR", "pub fn load() -> Result<Config, Box<dyn std::error::Error>>"),
+        ("AI_SILENT_RESULT_DROP", "let _ = std::fs::remove_file(path);"),
+    ];
+    for (rule_id, expected) in violations {
+        let explanation = explain_rule(rule_id).expect("catalog rule");
+        assert_eq!(explanation.example_violation, expected, "{rule_id}");
+    }
+    let repairs = [
+        ("AI_LAZY_BOX_DYN_ERROR", "pub fn load() -> Result<Config, LoadError>"),
+        ("AI_SILENT_RESULT_DROP", "std::fs::remove_file(path)?; or match on Err(err)"),
+    ];
+    for (rule_id, expected) in repairs {
+        let explanation = explain_rule(rule_id).expect("catalog rule");
+        assert_eq!(explanation.example_repair.as_deref(), Some(expected), "{rule_id}");
+    }
+}
+
+#[test]
+fn dynamic_clippy_rules_need_an_uppercase_suffix() {
+    assert_eq!(
+        explain_rule("CLIPPY_NEEDLESS_RETURN").expect("clippy").pattern,
+        "clippy::needless_return"
+    );
+    assert!(explain_rule("CLIPPY_").is_err());
+    assert!(explain_rule("CLIPPY_needless_return").is_err());
+}
+
+#[test]
+fn rustc_error_codes_keep_their_case_only_when_well_formed() {
+    assert_eq!(explain_rule("RUSTC_E0308").expect("rustc").pattern, "E0308");
+    assert_eq!(explain_rule("RUSTC_E12").expect("rustc").pattern, "e12");
+    assert_eq!(explain_rule("RUSTC_EABCD").expect("rustc").pattern, "eabcd");
+}
