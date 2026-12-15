@@ -182,3 +182,14 @@ fn receipt_rejects_finish_time_before_start_time() -> TestResult {
     assert!(matches!(err, ReceiptError::FinishedBeforeStarted { started_at: 12, finished_at: 10 }));
     Ok(())
 }
+
+#[test]
+fn receipt_accessors_return_the_recorded_period_and_lanes() -> TestResult {
+    let temp = tempfile::tempdir()?;
+    fs::write(temp.path().join("Cargo.toml"), "[package]\nname = \"demo\"\n")?;
+    let receipt = receipt(target_project(temp.path())?)?;
+    assert_eq!(receipt.started_at(), 10);
+    assert_eq!(receipt.finished_at(), 12);
+    assert_eq!(receipt.lane_results(), [lane_digest()?].as_slice());
+    Ok(())
+}

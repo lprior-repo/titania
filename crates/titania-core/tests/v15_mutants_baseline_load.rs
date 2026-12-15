@@ -198,3 +198,44 @@ fn from_bypasses_round_trip_via_json() {
     let back: MutantsBaseline = serde_json::from_str(&json).unwrap();
     assert_eq!(back, baseline);
 }
+
+fn one_entry(accepted_by_rule: &str, reason: &str, expires_on_unix: &str) -> String {
+    format!(
+        r#"{{"schema_version": 1, "entries": [{{"mutation_id": "pkg::src/foo.rs:1:1:equal_replace", "accepted_by_rule": "{accepted_by_rule}", "reason": "{reason}", "expires_on_unix": {expires_on_unix}}}]}}"#
+    )
+}
+
+#[test]
+fn rejects_reason_of_plain_spaces() {
+    let err = MutantsBaseline::parse_str(
+        &one_entry("mutant-accept/owner-a/reason-a/never", "   ", "null"),
+        "<inline>",
+    )
+    .unwrap_err();
+    assert!(matches!(err, MutantsBaselineError::InvalidReason { .. }), "got {err:?}");
+}
+
+#[test]
+fn accepts_numeric_expiry_matching_expires_on_unix() {
+    let baseline = MutantsBaseline::parse_str(
+        &one_entry("mutant-accept/owner-a/reason-a/1805068800", "kept", "1805068800"),
+        "<inline>",
+    )
+    .unwrap();
+    assert_eq!(baseline.entries().len(), 1);
+}
+
+#[test]
+fn rejects_zero_and_non_digit_expiry() {
+    for expiry in ["0", "12a", "1:"] {
+        let err = MutantsBaseline::parse_str(
+            &one_entry(&format!("mutant-accept/owner-a/reason-a/{expiry}"), "kept", "12"),
+            "<inline>",
+        )
+        .unwrap_err();
+        assert!(
+            matches!(err, MutantsBaselineError::InvalidAcceptedByRule { .. }),
+            "{expiry}: got {err:?}"
+        );
+    }
+}

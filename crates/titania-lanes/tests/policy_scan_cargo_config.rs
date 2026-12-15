@@ -325,3 +325,22 @@ fn absent_cargo_config_stays_clean_when_siblings_are_present() -> TestResult {
     assert!(report.is_clean(), "expected clean report, got: {}", report.render());
     Ok(())
 }
+
+#[test]
+fn config_env_ignores_unrelated_empty_and_sccache_entries() -> TestResult {
+    let tmp = fixture()?;
+    write_file(
+        tmp.path(),
+        ".cargo/config.toml",
+        "[env]\nFOO_SETTING = \"bar\"\nRUSTFLAGS = \"\"\nRUSTC = \"\"\nRUSTC_WRAPPER = \"sccache\"\n",
+    )?;
+    let report = scan_from(tmp.path())?;
+    for key in ["FOO_SETTING", "RUSTFLAGS", "RUSTC"] {
+        assert!(
+            report.findings().iter().all(|f| !f.message().contains(key)),
+            "{key} must not be flagged: {:?}",
+            report.findings()
+        );
+    }
+    Ok(())
+}

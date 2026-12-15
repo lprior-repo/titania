@@ -5,7 +5,10 @@ use tempfile::tempdir;
 
 use crate::production_proof::{ProofError, VerdictError, decode_verifier_verdict};
 
-use super::{Execution, LIMIT, adjudicate, capped_command, run};
+use super::{
+    Execution, LIMIT, RUST_ID, adjudicate, canonical_absolute, capped_command, run, stdout,
+    validate_rust_id,
+};
 
 #[test]
 fn output_cap_denies_even_when_the_child_exits_zero() -> Result<()> {
@@ -84,5 +87,30 @@ fn positive_frame_cannot_override_failed_or_timed_out_execution() -> Result<()> 
         adjudicate(&observation, stdout),
         Err(ProofError::Verdict(VerdictError::TimedOut))
     ));
+    Ok(())
+}
+
+#[test]
+fn canonical_absolute_requires_an_absolute_path() -> Result<()> {
+    assert!(matches!(canonical_absolute("relative/rustc"), Err(ProofError::RustInfrastructure)));
+    assert_eq!(canonical_absolute("/")?, Path::new("/"));
+    Ok(())
+}
+
+#[test]
+fn rust_identity_needs_each_line_exactly_once() {
+    let exact = RUST_ID.join("\n");
+    assert!(validate_rust_id(&exact).is_ok());
+    let missing = RUST_ID.iter().skip(1).copied().collect::<Vec<_>>().join("\n");
+    assert!(matches!(validate_rust_id(&missing), Err(ProofError::RustInfrastructure)));
+    let doubled = format!("{exact}\n{}", RUST_ID.first().copied().unwrap_or_default());
+    assert!(matches!(validate_rust_id(&doubled), Err(ProofError::RustInfrastructure)));
+}
+
+#[test]
+fn stdout_reports_failure_and_returns_success_output() -> Result<()> {
+    let failed = stdout(Command::new("/bin/sh").args(["-c", "printf oops >&2; exit 3"]));
+    assert!(matches!(failed, Err(ProofError::RustProbe(message)) if message == "oops"));
+    assert_eq!(stdout(Command::new("/bin/sh").args(["-c", "printf ready"]))?, "ready");
     Ok(())
 }
