@@ -79,3 +79,23 @@ pub(crate) fn render_report_payload(
         EmitFormat::Html => report.render_html().map_err(ReportRenderError::Html),
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use std::error::Error as _;
+
+    use titania_output::codeclimate::render_codeclimate_from_report_json;
+
+    use super::ReportRenderError;
+
+    #[test]
+    fn report_render_error_names_its_target_and_keeps_its_cause() {
+        let cause = render_codeclimate_from_report_json("{").expect_err("truncated JSON fails");
+        let error = ReportRenderError::CodeClimate(cause);
+        assert!(
+            error.to_string().starts_with("InternalError: cannot render CodeClimate output: "),
+            "{error}"
+        );
+        assert!(error.source().is_some());
+    }
+}

@@ -882,3 +882,14 @@ fn json_roundtrip_rejects_invalid() {
         "error should reference span coordinates: {err}"
     );
 }
+
+#[test]
+fn finding_effect_predicates_follow_the_effect() {
+    let informational = r#"{"lane":"AstGrep","rule_id":"FUNC_WILDCARD_IMPORT","location":{"Span":{"file":"src/lib.rs","line_start":1,"col_start":0,"line_end":1,"col_end":24}},"message":"note","repair":"None","effect":"Informational"}"#;
+    let parsed: Finding = serde_json::from_str(informational).unwrap();
+    assert!(!parsed.is_reject());
+    let reject: Finding =
+        serde_json::from_str(&informational.replace("\"Informational\"", "\"Reject\"")).unwrap();
+    assert!(reject.is_reject());
+    assert!(!reject.is_informational());
+}
