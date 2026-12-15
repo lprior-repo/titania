@@ -560,3 +560,81 @@ EXIT CODES:
 
 See `titania-check explain <rule-id>` for rule details and v1-spec.md for the
 full specification.";
+
+#[cfg(test)]
+mod tests {
+    use std::ffi::OsString;
+
+    use titania_core::Lane;
+
+    use super::{Cli, CliError, Command, EmitFormat, version_string};
+
+    fn parse(args: &[&str]) -> Result<Cli, CliError> {
+        Cli::parse_from_os(args.iter().map(OsString::from))
+    }
+
+    #[test]
+    fn unknown_flags_are_rejected_by_every_subcommand() {
+        let cases: [&[&str]; 6] = [
+            &["doctor", "--bogus"],
+            &["stats", "--bogus"],
+            &["init-exception", "--bogus"],
+            &["filter", "--bogus"],
+            &["baseline", "create", "--bogus"],
+            &["verify-receipt", "--bogus"],
+        ];
+        for case in cases {
+            assert_eq!(
+                parse(case),
+                Err(CliError::UnknownFlag(String::from("--bogus"))),
+                "{case:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn run_lane_accepts_the_late_lanes() {
+        let cases = [
+            ("deny", Lane::Deny),
+            ("build", Lane::Build),
+            ("kani", Lane::Kani),
+            ("mutants", Lane::Mutants),
+        ];
+        for (name, lane) in cases {
+            assert_eq!(parse(&["run-lane", name]), Ok(Cli { command: Command::RunLane { lane } }));
+        }
+    }
+
+    #[test]
+    fn help_text_is_present_only_for_help() {
+        let help = parse(&["--help"]).expect_err("help is reported as an error");
+        assert!(help.help_text().is_some_and(|text| !text.is_empty()));
+        let unknown = parse(&["doctor", "--bogus"]).expect_err("unknown flag fails");
+        assert_eq!(unknown.help_text(), None);
+    }
+
+    #[test]
+    fn diff_accepts_human_emit() {
+        let parsed = parse(&["diff", "a.json", "b.json", "--emit", "human"]).expect("diff parses");
+        match parsed.command {
+            Command::Diff(options) => assert_eq!(options.emit(), EmitFormat::Human),
+            other => panic!("expected diff, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn baseline_without_action_names_the_subcommands() {
+        let error = parse(&["baseline"]).expect_err("baseline needs an action");
+        assert_eq!(
+            error.diagnostic(),
+            "InputError: baseline requires a subcommand: create, check, or ratchet"
+        );
+    }
+
+    #[test]
+    fn version_string_names_the_binary_and_version() {
+        let version = version_string();
+        assert!(version.starts_with(&format!("titania-check {} (rev ", env!("CARGO_PKG_VERSION"))));
+        assert!(version.contains(", workspace="));
+    }
+}
