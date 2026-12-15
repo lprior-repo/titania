@@ -416,7 +416,10 @@ mod tests {
 
     use titania_core::LaneOutcome;
 
-    use super::{CARGO_DYLINT_TOOL, cargo_dylint_args, nonzero_outcome};
+    use super::{
+        CARGO_DYLINT_TOOL, cargo_dylint_args, continues_diagnostic_block, nonzero_outcome,
+        quoted_path_names_expected_lib, relative_output_path, success_outcome,
+    };
     use crate::{command::mock_output, current_target_project};
 
     fn staged_lib_path() -> PathBuf {
@@ -864,5 +867,50 @@ mod tests {
             second.location()
         );
         assert_eq!(second.location().span_file(), None);
+    }
+
+    #[test]
+    fn successful_run_without_findings_is_clean() {
+        let target = current_target_project().expect("test target project must resolve");
+        let output = mock_output(0, b"", b"").expect("mock output must build");
+        let outcome = success_outcome(&target, &output);
+        assert!(matches!(outcome, LaneOutcome::Clean { .. }), "got {outcome:?}");
+    }
+
+    #[test]
+    fn quoted_path_must_name_the_expected_library() {
+        let dir = std::env::temp_dir().join(format!(
+            "titania-dylint-quoted-{}-{}",
+            std::process::id(),
+            line!()
+        ));
+        drop(std::fs::remove_dir_all(&dir));
+        std::fs::create_dir_all(dir.join("sub")).expect("create dir");
+        let lib = dir.join("libtitania_dylint.so");
+        std::fs::write(&lib, b"").expect("write lib");
+        let indirect = dir.join("sub").join("..").join("libtitania_dylint.so");
+        let canonical = std::fs::canonicalize(&lib).expect("canonical lib");
+        let names_canonical =
+            quoted_path_names_expected_lib(canonical.to_str().expect("utf-8 path"), &indirect);
+        let names_forged =
+            quoted_path_names_expected_lib("/forged/libtitania_dylint.so", &indirect);
+        drop(std::fs::remove_dir_all(&dir));
+        assert!(names_canonical);
+        assert!(!names_forged);
+    }
+
+    #[test]
+    fn blank_lines_end_a_diagnostic_block() {
+        assert!(!continues_diagnostic_block(""));
+        assert!(!continues_diagnostic_block("   "));
+        assert!(continues_diagnostic_block("  --> src/lib.rs:7:1"));
+    }
+
+    #[test]
+    fn absolute_output_paths_become_workspace_relative() {
+        let root = Path::new("/workspace");
+        assert_eq!(relative_output_path(root, "/workspace/src/lib.rs"), "src/lib.rs");
+        assert_eq!(relative_output_path(root, "src/lib.rs"), "src/lib.rs");
+        assert_eq!(relative_output_path(root, "/elsewhere/lib.rs"), "/elsewhere/lib.rs");
     }
 }
