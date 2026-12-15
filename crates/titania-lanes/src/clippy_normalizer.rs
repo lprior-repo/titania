@@ -228,8 +228,12 @@ fn prefixed_rule(prefix: &str, name: &str) -> String {
 
 fn reporting_span(message: &Value) -> Option<&Value> {
     let primary = primary_span(message)?;
-    std::iter::successors(Some(primary), |span| span.pointer("/expansion/span"))
-        .take(MAX_EXPANSION_DEPTH)
+    (0..MAX_EXPANSION_DEPTH)
+        .scan(Some(primary), |next, _depth| {
+            let span = (*next)?;
+            *next = span.pointer("/expansion/span");
+            Some(span)
+        })
         .find(|span| is_workspace_relative(span))
         .or(Some(primary))
 }

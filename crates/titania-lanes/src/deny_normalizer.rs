@@ -63,7 +63,7 @@ impl DenyNormalization {
 
     fn malformed_finding(&self) -> Option<Finding> {
         match self {
-            Self::SuspiciousFailure(failure, _) => malformed_finding(failure),
+            Self::SuspiciousFailure(failure, _) => finding_for_malformed(failure),
             Self::Findings(_) | Self::InfraFailure(..) => None,
         }
     }
@@ -77,7 +77,7 @@ impl DenyNormalization {
     }
 }
 
-fn malformed_finding(failure: &LaneFailure) -> Option<Finding> {
+fn finding_for_malformed(failure: &LaneFailure) -> Option<Finding> {
     let LaneFailure::Suspicious { evidence, .. } = failure else {
         return None;
     };
