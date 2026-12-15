@@ -832,3 +832,22 @@ fn report_accessors_follow_the_variant() {
     assert!(pass.input_diagnostics().is_none());
     assert!(policy.input_diagnostics().is_none());
 }
+
+#[test]
+fn diagnostic_severity_predicates_follow_the_severity() {
+    let policy_warning =
+        PolicyDiagnostic::new(String::from("warn"), None, DiagnosticSeverity::Warning);
+    let policy_error = PolicyDiagnostic::new(String::from("err"), None, DiagnosticSeverity::Error);
+    assert!(policy_warning.is_warning());
+    assert!(!policy_warning.is_error());
+    assert!(!policy_error.is_warning());
+    assert!(policy_error.is_error());
+
+    let input_warning =
+        InputDiagnostic::new(String::from("warn"), None, DiagnosticSeverity::Warning);
+    let input_error = InputDiagnostic::new(String::from("err"), None, DiagnosticSeverity::Error);
+    assert!(input_warning.is_warning());
+    assert!(!input_warning.is_error());
+    assert!(!input_error.is_warning());
+    assert!(input_error.is_error());
+}

@@ -518,3 +518,26 @@ fn scanner_names_path_target_and_first_marker_lines() -> TestResult {
     assert!(!smoke.signals().has_path_attr());
     Ok(())
 }
+
+#[test]
+fn audit_value_accessors_return_their_fields() {
+    let obligation = Obligation::new("OB-1", "src/lib.rs", "crate::add", "verification/add.rs");
+    assert_eq!(obligation.production_symbol(), "crate::add");
+
+    let evidence = VerifierEvidence::new("OB-1", "verus", "0.9.1", "abc123", 0);
+    assert_eq!(evidence.tool(), "verus");
+    assert_eq!(evidence.tool_version(), "0.9.1");
+
+    let result =
+        AuditResult::new("OB-1", BindingVerdict::SourceLinked { waived_markers: Vec::new() });
+    assert_eq!(result.obligation_id(), "OB-1");
+}
+
+#[test]
+fn waiver_needs_both_approver_and_reason() {
+    use TrustMarker;
+    use Waiver;
+    assert!(Waiver::new("OB-1", TrustMarker::Assume, "lewis", "reviewed").is_explicit());
+    assert!(!Waiver::new("OB-1", TrustMarker::Assume, "lewis", "").is_explicit());
+    assert!(!Waiver::new("OB-1", TrustMarker::Assume, "", "reviewed").is_explicit());
+}
