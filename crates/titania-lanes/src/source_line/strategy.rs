@@ -31,3 +31,16 @@ fn can_borrow(raw: &str) -> bool {
         && !raw.contains("br#\"")
         && !raw.contains("br##\"")
 }
+
+#[cfg(test)]
+mod tests {
+    use super::can_borrow;
+
+    #[test]
+    fn only_plain_code_can_be_borrowed() {
+        assert!(can_borrow("let total = left + right;"));
+        assert!(!can_borrow("let text = \"quoted\";"));
+        assert!(!can_borrow("let x = 1; // note"));
+        assert!(!can_borrow("let x = /* inline */ 1;"));
+    }
+}

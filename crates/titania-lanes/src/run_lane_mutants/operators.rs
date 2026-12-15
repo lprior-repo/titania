@@ -112,7 +112,8 @@ mod tests {
     use titania_core::MutantOperator;
 
     use super::{
-        binary_operator, fn_value_operator, operator_for_raw, relative_mutant_path, unary_operator,
+        binary_operator, binary_operator_family, fn_value_operator, operator_for_raw,
+        relative_mutant_path, unary_operator,
     };
 
     #[test]
@@ -289,5 +290,14 @@ mod tests {
         let path = relative_mutant_path("titania-core", "./src/lib.rs")
             .unwrap_or_else(|error| panic!("./ prefix must succeed: {error}"));
         assert_eq!(path, "src/lib.rs");
+    }
+
+    #[test]
+    fn binary_operator_family_names_logical_and_equality_operators() {
+        assert_eq!(binary_operator_family("=="), Some(MutantOperator::EqualReplace));
+        assert_eq!(binary_operator_family("!="), Some(MutantOperator::NotInserted));
+        assert_eq!(binary_operator_family("&&"), Some(MutantOperator::AndOr));
+        assert_eq!(binary_operator_family("||"), Some(MutantOperator::AndOr));
+        assert_eq!(binary_operator_family("=>"), None);
     }
 }
