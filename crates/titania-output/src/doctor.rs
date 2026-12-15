@@ -600,11 +600,184 @@ pub fn doctor_report(scope: GateScope) -> Result<DoctorReport, OutputError> {
 #[cfg(test)]
 mod tests {
     use super::{
-        DoctorReport, DoctorStatus, DylintMetadataVerdict, built_on_demand_row,
-        dylint_metadata_verdict, embedded_rustc_version, manifest_names_titania_dylint,
-        parse_rustc_version_output,
+        AbiVerdict, DoctorReport, DoctorStatus, DylintMetadataVerdict, abi_verdict,
+        active_rustc_version, built_on_demand_row, clean_version_token,
+        dylint_library_in_directory, dylint_metadata_verdict, embedded_rustc_version,
+        env_library_paths, extract_version, is_runnable_file, manifest_names_titania_dylint,
+        normalize_rustc_version_identity, parse_rustc_version_output,
+        probe_cargo_subcommand_version, version_token,
     };
+    use std::path::PathBuf;
     use titania_core::GateScope;
+
+    fn scratch_dir(label: &str) -> PathBuf {
+        let dir =
+            std::env::temp_dir().join(format!("titania-doctor-{label}-{}", std::process::id()));
+        drop(std::fs::remove_dir_all(&dir));
+        std::fs::create_dir_all(&dir).expect("scratch dir");
+        dir
+    }
+
+    fn library_bytes(magic: &[u8], markers: bool, stamp: Option<&str>) -> Vec<u8> {
+        let mut bytes = magic.to_vec();
+        bytes.extend_from_slice(b"\0padding\0");
+        if markers {
+            bytes.extend_from_slice(b"dylint_version\0register_lints\0");
+        }
+        if let Some(stamp) = stamp {
+            bytes.extend_from_slice(b"rustc version ");
+            bytes.extend_from_slice(stamp.as_bytes());
+            bytes.push(0);
+        }
+        bytes
+    }
+
+    fn verdict_for(label: &str, bytes: &[u8]) -> AbiVerdict {
+        let dir = scratch_dir(label);
+        let path = dir.join("libtitania_dylint.so");
+        std::fs::write(&path, bytes).expect("write library");
+        let verdict = abi_verdict(&path);
+        drop(std::fs::remove_dir_all(&dir));
+        verdict
+    }
+
+    fn active() -> String {
+        active_rustc_version().expect("rustc on PATH during tests")
+    }
+
+    #[test]
+    fn doctor_status_names_are_stable() {
+        assert_eq!(DoctorStatus::Ok.as_str(), "OK");
+        assert_eq!(DoctorStatus::MissingRequiredTools.as_str(), "MissingRequiredTools");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn runnable_file_needs_an_execute_bit() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let dir = scratch_dir("runnable");
+        let cases = [(0o755, true), (0o700, true), (0o100, true), (0o644, false), (0o600, false)];
+        for (mode, expected) in cases {
+            let path = dir.join(format!("tool-{mode:o}"));
+            std::fs::write(&path, b"#!/bin/sh\n").expect("write tool");
+            std::fs::set_permissions(&path, std::fs::Permissions::from_mode(mode))
+                .expect("set mode");
+            assert_eq!(is_runnable_file(&path), expected, "mode {mode:o}");
+        }
+        assert!(!is_runnable_file(&dir));
+        assert!(!is_runnable_file(&dir.join("missing")));
+        drop(std::fs::remove_dir_all(&dir));
+    }
+
+    #[test]
+    fn clean_version_token_trims_only_surrounding_punctuation() {
+        assert_eq!(clean_version_token("(v1.2.3-beta_4),"), "v1.2.3-beta_4");
+        assert_eq!(clean_version_token(".1.0."), ".1.0.");
+        assert_eq!(clean_version_token("-1.0-"), "-1.0-");
+        assert_eq!(clean_version_token("_1.0_"), "_1.0_");
+        assert_eq!(clean_version_token("\"1.0\";"), "1.0");
+    }
+
+    #[test]
+    fn version_token_needs_both_a_digit_and_a_dot() {
+        assert_eq!(version_token("rustfmt 2024 v.x 1.8.0"), Some("1.8.0".to_owned()));
+        assert_eq!(version_token("tool 2024 edition"), None);
+        assert_eq!(version_token("a.b c.d"), None);
+    }
+
+    #[test]
+    fn extract_version_prefers_a_version_token() {
+        assert_eq!(extract_version("\n  tool 1.2.3 (abc)\n"), Some("1.2.3".to_owned()));
+    }
+
+    #[test]
+    fn extract_version_falls_back_to_first_non_empty_line() {
+        assert_eq!(
+            extract_version("\n\n  no version here\nlater 2\n"),
+            Some("no version here".to_owned())
+        );
+        assert_eq!(extract_version("\n \n"), None);
+    }
+
+    #[test]
+    fn cargo_subcommand_version_reads_successful_output() {
+        let version = probe_cargo_subcommand_version("fmt").expect("cargo fmt is installed");
+        assert!(version.chars().any(|ch| ch.is_ascii_digit()), "{version}");
+        assert_eq!(probe_cargo_subcommand_version("titania-no-such-subcommand"), None);
+    }
+
+    #[test]
+    fn every_library_spelling_is_found_in_a_directory() {
+        for name in ["libtitania_dylint.so", "libtitania_dylint.dylib", "titania_dylint.dll"] {
+            let dir = scratch_dir(&format!("lookup-{name}"));
+            assert_eq!(dylint_library_in_directory(&dir), None);
+            let path = dir.join(name);
+            std::fs::write(&path, b"lib").expect("write library");
+            assert_eq!(dylint_library_in_directory(&dir), Some(path));
+            drop(std::fs::remove_dir_all(&dir));
+        }
+    }
+
+    #[test]
+    fn env_library_paths_reads_the_loader_search_path() {
+        let expected = ["LD_LIBRARY_PATH", "DYLD_LIBRARY_PATH"]
+            .iter()
+            .find_map(std::env::var_os)
+            .expect("cargo test sets a loader search path");
+        assert!(!expected.is_empty());
+        assert_eq!(env_library_paths(), Some(expected));
+    }
+
+    #[test]
+    fn abi_verdict_verifies_a_marked_library_built_by_the_active_compiler() {
+        let bytes = library_bytes(b"\x7fELF", true, Some(&active()));
+        assert_eq!(verdict_for("verified", &bytes), AbiVerdict::Verified);
+    }
+
+    #[test]
+    fn abi_verdict_flags_a_library_built_by_another_compiler() {
+        let bytes = library_bytes(b"\x7fELF", true, Some("0.0.1 (0000000 2000-01-01)"));
+        assert_eq!(verdict_for("mismatch", &bytes), AbiVerdict::Mismatch);
+    }
+
+    #[test]
+    fn abi_verdict_is_unverified_without_a_compiler_stamp() {
+        let bytes = library_bytes(b"\x7fELF", true, None);
+        assert_eq!(verdict_for("unverified", &bytes), AbiVerdict::Unverified);
+    }
+
+    #[test]
+    fn abi_verdict_rejects_a_file_that_is_not_a_library() {
+        let bytes = library_bytes(b"TEXT", true, Some(&active()));
+        assert_eq!(verdict_for("not-library", &bytes), AbiVerdict::Mismatch);
+    }
+
+    #[test]
+    fn abi_verdict_rejects_a_library_without_dylint_markers() {
+        let bytes = library_bytes(b"\x7fELF", false, Some(&active()));
+        assert_eq!(verdict_for("no-markers", &bytes), AbiVerdict::Mismatch);
+    }
+
+    #[test]
+    fn abi_verdict_rejects_an_unreadable_path() {
+        let dir = scratch_dir("unreadable");
+        assert_eq!(abi_verdict(&dir.join("missing.so")), AbiVerdict::Mismatch);
+        drop(std::fs::remove_dir_all(&dir));
+    }
+
+    #[test]
+    fn normalize_rustc_version_identity_rejects_each_malformed_shape() {
+        assert_eq!(
+            normalize_rustc_version_identity("1.97.0-nightly (abc 2026-04-27)"),
+            Some("1.97.0-nightly (abc 2026-04-27)".to_owned())
+        );
+        assert_eq!(normalize_rustc_version_identity("v1.0 (abc)"), None);
+        assert_eq!(normalize_rustc_version_identity("1.0 beta (abc)"), None);
+        assert_eq!(normalize_rustc_version_identity("1.0 (abc"), None);
+        assert_eq!(normalize_rustc_version_identity("1.0 ()"), None);
+        assert_eq!(normalize_rustc_version_identity("1.0 abc"), None);
+    }
 
     fn libraries_manifest(first: &str, filler: usize) -> String {
         let entries = std::iter::once(format!("\"{first}\""))
