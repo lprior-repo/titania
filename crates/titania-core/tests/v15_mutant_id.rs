@@ -338,11 +338,16 @@ const ALL_OPERATORS: &[(MutantOperator, &str)] = &[
     (MutantOperator::ArithmeticOpFlip, "arithmetic_op_flip"),
     (MutantOperator::DefaultReplace, "default_replace"),
     (MutantOperator::RemoveNegation, "remove_negation"),
+    (MutantOperator::RelationalReplace, "relational_replace"),
+    (MutantOperator::BitwiseOpFlip, "bitwise_op_flip"),
+    (MutantOperator::MatchArmDelete, "match_arm_delete"),
+    (MutantOperator::MatchGuardReplace, "match_guard_replace"),
+    (MutantOperator::StructFieldDelete, "struct_field_delete"),
 ];
 
 #[test]
 fn operator_as_str_matches_closed_set() {
-    assert_eq!(ALL_OPERATORS.len(), 8);
+    assert_eq!(ALL_OPERATORS.len(), 13);
     for (op, name) in ALL_OPERATORS {
         assert_eq!(op.as_str(), *name, "as_str mismatch for {op:?}");
     }

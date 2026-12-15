@@ -73,6 +73,9 @@ impl MutantRecord {
         match self.genre.as_deref() {
             Some("BinaryOperator") => classify_binary_operator(&self.name),
             Some("UnaryOperator") => MutantOperator::RemoveNegation,
+            Some("MatchArm") => MutantOperator::MatchArmDelete,
+            Some("MatchArmGuard") => MutantOperator::MatchGuardReplace,
+            Some("StructField") => MutantOperator::StructFieldDelete,
             _ => MutantOperator::DefaultReplace,
         }
     }
@@ -128,7 +131,24 @@ fn classify_binary_operator(name: &str) -> MutantOperator {
     BINARY_OPERATOR_PATTERNS
         .iter()
         .find(|(pattern, _)| name.contains(pattern))
-        .map_or(MutantOperator::ArithmeticOpFlip, |(_, operator)| *operator)
+        .map_or_else(|| replaced_operator_family(name), |(_, operator)| *operator)
+}
+
+/// Family of the operator named in `replace <from> with <to>`; arithmetic
+/// when the name has no recognisable operator, as before.
+#[must_use]
+fn replaced_operator_family(name: &str) -> MutantOperator {
+    let from = name
+        .split_once("replace ")
+        .and_then(|(_, after)| after.split_once(" with "))
+        .map_or("", |(from, _)| from);
+    match from {
+        "<" | ">" | "<=" | ">=" => MutantOperator::RelationalReplace,
+        "&" | "|" | "^" | "<<" | ">>" | "&=" | "|=" | "^=" | "<<=" | ">>=" => {
+            MutantOperator::BitwiseOpFlip
+        }
+        _ => MutantOperator::ArithmeticOpFlip,
+    }
 }
 
 #[must_use]

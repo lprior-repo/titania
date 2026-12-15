@@ -258,7 +258,29 @@ mod tests {
     use tempfile::TempDir;
     use titania_core::{GateScope, Lane};
 
-    use super::{ReaderError, classify_and_record, scoped_lane_set};
+    use super::{ReaderError, classify_and_record, scoped_lane_set, stem_to_lane};
+
+    #[test]
+    fn stem_to_lane_round_trips_every_lane_file_stem() {
+        let lanes = [
+            Lane::Fmt,
+            Lane::Compile,
+            Lane::Clippy,
+            Lane::AstGrep,
+            Lane::Dylint,
+            Lane::PanicScan,
+            Lane::PolicyScan,
+            Lane::Test,
+            Lane::Deny,
+            Lane::Build,
+            Lane::Kani,
+            Lane::Mutants,
+        ];
+        for lane in lanes {
+            assert_eq!(stem_to_lane(lane.file_stem()), Some(lane), "{lane:?}");
+        }
+        assert_eq!(stem_to_lane("unknown"), None);
+    }
 
     #[test]
     fn classify_and_record_rejects_duplicate_lane_identity() {

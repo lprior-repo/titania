@@ -86,6 +86,11 @@ pub enum MutantOperator {
     ArithmeticOpFlip,
     DefaultReplace,
     RemoveNegation,
+    RelationalReplace,
+    BitwiseOpFlip,
+    MatchArmDelete,
+    MatchGuardReplace,
+    StructFieldDelete,
 }
 
 impl MutantOperator {
@@ -100,6 +105,11 @@ impl MutantOperator {
             Self::ArithmeticOpFlip => "arithmetic_op_flip",
             Self::DefaultReplace => "default_replace",
             Self::RemoveNegation => "remove_negation",
+            Self::RelationalReplace => "relational_replace",
+            Self::BitwiseOpFlip => "bitwise_op_flip",
+            Self::MatchArmDelete => "match_arm_delete",
+            Self::MatchGuardReplace => "match_guard_replace",
+            Self::StructFieldDelete => "struct_field_delete",
         }
     }
 
@@ -114,6 +124,11 @@ impl MutantOperator {
             "arithmetic_op_flip" => Some(Self::ArithmeticOpFlip),
             "default_replace" => Some(Self::DefaultReplace),
             "remove_negation" => Some(Self::RemoveNegation),
+            "relational_replace" => Some(Self::RelationalReplace),
+            "bitwise_op_flip" => Some(Self::BitwiseOpFlip),
+            "match_arm_delete" => Some(Self::MatchArmDelete),
+            "match_guard_replace" => Some(Self::MatchGuardReplace),
+            "struct_field_delete" => Some(Self::StructFieldDelete),
             _ => None,
         }
     }
