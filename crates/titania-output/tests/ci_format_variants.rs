@@ -198,3 +198,33 @@ fn verify_receipt_names_lanes_outside_the_scope() {
         result.issues
     );
 }
+
+#[test]
+fn verify_receipt_knows_the_prepush_scope() {
+    let report = json!({
+        "variant": "Pass",
+        "receipt": { "schema_version": 1, "scope": "Prepush", "lanes": [] }
+    });
+    let result = verify_receipt_value(&report, &ReceiptExpectations::default());
+    assert!(
+        result.issues.iter().all(|issue| !issue.contains("not a known gate scope")),
+        "{:?}",
+        result.issues
+    );
+    assert!(
+        result.issues.iter().any(|issue| issue.contains("missing required Prepush lane")),
+        "{:?}",
+        result.issues
+    );
+}
+
+#[test]
+fn sarif_reports_policy_and_input_diagnostics() {
+    for (variant, rule) in
+        [("PolicyError", "TITANIA_POLICY_ERROR"), ("InputError", "TITANIA_INPUT_ERROR")]
+    {
+        let log = build_sarif_log(&diagnostic_report(variant), "1.0.0");
+        let results = &log.runs[0].results;
+        assert!(results.iter().any(|result| result.rule_id == rule), "{variant}");
+    }
+}

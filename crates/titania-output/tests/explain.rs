@@ -291,3 +291,9 @@ fn explain_clone_in_loop_gives_the_borrow_repair() {
         Some("borrow `&str` / `&[T]` in the loop or hoist the allocation before it")
     );
 }
+
+#[test]
+fn explain_clone_on_copy_gives_the_plain_copy_repair() {
+    let entry = explain_rule("OWNERSHIP_CLONE_ON_COPY").expect("clone on copy rule exists");
+    assert_eq!(entry.example_repair.as_deref(), Some("let copy = count;"));
+}
