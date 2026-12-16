@@ -232,7 +232,7 @@ fn capture_tool(
 mod tests {
     use super::{
         LOCK_PATH, SOURCE_LIMIT, TOOL_LIMIT, candidates, canonical_registered, match_pin, pins,
-        proof_extension, source, validate_registry,
+        proof_extension, source, valid_digest, validate_registry,
     };
     use crate::production_proof::{ProofError, files};
     use std::{
@@ -359,5 +359,12 @@ mod tests {
         assert!(!matches!(validate_registry(at_limit.as_bytes()), Err(ProofError::Limit(_))));
         let over_limit = "\n".repeat(128);
         assert!(matches!(validate_registry(over_limit.as_bytes()), Err(ProofError::Limit(_))));
+    }
+
+    #[test]
+    fn a_digest_is_64_hex_characters() {
+        assert!(valid_digest(&"a".repeat(64)));
+        assert!(!valid_digest(&"g".repeat(64)));
+        assert!(!valid_digest(&"a".repeat(63)));
     }
 }
