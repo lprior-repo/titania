@@ -760,4 +760,15 @@ mod tests {
         assert!(AggregateError::PolicyDate(String::from("clock")).is_internal());
         assert!(!AggregateError::ToolchainProbe(String::from("missing")).is_internal());
     }
+
+    #[test]
+    fn a_single_installed_toolchain_is_the_default_without_settings() {
+        let rustup_home = scratch(line!());
+        let single = default_toolchain(&rustup_home, &[String::from("stable")]);
+        let several =
+            default_toolchain(&rustup_home, &[String::from("stable"), String::from("beta")]);
+        drop(std::fs::remove_dir_all(&rustup_home));
+        assert!(matches!(&single, Ok(name) if name == "stable"), "{single:?}");
+        assert!(matches!(several, Err(AggregateError::ToolchainProbe(_))), "{several:?}");
+    }
 }

@@ -651,4 +651,12 @@ mod tests {
         let error = parse(&["verify-receipt"]).expect_err("missing report");
         assert_eq!(error.diagnostic(), "InputError: verify-receipt requires <report.json>");
     }
+
+    #[test]
+    fn only_a_version_request_carries_version_text() {
+        let version = parse(&["--version"]).expect_err("version request");
+        assert!(version.version_text().is_some_and(|text| text.starts_with("titania-check ")));
+        let unknown = parse(&["doctor", "--bogus"]).expect_err("unknown flag");
+        assert_eq!(unknown.version_text(), None);
+    }
 }

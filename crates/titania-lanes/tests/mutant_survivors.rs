@@ -55,3 +55,12 @@ fn trust_markers_have_stable_names() {
         .collect();
     assert_eq!(names, ["assume_specification", "assume", "external_body", "admit", "trusted"]);
 }
+
+#[test]
+fn only_comment_lines_are_non_code() {
+    let mut state = titania_lanes::SourceLineState::default();
+    let code = titania_lanes::SourceLine::parse("let x = 1;", &mut state);
+    assert!(!code.is_non_code());
+    let comment = titania_lanes::SourceLine::parse("// note", &mut state);
+    assert!(comment.is_non_code());
+}

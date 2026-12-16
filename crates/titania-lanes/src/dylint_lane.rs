@@ -482,8 +482,9 @@ mod tests {
     use std::{fs, path::Path};
 
     use super::{
-        DylintLibrarySource, DylintLoad, LibraryProbe, cargo_manifest_names_titania_dylint,
-        embedded_rustc_version, parse_rustc_version_output, resolve_libtitania_dylint,
+        DylintLibrarySource, DylintLoad, LibraryProbe, active_rustc_version,
+        cargo_manifest_names_titania_dylint, embedded_rustc_version, parse_rustc_version_output,
+        path_needs_staging, resolve_libtitania_dylint, rustc_version_mismatch,
     };
 
     #[test]
@@ -679,5 +680,30 @@ libraries = [{ path = "crates/titania-dylint" }]
         let path = dir.join(name);
         fs::write(&path, b"\x7fELFfake-dylint-library").expect("fake library file must be written");
         path
+    }
+
+    #[test]
+    fn only_unversioned_library_names_need_staging() {
+        assert!(path_needs_staging(Path::new("/libs/libtitania_dylint.so")));
+        assert!(!path_needs_staging(Path::new("/libs/libtitania_dylint@nightly-2026-04-27.so")));
+    }
+
+    #[test]
+    fn rustc_version_mismatch_is_reported_only_for_a_different_compiler() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let target = titania_core::TargetProject::try_from_path_string(
+            camino::Utf8Path::from_path(dir.path()).expect("utf-8 temp path"),
+        )
+        .expect("absolute temp path");
+        let Some(active) = active_rustc_version(&target) else {
+            return;
+        };
+        let same = dir.path().join("same.so");
+        fs::write(&same, format!("\x7fELF rustc version {active} tail")).expect("write same");
+        assert_eq!(rustc_version_mismatch(&same, &target), None);
+        let other = dir.path().join("other.so");
+        fs::write(&other, "\x7fELF rustc version 0.0.1-nightly (0000000 2000-01-01) tail")
+            .expect("write other");
+        assert!(rustc_version_mismatch(&other, &target).is_some());
     }
 }

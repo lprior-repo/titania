@@ -96,3 +96,11 @@ fn lane_failure_names_its_tool() {
     };
     assert_eq!(failure.tool(), "cargo-fmt");
 }
+
+#[test]
+fn target_project_manifest_sits_at_its_root() {
+    let project =
+        titania_core::TargetProject::try_from_path_string(camino::Utf8Path::new("/work/a"))
+            .expect("absolute path");
+    assert_eq!(project.manifest_path(), Utf8PathBuf::from("/work/a/Cargo.toml"));
+}
