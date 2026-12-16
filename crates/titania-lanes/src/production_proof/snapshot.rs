@@ -231,8 +231,8 @@ fn capture_tool(
 #[cfg(test)]
 mod tests {
     use super::{
-        LOCK_PATH, SOURCE_LIMIT, TOOL_LIMIT, candidates, canonical_registered, pins,
-        proof_extension, source,
+        LOCK_PATH, SOURCE_LIMIT, TOOL_LIMIT, candidates, canonical_registered, match_pin, pins,
+        proof_extension, source, validate_registry,
     };
     use crate::production_proof::{ProofError, files};
     use std::{
@@ -344,5 +344,20 @@ mod tests {
         let fd = files::open_absolute(&dir).expect("open");
         assert!(matches!(source(&fd, None), Err(ProofError::Pin(_))));
         drop(fs::remove_dir_all(&dir));
+    }
+
+    #[test]
+    fn a_pin_matches_only_the_same_digest() {
+        assert!(match_pin("a", "abc", Some("abc")).is_ok());
+        assert!(matches!(match_pin("a", "abc", Some("abd")), Err(ProofError::Pin(_))));
+        assert!(matches!(match_pin("a", "abc", None), Err(ProofError::Pin(_))));
+    }
+
+    #[test]
+    fn the_registry_line_limit_is_128() {
+        let at_limit = "\n".repeat(127);
+        assert!(!matches!(validate_registry(at_limit.as_bytes()), Err(ProofError::Limit(_))));
+        let over_limit = "\n".repeat(128);
+        assert!(matches!(validate_registry(over_limit.as_bytes()), Err(ProofError::Limit(_))));
     }
 }

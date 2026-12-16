@@ -307,4 +307,31 @@ mod tests {
         assert!(matches!(check_size(5, 5, path), Err(ProofError::Limit(_))));
         assert!(matches!(check_size(6, 5, path), Err(ProofError::Limit(_))));
     }
+
+    #[test]
+    fn opened_subdirectories_are_close_on_exec() {
+        let dir = scratch("cloexec-sub");
+        let fd = open_absolute(&dir).expect("open scratch dir");
+        let flags = rustix::io::fcntl_getfd(&fd).expect("fd flags");
+        assert!(flags.contains(FdFlags::CLOEXEC));
+        cleanup(&dir);
+    }
+
+    #[test]
+    fn a_regular_file_is_not_opened_as_a_directory() {
+        let dir = scratch("not-a-dir");
+        let file = dir.join("plain");
+        fs::write(&file, b"x").expect("write file");
+        assert!(matches!(open_absolute(&file), Err(ProofError::Confined { .. })));
+        cleanup(&dir);
+    }
+
+    #[test]
+    fn a_symlinked_directory_is_refused() {
+        let dir = scratch("symlinked");
+        fs::create_dir(dir.join("real")).expect("real dir");
+        std::os::unix::fs::symlink(dir.join("real"), dir.join("link")).expect("symlink");
+        assert!(matches!(open_absolute(&dir.join("link")), Err(ProofError::Confined { .. })));
+        cleanup(&dir);
+    }
 }
