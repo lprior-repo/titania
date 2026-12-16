@@ -6,6 +6,7 @@ use titania_output::{
     codeclimate::build_codeclimate_issues,
     csv_export::render_csv_value,
     github::render_github_value,
+    html_report::render_html_value,
     junit::escape_xml,
     sarif::build_sarif_log,
     stats::compute_report_stats,
@@ -164,4 +165,27 @@ fn output_components_have_stable_names() {
     for (component, name) in expected {
         assert_eq!(component.as_str(), name);
     }
+}
+
+#[test]
+fn html_marks_a_pass_with_the_pass_badge() {
+    let rendered = render_html_value(&json!({ "variant": "Pass" }));
+    assert!(rendered.contains("<span class=\"badge pass\">Pass</span>"), "{rendered}");
+}
+
+#[test]
+fn verify_receipt_names_lanes_outside_the_scope() {
+    let report = json!({
+        "variant": "Pass",
+        "receipt": { "schema_version": 1, "scope": "Edit", "lanes": [{ "lane": "Bogus" }] }
+    });
+    let result = verify_receipt_value(&report, &ReceiptExpectations::default());
+    assert!(
+        result
+            .issues
+            .iter()
+            .any(|issue| issue == "receipt lane `Bogus` is not part of the Edit gate"),
+        "{:?}",
+        result.issues
+    );
 }
