@@ -282,3 +282,12 @@ fn explain_rc_refcell_gives_the_explicit_cache_repair() {
         Some("pass `&mut Cache` explicitly or split independent owner fields")
     );
 }
+
+#[test]
+fn explain_clone_in_loop_gives_the_borrow_repair() {
+    let entry = explain_rule("OWNERSHIP_CLONE_IN_LOOP").expect("clone in loop rule exists");
+    assert_eq!(
+        entry.example_repair.as_deref(),
+        Some("borrow `&str` / `&[T]` in the loop or hoist the allocation before it")
+    );
+}

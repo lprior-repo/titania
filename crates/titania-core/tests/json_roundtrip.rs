@@ -536,6 +536,7 @@ fn lane_failure_all_variants() -> std::result::Result<(), Box<dyn std::error::Er
         termination: ProcessTermination::Exited { code: 1 },
     };
     assert!(!tool_fail.is_infra());
+    assert!(!tool_fail.is_resource());
     let json = serde_json::to_string(&tool_fail)?;
     let parsed: titania_core::LaneFailure = serde_json::from_str(&json)?;
     assert_eq!(tool_fail, parsed);

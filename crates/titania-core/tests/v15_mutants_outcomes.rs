@@ -377,3 +377,17 @@ fn records_classify_a_match_arm_deletion() {
     };
     assert_eq!(record.classify_operator(), MutantOperator::MatchArmDelete);
 }
+
+#[test]
+fn records_classify_a_match_guard_replacement() {
+    let record = MutantRecord {
+        name: String::from("crates/pkg/src/lib.rs:1:1: replace match guard"),
+        package: String::from("pkg"),
+        file: String::from("crates/pkg/src/lib.rs"),
+        span: None,
+        genre: Some(String::from("MatchArmGuard")),
+        replacement: None,
+        function: None,
+    };
+    assert_eq!(record.classify_operator(), MutantOperator::MatchGuardReplace);
+}

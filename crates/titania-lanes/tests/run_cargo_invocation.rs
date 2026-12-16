@@ -101,3 +101,33 @@ fn joined_severity_and_location_flags_are_rejected() {
     }
     assert_eq!(validate_extra_args(&args(&["--all-targets", "--locked"])), Ok(()));
 }
+
+#[test]
+fn each_lint_or_target_override_is_rejected_on_its_own() {
+    let cases = [
+        "-A",
+        "--allow",
+        "-W",
+        "--warn",
+        "--config",
+        "-Z",
+        "--manifest-path",
+        "--target-dir",
+        "-Adead_code",
+        "--allow=dead_code",
+        "-Wdead_code",
+        "--warn=dead_code",
+        "--config=build.rustflags",
+        "-Zunstable-options",
+        "--manifest-path=other/Cargo.toml",
+        "--target-dir=/tmp/elsewhere",
+    ];
+    for case in cases {
+        assert_eq!(
+            validate_extra_args(&args(&[case])),
+            Err(InvocationError::CapLints { arg: case.to_owned() }),
+            "{case}"
+        );
+    }
+    assert_eq!(validate_extra_args(&args(&["--all-targets"])), Ok(()));
+}

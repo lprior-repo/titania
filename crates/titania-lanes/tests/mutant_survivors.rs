@@ -33,6 +33,8 @@ fn proof_functions_are_counted() {
 fn only_blocked_verdicts_are_blocked() {
     assert!(BindingVerdict::Blocked { reason: BlockReason::SmokeOnly }.is_blocked());
     assert!(!BindingVerdict::SourceLinked { waived_markers: Vec::new() }.is_blocked());
+    assert!(!BindingVerdict::SourceLinked { waived_markers: Vec::new() }.is_verified_production());
+    assert!(!BindingVerdict::Blocked { reason: BlockReason::SmokeOnly }.is_verified_production());
 }
 
 #[test]

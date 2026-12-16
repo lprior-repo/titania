@@ -601,6 +601,17 @@ mod tests {
     }
 
     #[test]
+    fn merge_and_baseline_check_reject_unknown_flags_as_flags() {
+        for case in [&["merge", "--bogus"][..], &["baseline", "check", "--bogus"][..]] {
+            assert_eq!(
+                parse(case),
+                Err(CliError::UnknownFlag(String::from("--bogus"))),
+                "{case:?}"
+            );
+        }
+    }
+
+    #[test]
     fn filter_keeps_the_out_path() {
         let parsed =
             parse(&["filter", "report.json", "--out", "kept.json"]).expect("filter parses");
