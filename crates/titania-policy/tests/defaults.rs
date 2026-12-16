@@ -41,3 +41,9 @@ fn defaults_no_filesystem_access_needed() {
     let defaults = PolicyDefaults::embedded();
     assert!(defaults.no_fs_access(), "embedded() defaults must not require filesystem access");
 }
+
+#[test]
+fn non_embedded_defaults_may_touch_the_filesystem() {
+    let defaults = PolicyDefaults { embedded: false, ..PolicyDefaults::embedded() };
+    assert!(!defaults.no_fs_access());
+}

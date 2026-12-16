@@ -566,3 +566,30 @@ review = "SAFETY-1234"
 "#
     )
 }
+
+#[test]
+fn exception_date_with_a_five_digit_year_is_rejected() {
+    let result = parse_exceptions(
+        r#"
+[[exceptions]]
+rule_id = "FUNC_LOOPS_FOR"
+path = "src/control/loop.rs"
+owner = "flight-control"
+reason = "Fixed 8-iteration control loop over sensor lanes"
+expires_on = "20260-01-15"
+review = "SAFETY-1234"
+"#,
+        "2026-07-04",
+    );
+    assert!(
+        matches!(result, Err(ExceptionError::InvalidField { field: "expires_on", .. })),
+        "{result:?}"
+    );
+}
+
+#[test]
+fn iso_dates_need_two_digit_month_and_day() {
+    assert_eq!(titania_policy::parse_iso_days("2026-01-5"), None);
+    assert_eq!(titania_policy::parse_iso_days("2026-1-05"), None);
+    assert!(titania_policy::parse_iso_days("2026-01-05").is_some());
+}
