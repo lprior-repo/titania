@@ -23,6 +23,8 @@ fileGroups:
     - 'titania/template/**'
     - 'Cargo.toml'
     - 'Cargo.lock'
+    - '.cargo/**'
+    - 'rust-toolchain.toml'
     - 'rustfmt.toml'
     - '.titania/profiles/**'
   tests:
@@ -51,8 +53,7 @@ tasks:
     options:
       runInCI: true
     inputs:
-      - 'crates/**/*.rs'
-      - 'rustfmt.toml'
+      - '@group(sources)'
 
   comment-free:
     command: 'python3 scripts/dev/comment_free.py --check'
@@ -74,10 +75,7 @@ tasks:
     options:
       runInCI: true
     inputs:
-      - 'crates/**/*.rs'
-      - 'titania/template/**'
-      - 'Cargo.toml'
-      - 'Cargo.lock'
+      - '@group(sources)'
       - 'clippy.toml'
 
   clippy-all:
@@ -89,9 +87,7 @@ tasks:
     options:
       runInCI: true
     inputs:
-      - 'crates/**/*.rs'
-      - 'Cargo.toml'
-      - 'Cargo.lock'
+      - '@group(sources)'
       - 'clippy.toml'
 
   check:
@@ -101,23 +97,18 @@ tasks:
     options:
       runInCI: true
     inputs:
-      - 'crates/**/*.rs'
-      - 'Cargo.toml'
-      - 'Cargo.lock'
+      - '@group(sources)'
 
   test:
     # Lenient: tests verify behavior. No strict clippy enforcement.
-    command: 'PATH="$HOME/.local/share/mise/shims:$HOME/.moon/bin:/usr/local/bin:/usr/bin:/bin:$PATH" cargo test --frozen --workspace --all-features'
+    command: 'cargo test --frozen --workspace --all-features'
     deps: ['~:fetch-locked']
     toolchains: [rust]
     options:
       runInCI: true
     inputs:
-      - 'crates/**/*.rs'
-      - 'crates/**/Cargo.toml'
+      - '@group(sources)'
       - '@globs(tests)'
-      - 'Cargo.toml'
-      - 'Cargo.lock'
 
   build:
     command: 'cargo build --frozen --workspace --release'
@@ -126,9 +117,7 @@ tasks:
     options:
       runInCI: true
     inputs:
-      - 'crates/**/*.rs'
-      - 'Cargo.toml'
-      - 'Cargo.lock'
+      - '@group(sources)'
     outputs:
       - 'target/release/titania-check'
 
@@ -136,6 +125,7 @@ tasks:
     command: 'cargo audit'
     toolchains: [rust]
     options:
+      cache: false
       runInCI: true
     inputs:
       - 'Cargo.lock'
@@ -144,6 +134,7 @@ tasks:
     command: 'cargo deny check'
     toolchains: [rust]
     options:
+      cache: false
       runInCI: true
     inputs:
       - 'Cargo.lock'
@@ -153,6 +144,7 @@ tasks:
     command: 'cargo vet'
     toolchains: [rust]
     options:
+      cache: false
       runInCI: true
     inputs:
       - 'Cargo.lock'
@@ -220,6 +212,7 @@ tasks:
     deps: ['~:fetch-locked']
     toolchains: [rust]
     options:
+      cache: false
       runInCI: true
     inputs:
       - '@globs(sources)'
@@ -361,6 +354,7 @@ tasks:
     command: 'cargo run --frozen --quiet -p titania-check -- run-lane deny'
     deps: ['~:fetch-locked']
     options:
+      cache: false
       runInCI: true
     inputs:
       - '@globs(sources)'
@@ -376,6 +370,7 @@ tasks:
     deps: ['~:titania-compile']
     toolchains: [rust]
     options:
+      cache: false
       runInCI: true
     inputs:
       - '@globs(sources)'

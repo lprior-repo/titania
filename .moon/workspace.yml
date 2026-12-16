@@ -12,7 +12,7 @@ vcs:
   defaultBranch: main
   sync: true
 
-versionConstraint: '>=2.0.0'
+versionConstraint: '=2.6.10'
 
 # Single-project workspace: the titania Cargo workspace IS the only
 # Moon project. tasks in tasks/all.yml inherit into this project.
@@ -24,19 +24,24 @@ hasher:
   optimization: 'accuracy'
   walkStrategy: 'vcs'
 
-# bazel-remote cache hook (v1-spec §13 cache layer 2; §14): Moon
-# task-output remote caching (AC+CAS) ships unconfigured because §14
-# makes bazel-remote optional — a team cache, never a gate input: all
-# scopes pass without it, and it returns compile wall-time only. An
-# endpoint configured here would break caching on machines that cannot
-# reach it. To enable, run a bazel-remote endpoint reachable by every
-# machine sharing the cache and configure Moon remote caching against
-# it in this file, beside the local pipeline cacheLifetime below.
+experiments:
+  casOutputsCache: true
+cache:
+  unstable_sharedWorktreeCache: true
+  cas:
+    maxSize: '1gib'
+    verifyIntegrity: true
+remote:
+  host: 'grpc://127.0.0.1:9092'
+  cache:
+    instanceName: titania
+    compression: zstd
+    verifyIntegrity: true
+    localReadOnly: false
 
-# Auto-install dependencies and sync workspace state on every `moon ci`.
 pipeline:
-  installDependencies: true
-  syncWorkspace: true
+  installDependencies: false
+  syncWorkspace: false
   cacheLifetime: '7 days'
 
 telemetry: false
