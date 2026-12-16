@@ -391,3 +391,17 @@ fn records_classify_a_match_guard_replacement() {
     };
     assert_eq!(record.classify_operator(), MutantOperator::MatchGuardReplace);
 }
+
+#[test]
+fn records_classify_a_struct_field_deletion() {
+    let record = MutantRecord {
+        name: String::from("crates/pkg/src/lib.rs:1:1: delete field"),
+        package: String::from("pkg"),
+        file: String::from("crates/pkg/src/lib.rs"),
+        span: None,
+        genre: Some(String::from("StructField")),
+        replacement: None,
+        function: None,
+    };
+    assert_eq!(record.classify_operator(), MutantOperator::StructFieldDelete);
+}

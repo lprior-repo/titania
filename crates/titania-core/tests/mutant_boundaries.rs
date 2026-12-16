@@ -124,3 +124,10 @@ fn workspace_paths_read_back_as_str() {
     let text: &str = path.as_ref();
     assert_eq!(text, "src/a.rs");
 }
+
+#[test]
+fn a_receipt_lane_keeps_its_unclean_flag() {
+    let digest = titania_core::Digest::from_bytes(b"evidence");
+    let lane = titania_core::LaneReceipt::new(titania_core::Lane::Fmt, digest, false);
+    assert!(!lane.clean());
+}

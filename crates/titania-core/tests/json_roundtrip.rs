@@ -390,6 +390,7 @@ fn report_pass_constructs_and_round_trips() -> std::result::Result<(), Box<dyn s
 
     let report = Report::pass(receipt, per_lane)?;
     assert!(report.receipt().is_some());
+    assert!(report.gate_failures().is_none());
     let json = serde_json::to_string(&report)?;
     let parsed: Report = serde_json::from_str(&json)?;
     assert_eq!(report, parsed);
@@ -545,6 +546,7 @@ fn lane_failure_all_variants() -> std::result::Result<(), Box<dyn std::error::Er
         tool: "cargo-test".to_owned(),
         limit: "memory".to_owned(),
     };
+    assert!(resource.is_resource());
     let json = serde_json::to_string(&resource)?;
     let parsed: titania_core::LaneFailure = serde_json::from_str(&json)?;
     assert_eq!(resource, parsed);

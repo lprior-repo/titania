@@ -66,3 +66,12 @@ fn only_comment_lines_are_non_code() {
     let comment = titania_lanes::SourceLine::parse("// note", &mut state);
     assert!(comment.is_non_code());
 }
+
+#[test]
+fn only_a_library_load_has_a_library_path() {
+    use titania_lanes::dylint_lane::{DylintLibrarySource, DylintLoad};
+    let path = std::path::PathBuf::from("/tmp/libtitania_dylint.so");
+    let load = DylintLoad::LibraryPath { source: DylintLibrarySource::Env, path: path.clone() };
+    assert_eq!(load.lib_path(), Some(path.as_path()));
+    assert_eq!(DylintLoad::Metadata.lib_path(), None);
+}

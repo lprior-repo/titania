@@ -612,6 +612,39 @@ mod tests {
     }
 
     #[test]
+    fn ratchet_and_trend_reject_unknown_flags_as_flags() {
+        for case in [&["baseline", "ratchet", "--bogus"][..], &["trend", "--bogus"][..]] {
+            assert_eq!(
+                parse(case),
+                Err(CliError::UnknownFlag(String::from("--bogus"))),
+                "{case:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn init_exception_defaults_to_thirty_days() {
+        let parsed = parse(&[
+            "init-exception",
+            "--rule",
+            "FUNC_LOOPS_FOR",
+            "--path",
+            "src/lib.rs",
+            "--owner",
+            "lprior",
+            "--reason",
+            "legacy",
+            "--review",
+            "2027-01-01",
+        ])
+        .expect("init-exception parses");
+        let Command::InitException(options) = parsed.command else {
+            panic!("expected the init-exception command");
+        };
+        assert_eq!(options.days, 30);
+    }
+
+    #[test]
     fn filter_keeps_the_out_path() {
         let parsed =
             parse(&["filter", "report.json", "--out", "kept.json"]).expect("filter parses");
