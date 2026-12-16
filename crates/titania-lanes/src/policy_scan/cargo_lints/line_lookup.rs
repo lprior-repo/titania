@@ -43,3 +43,16 @@ fn is_table_header(line: &str) -> bool {
 fn line_number(zero_based: usize) -> u32 {
     u32::try_from(zero_based.saturating_add(1)).map_or(u32::MAX, |line| line)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::is_table_header;
+
+    #[test]
+    fn table_headers_need_single_brackets_on_both_ends() {
+        assert!(is_table_header("[lints]"));
+        assert!(!is_table_header("[[bin]]"));
+        assert!(!is_table_header("[lints"));
+        assert!(!is_table_header("lints]"));
+    }
+}

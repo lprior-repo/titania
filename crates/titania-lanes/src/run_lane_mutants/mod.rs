@@ -107,7 +107,7 @@ pub(super) fn current_unix() -> u64 {
 mod tests {
     use titania_core::{LaneOutcome, SkipReason};
 
-    use super::{current_unix, tool_unavailable_outcome};
+    use super::{available_tool_version, current_unix, tool_unavailable_outcome};
 
     #[test]
     fn tool_unavailable_outcome_records_skip_reason() {
@@ -121,5 +121,11 @@ mod tests {
     #[test]
     fn current_unix_returns_non_zero_on_real_clock() {
         assert!(current_unix() > 1_700_000_000);
+    }
+
+    #[test]
+    fn installed_cargo_mutants_meets_the_version_floor() {
+        let version = available_tool_version();
+        assert!(version.is_ok(), "{version:?}");
     }
 }

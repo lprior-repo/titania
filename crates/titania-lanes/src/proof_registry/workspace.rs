@@ -77,3 +77,16 @@ fn is_proof_candidate(entry: &std::fs::DirEntry) -> bool {
         extension.eq_ignore_ascii_case("rs") || extension.eq_ignore_ascii_case("vr")
     })
 }
+
+#[cfg(test)]
+mod tests {
+    use super::{ReadErrorKind, read_error_kind};
+
+    #[test]
+    fn missing_files_read_as_not_found_and_others_as_io() {
+        let missing = std::io::Error::from(std::io::ErrorKind::NotFound);
+        assert_eq!(read_error_kind(&missing), ReadErrorKind::NotFound);
+        let denied = std::io::Error::from(std::io::ErrorKind::PermissionDenied);
+        assert_eq!(read_error_kind(&denied), ReadErrorKind::Io);
+    }
+}

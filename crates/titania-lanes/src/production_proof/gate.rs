@@ -150,3 +150,18 @@ fn confirm(root: &Path, verified: Verified) -> Result<Verified, ProofError> {
     let live = snapshot::source(&files::open_absolute(root)?, None)?;
     if live == verified.workspace { Ok(verified) } else { Err(ProofError::Drift) }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::ScratchDirectory;
+
+    #[test]
+    fn dropping_a_scratch_directory_removes_it() {
+        let parent = tempfile::tempdir().expect("tempdir");
+        let scratch = parent.path().join("scratch");
+        std::fs::create_dir(&scratch).expect("create scratch");
+        std::fs::write(scratch.join("partial"), "x").expect("seed scratch");
+        drop(ScratchDirectory(Some(scratch.clone())));
+        assert!(!scratch.exists());
+    }
+}

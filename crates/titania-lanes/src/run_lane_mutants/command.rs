@@ -134,7 +134,10 @@ fn exit_code_from_status(status: ExitStatus) -> i32 {
 
 #[cfg(test)]
 mod tests {
-    use super::{CGROUP_MEMORY_HIGH, CGROUP_MEMORY_MAX, MUTANTS_OUTPUT_DIR, cgroup_argv};
+    use super::{
+        CGROUP_MEMORY_HIGH, CGROUP_MEMORY_MAX, MUTANTS_OUTPUT_DIR, cgroup_argv,
+        exit_code_from_status, remove_stale_output_dir,
+    };
 
     #[test]
     fn cgroup_argv_first_arg_matches_systemd_run_executable() {
@@ -186,5 +189,19 @@ mod tests {
             .get(output_idx + 1)
             .unwrap_or_else(|| panic!("--output must be followed by a directory"));
         assert_eq!(value, MUTANTS_OUTPUT_DIR);
+    }
+
+    #[test]
+    fn removing_a_missing_output_dir_is_fine() {
+        let parent = tempfile::tempdir().expect("tempdir");
+        assert!(remove_stale_output_dir(&parent.path().join("never-created")).is_ok());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_signalled_process_has_exit_code_minus_one() {
+        use std::os::unix::process::ExitStatusExt;
+        assert_eq!(exit_code_from_status(std::process::ExitStatus::from_raw(9)), -1);
+        assert_eq!(exit_code_from_status(std::process::ExitStatus::from_raw(2 << 8)), 2);
     }
 }
