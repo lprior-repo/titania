@@ -255,3 +255,53 @@ fn rule_enabled(catalog: &str, rule_id: &str) -> bool {
 fn path_display(path: &Path) -> String {
     path.display().to_string()
 }
+
+#[cfg(test)]
+mod tests {
+    use titania_core::{Finding, Lane, Location, RepairHint, RuleId, WorkspacePath};
+
+    use super::suppress_exceptions;
+
+    fn finding(rule: &str, file: &str) -> Finding {
+        let location = Location::span(WorkspacePath::new(file).expect("valid path"), 1, 1, 1, 2)
+            .expect("valid span");
+        Finding::reject(
+            Lane::AstGrep,
+            RuleId::new(rule).expect("valid rule id"),
+            location,
+            String::from("finding"),
+            RepairHint::requires_human_review(String::from("review")),
+        )
+    }
+
+    #[test]
+    fn an_exception_suppresses_only_its_rule_in_its_file() {
+        let exceptions =
+            [(RuleId::new("FUNC_UNWRAP_OR").expect("valid rule id"), String::from("src/a.rs"))];
+        let kept = suppress_exceptions(
+            vec![
+                finding("FUNC_UNWRAP_OR", "src/a.rs"),
+                finding("FUNC_UNWRAP_OR", "src/b.rs"),
+                finding("FUNC_LOOPS_FOR", "src/a.rs"),
+            ],
+            &exceptions,
+        );
+        let kept: Vec<(String, String)> = kept
+            .iter()
+            .map(|item| {
+                let file = item
+                    .location()
+                    .span_file()
+                    .map_or_else(String::new, |path| path.as_str().to_owned());
+                (item.rule_id().as_str().to_owned(), file)
+            })
+            .collect();
+        assert_eq!(
+            kept,
+            vec![
+                (String::from("FUNC_UNWRAP_OR"), String::from("src/b.rs")),
+                (String::from("FUNC_LOOPS_FOR"), String::from("src/a.rs")),
+            ]
+        );
+    }
+}
