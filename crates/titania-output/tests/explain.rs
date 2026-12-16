@@ -264,3 +264,12 @@ fn rustc_error_codes_keep_their_case_only_when_well_formed() {
     assert_eq!(explain_rule("RUSTC_E12").expect("rustc").pattern, "e12");
     assert_eq!(explain_rule("RUSTC_EABCD").expect("rustc").pattern, "eabcd");
 }
+
+#[test]
+fn explain_arc_mutex_gives_the_owned_state_repair() {
+    let entry = explain_rule("OWNERSHIP_ARC_MUTEX").expect("arc mutex rule exists");
+    assert_eq!(
+        entry.example_repair.as_deref(),
+        Some("pass `&mut State` or route mutations through a typed channel")
+    );
+}

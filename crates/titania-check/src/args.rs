@@ -593,6 +593,16 @@ mod tests {
     }
 
     #[test]
+    fn filter_keeps_the_out_path() {
+        let parsed =
+            parse(&["filter", "report.json", "--out", "kept.json"]).expect("filter parses");
+        let Command::Filter(options) = parsed.command else {
+            panic!("expected the filter command");
+        };
+        assert_eq!(options.out(), Some(&std::path::PathBuf::from("kept.json")));
+    }
+
+    #[test]
     fn run_lane_accepts_the_late_lanes() {
         let cases = [
             ("deny", Lane::Deny),

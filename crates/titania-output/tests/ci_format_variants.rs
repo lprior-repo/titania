@@ -174,6 +174,15 @@ fn html_marks_a_pass_with_the_pass_badge() {
 }
 
 #[test]
+fn html_marks_each_failing_variant_with_the_reject_badge() {
+    for variant in ["Reject", "PolicyError", "InputError"] {
+        let rendered = render_html_value(&json!({ "variant": variant }));
+        let badge = format!("<span class=\"badge reject\">{variant}</span>");
+        assert!(rendered.contains(&badge), "{rendered}");
+    }
+}
+
+#[test]
 fn verify_receipt_names_lanes_outside_the_scope() {
     let report = json!({
         "variant": "Pass",
