@@ -523,6 +523,8 @@ fn scanner_names_path_target_and_first_marker_lines() -> TestResult {
 fn audit_value_accessors_return_their_fields() {
     let obligation = Obligation::new("OB-1", "src/lib.rs", "crate::add", "verification/add.rs");
     assert_eq!(obligation.production_symbol(), "crate::add");
+    assert_eq!(obligation.production_path(), "src/lib.rs");
+    assert_eq!(obligation.id(), "OB-1");
 
     let evidence = VerifierEvidence::new("OB-1", "verus", "0.9.1", "abc123", 0);
     assert_eq!(evidence.tool(), "verus");
