@@ -82,6 +82,8 @@ fn not_a_report(role: InputRole, path: &Path, source: ReportInputError) -> Repor
 mod tests {
     use std::fs;
 
+    use std::error::Error as _;
+
     use super::{InputRole, ReportReadError, read_json, read_report, read_text};
 
     #[test]
@@ -130,5 +132,18 @@ mod tests {
             assert!(message.contains("not a Titania report"), "{message}");
             assert!(message.contains("failed to parse report JSON"), "{message}");
         });
+    }
+
+    #[test]
+    fn read_errors_expose_their_cause() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let missing = dir.path().join("absent.json");
+        let unreadable = read_text(InputRole::Baseline, &missing).expect_err("missing file");
+        assert!(unreadable.source().is_some());
+
+        let junk = dir.path().join("junk.json");
+        fs::write(&junk, "not json").expect("write");
+        let not_a_report = read_report(InputRole::Report, &junk).expect_err("junk input");
+        assert!(not_a_report.source().is_some());
     }
 }

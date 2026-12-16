@@ -510,3 +510,79 @@ fn run_prune_exceptions(options: args::PruneExceptionsOptions) -> CliDisposition
     env::current_dir()
         .map_or_else(|error| current_dir_error(&error), |root| prune_cmd::run(&root, options))
 }
+
+#[cfg(test)]
+mod tests {
+    use std::{ffi::OsString, path::PathBuf};
+
+    use super::{EXIT_PASS, home_from_env, link_if_needed, policy_scan_has_env_bypass, run};
+    use titania_core::GateScope;
+
+    fn scratch(tag: u32) -> PathBuf {
+        let root = std::env::temp_dir().join(format!("titania-main-{}-{tag}", std::process::id()));
+        drop(std::fs::remove_dir_all(&root));
+        std::fs::create_dir_all(&root).expect("create scratch dir");
+        root
+    }
+
+    #[test]
+    fn version_request_exits_cleanly() {
+        let disposition = run([OsString::from("--version")]);
+        assert_eq!(disposition.code(), EXIT_PASS);
+        assert!(disposition.stdout().is_some_and(|text| text.starts_with("titania-check ")));
+    }
+
+    #[test]
+    fn home_comes_from_the_environment() {
+        let expected = std::env::var("HOME").map(PathBuf::from).ok();
+        assert_eq!(home_from_env().ok(), expected);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn link_if_needed_repoints_a_stale_link() {
+        let root = scratch(line!());
+        let wanted = root.join("wanted");
+        let stale = root.join("stale");
+        std::fs::create_dir_all(&wanted).expect("create wanted");
+        std::fs::create_dir_all(&stale).expect("create stale");
+        let link = root.join("link");
+        std::os::unix::fs::symlink(&stale, &link).expect("create stale link");
+        let result = link_if_needed(&wanted, &link);
+        let pointed = std::fs::read_link(&link).ok();
+        drop(std::fs::remove_dir_all(&root));
+        assert!(result.is_ok(), "{result:?}");
+        assert_eq!(pointed, Some(wanted));
+    }
+
+    #[test]
+    fn link_if_needed_refuses_a_real_directory() {
+        let root = scratch(line!());
+        let target = root.join("target-dir");
+        let link = root.join("real-dir");
+        std::fs::create_dir_all(&target).expect("create target");
+        std::fs::create_dir_all(&link).expect("create real dir");
+        let result = link_if_needed(&target, &link);
+        drop(std::fs::remove_dir_all(&root));
+        assert_eq!(result.map_err(|error| error.kind()), Err(std::io::ErrorKind::AlreadyExists));
+    }
+
+    #[test]
+    fn either_bypass_marker_counts_as_an_env_bypass() {
+        let root = scratch(line!());
+        let out = root.join(".titania").join("out").join(GateScope::Edit.name());
+        std::fs::create_dir_all(&out).expect("create out dir");
+        let artifact = out.join("policy-scan.json");
+        assert!(!policy_scan_has_env_bypass(&root, GateScope::Edit));
+        std::fs::write(&artifact, "BYPASS_ENV_RUSTUP_HOME").expect("write artifact");
+        let rustup_only = policy_scan_has_env_bypass(&root, GateScope::Edit);
+        std::fs::write(&artifact, "BYPASS_ENV_CARGO_HOME").expect("write artifact");
+        let cargo_only = policy_scan_has_env_bypass(&root, GateScope::Edit);
+        std::fs::write(&artifact, "{}").expect("write artifact");
+        let neither = policy_scan_has_env_bypass(&root, GateScope::Edit);
+        drop(std::fs::remove_dir_all(&root));
+        assert!(rustup_only);
+        assert!(cargo_only);
+        assert!(!neither);
+    }
+}

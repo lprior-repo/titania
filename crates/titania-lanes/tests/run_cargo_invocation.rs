@@ -79,3 +79,55 @@ fn rejection_names_offending_token() -> TestResult {
     assert!(message.contains("cap"), "rejection must state the ceiling consequence: {message}",);
     Ok(())
 }
+
+#[test]
+fn joined_severity_and_location_flags_are_rejected() {
+    let joined = [
+        "-Aclippy::all",
+        "--allow=warnings",
+        "-Wunused",
+        "--warn=unused",
+        "--config=build.rustflags=[]",
+        "-Zunstable-options",
+        "--manifest-path=other/Cargo.toml",
+        "--target-dir=/tmp/elsewhere",
+    ];
+    for flag in joined {
+        assert_eq!(
+            validate_extra_args(&args(&["--all-targets", flag])),
+            Err(InvocationError::CapLints { arg: flag.to_owned() }),
+            "{flag}"
+        );
+    }
+    assert_eq!(validate_extra_args(&args(&["--all-targets", "--locked"])), Ok(()));
+}
+
+#[test]
+fn each_lint_or_target_override_is_rejected_on_its_own() {
+    let cases = [
+        "-A",
+        "--allow",
+        "-W",
+        "--warn",
+        "--config",
+        "-Z",
+        "--manifest-path",
+        "--target-dir",
+        "-Adead_code",
+        "--allow=dead_code",
+        "-Wdead_code",
+        "--warn=dead_code",
+        "--config=build.rustflags",
+        "-Zunstable-options",
+        "--manifest-path=other/Cargo.toml",
+        "--target-dir=/tmp/elsewhere",
+    ];
+    for case in cases {
+        assert_eq!(
+            validate_extra_args(&args(&[case])),
+            Err(InvocationError::CapLints { arg: case.to_owned() }),
+            "{case}"
+        );
+    }
+    assert_eq!(validate_extra_args(&args(&["--all-targets"])), Ok(()));
+}

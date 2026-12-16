@@ -166,3 +166,32 @@ fn map_spawn_error(error: io::Error) -> MoonSpawnError {
         MoonSpawnError::Failed(error)
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::{HermeticEnv, MAX_TIMEOUT_SECS};
+
+    #[test]
+    fn hermetic_env_is_complete_only_with_both_homes() {
+        let root = std::env::temp_dir().join(format!(
+            "titania-hermetic-{}-{}",
+            std::process::id(),
+            line!()
+        ));
+        drop(std::fs::remove_dir_all(&root));
+        let hermetic = root.join(".titania").join("hermetic");
+        std::fs::create_dir_all(&root).expect("create root");
+        assert!(!HermeticEnv::detect(&root).is_complete());
+        std::fs::create_dir_all(hermetic.join("cargo-home")).expect("create cargo home");
+        assert!(!HermeticEnv::detect(&root).is_complete());
+        std::fs::create_dir_all(hermetic.join("rustup-home")).expect("create rustup home");
+        let complete = HermeticEnv::detect(&root).is_complete();
+        drop(std::fs::remove_dir_all(&root));
+        assert!(complete);
+    }
+
+    #[test]
+    fn moon_timeout_cap_is_one_day() {
+        assert_eq!(MAX_TIMEOUT_SECS, 86_400);
+    }
+}

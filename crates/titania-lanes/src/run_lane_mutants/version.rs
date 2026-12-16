@@ -60,7 +60,7 @@ fn detect_systemd_run() -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::{major_meets_floor, parse_cargo_mutants_major};
+    use super::{detect_cargo_mutants_version, major_meets_floor, parse_cargo_mutants_major};
 
     #[test]
     fn parse_major_extracts_27_from_cargo_mutants_27_line() {
@@ -101,5 +101,17 @@ mod tests {
     fn major_meets_floor_rejects_below_floor() {
         assert!(!major_meets_floor(24));
         assert!(!major_meets_floor(0));
+    }
+
+    #[test]
+    fn detected_version_matches_the_installed_tool() {
+        let host = std::process::Command::new("cargo")
+            .args(["mutants", "--version"])
+            .output()
+            .ok()
+            .filter(|output| output.status.success())
+            .and_then(|output| String::from_utf8(output.stdout).ok())
+            .map(|text| text.trim().to_owned());
+        assert_eq!(detect_cargo_mutants_version(), host);
     }
 }

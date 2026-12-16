@@ -149,7 +149,7 @@ fn normalize_clippy_output(
 
 #[cfg(test)]
 mod tests {
-    use super::{CargoLane, RunCargoError, normalize_clippy_output, run_lane};
+    use super::{CargoLane, RunCargoError, normalize_clippy_output, run_lane, usage_message};
     use crate::{command::mock_output, discover::try_from_path};
     use std::error::Error;
     use titania_core::{LaneOutcome, Location, TargetProject};
@@ -284,5 +284,27 @@ mod tests {
             "zero exit + clean JSON should yield Clean, got {outcome:?}"
         );
         Ok(())
+    }
+
+    #[test]
+    fn cargo_lane_names_parse_exactly_and_map_to_tools() {
+        let lanes = [
+            ("fmt", "cargo-fmt"),
+            ("compile", "cargo-check"),
+            ("clippy", "cargo-clippy"),
+            ("test", "cargo-test"),
+            ("build", "cargo-build"),
+        ];
+        for (name, tool) in lanes {
+            let lane = CargoLane::parse(name).expect("known lane parses");
+            assert_eq!(lane.tool_name(), tool);
+        }
+        assert!(CargoLane::parse(" fmt").is_err());
+        assert!(CargoLane::parse("deny").is_err());
+    }
+
+    #[test]
+    fn usage_message_lists_the_cargo_lanes() {
+        assert_eq!(usage_message(), "usage: run-lane <fmt|compile|clippy|test|build>");
     }
 }

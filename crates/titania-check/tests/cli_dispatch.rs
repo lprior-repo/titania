@@ -1240,3 +1240,46 @@ fn every_help_listed_subcommand_accepts_help_flag() {
     ];
     invocations.iter().for_each(|args| assert_exact_help(args));
 }
+
+#[cfg(unix)]
+fn check_with_bypass_artifact(hermetic: bool) -> String {
+    use std::os::unix::fs::PermissionsExt;
+
+    let workspace = tempfile::tempdir().expect("tempdir must be created");
+    if hermetic {
+        for home in ["cargo-home", "rustup-home"] {
+            fs::create_dir_all(workspace.path().join(".titania").join("hermetic").join(home))
+                .expect("create hermetic home");
+        }
+    }
+    let stub = workspace.path().join("moon-stub.sh");
+    fs::write(
+        &stub,
+        "#!/bin/sh\nmkdir -p .titania/out/edit\nprintf BYPASS_ENV_RUSTUP_HOME > .titania/out/edit/policy-scan.json\n",
+    )
+    .expect("write moon stub");
+    fs::set_permissions(&stub, fs::Permissions::from_mode(0o755)).expect("make stub executable");
+    let output = Command::new(binary())
+        .current_dir(workspace.path())
+        .args(["--scope", "edit"])
+        .env("TITANIA_MOON_BIN", &stub)
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .output()
+        .expect("failed to spawn titania-check");
+    String::from_utf8_lossy(&output.stderr).into_owned()
+}
+
+#[cfg(unix)]
+#[test]
+fn check_hints_at_setup_hermetic_when_policy_scan_saw_an_env_bypass() {
+    let stderr = check_with_bypass_artifact(false);
+    assert!(stderr.contains("titania-check setup-hermetic"), "stderr: {stderr}");
+}
+
+#[cfg(unix)]
+#[test]
+fn check_skips_the_hermetic_hint_when_hermetic_homes_exist() {
+    let stderr = check_with_bypass_artifact(true);
+    assert!(!stderr.contains("titania-check setup-hermetic"), "stderr: {stderr}");
+}

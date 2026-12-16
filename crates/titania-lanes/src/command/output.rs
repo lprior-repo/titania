@@ -77,3 +77,18 @@ fn into_result_inner(output: CommandOutput) -> Result<CommandOutput, LaneError> 
         Err(LaneError::NonZeroExit { program: output.program, code, stderr })
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use crate::command::mock_output;
+
+    #[test]
+    fn accessors_return_the_captured_streams() {
+        let output = mock_output(0, b"out bytes", b"err bytes").expect("mock output");
+        assert_eq!(output.stdout(), b"out bytes");
+        assert_eq!(output.stderr(), b"err bytes");
+        assert_eq!(output.into_stderr(), b"err bytes".to_vec());
+        let output = mock_output(1, b"more out", b"more err").expect("mock output");
+        assert_eq!(output.into_stdout(), b"more out".to_vec());
+    }
+}

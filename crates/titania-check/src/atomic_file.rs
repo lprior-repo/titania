@@ -52,7 +52,7 @@ fn copy_permissions(target: &Path, temp: &Path) -> io::Result<()> {
 mod tests {
     use std::fs;
 
-    use super::write_atomically;
+    use super::{discard_temp, write_atomically};
 
     fn entries(dir: &std::path::Path) -> Vec<String> {
         let mut names: Vec<String> = fs::read_dir(dir)
@@ -96,5 +96,23 @@ mod tests {
     #[test]
     fn a_path_without_file_name_is_refused() {
         assert!(write_atomically(std::path::Path::new("/"), "x").is_err());
+    }
+
+    #[test]
+    fn discarding_a_missing_temp_file_keeps_the_original_error() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let missing = dir.path().join(".never-written.tmp");
+        let error = discard_temp(&missing, std::io::Error::other("rename failed"));
+        assert_eq!(error.to_string(), "rename failed");
+    }
+
+    #[test]
+    fn a_temp_file_that_cannot_be_removed_is_reported_with_the_error() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let stuck = dir.path().join(".stuck.tmp");
+        fs::create_dir(&stuck).expect("dir in place of temp file");
+        let error = discard_temp(&stuck, std::io::Error::other("rename failed"));
+        let message = error.to_string();
+        assert!(message.starts_with("rename failed; removing temporary file "), "{message}");
     }
 }

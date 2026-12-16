@@ -143,3 +143,33 @@ fn is_bad_segment(file: &str) -> bool {
 fn is_bad_leaf(file: &str) -> bool {
     matches!(file, "target" | ".git" | ".jj" | ".beads" | ".evidence" | ".cargo_temp")
 }
+
+#[cfg(test)]
+mod tests {
+    use super::{brace_delta, is_excluded_source_path, walk_rs_files};
+
+    #[test]
+    fn closing_braces_count_down() {
+        assert_eq!(brace_delta("{}}"), -1);
+        assert_eq!(brace_delta("fn f() {"), 1);
+    }
+
+    #[test]
+    fn excluded_paths_match_by_prefix_segment_or_leaf() {
+        assert!(is_excluded_source_path("target/debug/build.rs"));
+        assert!(is_excluded_source_path("crates/a/target/debug/build.rs"));
+        assert!(is_excluded_source_path(".git"));
+        assert!(!is_excluded_source_path("crates/a/src/lib.rs"));
+    }
+
+    #[test]
+    fn walking_a_missing_directory_finds_nothing() {
+        let missing = std::env::temp_dir().join(format!(
+            "titania-helpers-missing-{}-{}",
+            std::process::id(),
+            line!()
+        ));
+        let files = walk_rs_files(&missing).expect("a missing directory is not an error");
+        assert!(files.is_empty());
+    }
+}

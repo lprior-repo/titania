@@ -881,3 +881,76 @@ fn push_alias_once(mut acc: Vec<String>, alias: &String) -> Vec<String> {
     }
     acc
 }
+
+#[cfg(test)]
+mod tests {
+    use super::{
+        MatchSite, crate_root_aliases, grouped_import_sites, infra_use_sites, merge_sites,
+        sites_overlap, tokio_task_sites, visibility_prefix_allows_use,
+    };
+
+    const fn site(start_byte: usize, end_byte: usize) -> MatchSite {
+        MatchSite { start_byte, end_byte }
+    }
+
+    #[test]
+    fn touching_sites_do_not_overlap_in_either_order() {
+        assert!(!sites_overlap(site(0, 3), site(3, 5)));
+        assert!(!sites_overlap(site(3, 5), site(0, 3)));
+        assert!(sites_overlap(site(0, 4), site(3, 5)));
+        assert!(sites_overlap(site(3, 5), site(0, 4)));
+        assert_eq!(merge_sites(vec![site(3, 5), site(0, 3)]), vec![site(0, 3), site(3, 5)]);
+    }
+
+    #[test]
+    fn use_crate_heads_are_found_with_and_without_a_leading_root() {
+        assert_eq!(infra_use_sites("use tokio::task;", &["tokio"]), vec![site(0, 11)]);
+        assert_eq!(infra_use_sites("use ::tokio::task;", &["tokio"]), vec![site(0, 13)]);
+        assert!(infra_use_sites("fn tokio::task;", &["tokio"]).is_empty());
+        assert!(infra_use_sites("use ::{tokio::task};", &["tokio"]).is_empty());
+        assert!(infra_use_sites("use other::task;", &["tokio"]).is_empty());
+        assert!(infra_use_sites("use ::other::task;", &["tokio"]).is_empty());
+        assert!(infra_use_sites("fn ::tokio::task;", &["tokio"]).is_empty());
+    }
+
+    #[test]
+    fn task_path_right_after_a_bare_task_import_is_still_reported() {
+        let code = "use tokio::task;tokio::task::spawn(f);";
+        assert_eq!(tokio_task_sites(code), vec![site(16, 27)]);
+    }
+
+    #[test]
+    fn crate_aliases_come_from_plain_and_grouped_self_renames() {
+        assert_eq!(crate_root_aliases("use tokio as rt;", "tokio"), vec!["rt"]);
+        assert_eq!(crate_root_aliases("use tokio::{self as rt};", "tokio"), vec!["rt"]);
+        assert_eq!(
+            crate_root_aliases("use tokio as rt;\nuse rt::{self as io};", "tokio"),
+            vec!["rt", "io"]
+        );
+    }
+
+    #[test]
+    fn malformed_or_member_renames_are_not_crate_aliases() {
+        assert!(crate_root_aliases("use tokio::{runtime as rt};", "tokio").is_empty());
+        assert!(crate_root_aliases("use tokio:{self as rt};", "tokio").is_empty());
+        assert!(crate_root_aliases("use tokio foo rt;", "tokio").is_empty());
+        assert!(crate_root_aliases("use tokio::{self::x as rt};", "tokio").is_empty());
+    }
+
+    #[test]
+    fn grouped_imports_need_the_same_prefix_path() {
+        assert!(!grouped_import_sites("use std::{fs::File};", "std", &["fs::File"]).is_empty());
+        assert!(grouped_import_sites("use other::{fs::File};", "std", &["fs::File"]).is_empty());
+        assert!(grouped_import_sites("use std::io::{fs::File};", "std", &["fs::File"]).is_empty());
+    }
+
+    #[test]
+    fn a_use_may_follow_each_statement_boundary_or_visibility() {
+        for prefix in ["", "pub", "pub(crate)", "let x = 1;", "mod a {", "}"] {
+            assert!(visibility_prefix_allows_use(prefix), "{prefix:?}");
+        }
+        for prefix in ["fn", "pub(crate", "let x ="] {
+            assert!(!visibility_prefix_allows_use(prefix), "{prefix:?}");
+        }
+    }
+}

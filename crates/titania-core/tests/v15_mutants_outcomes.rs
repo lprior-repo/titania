@@ -320,3 +320,88 @@ fn serde_round_trip_preserves_records() {
     let back: MutantsRecords = serde_json::from_str(&json).expect("round-trip must succeed");
     assert_eq!(back, records);
 }
+
+fn binary_record(name: &str) -> MutantRecord {
+    MutantRecord {
+        name: name.to_owned(),
+        package: String::from("pkg"),
+        file: String::from("src/lib.rs"),
+        span: None,
+        genre: Some(String::from("BinaryOperator")),
+        replacement: None,
+        function: None,
+    }
+}
+
+#[test]
+fn records_classify_relational_and_bitwise_replacements() {
+    assert_eq!(
+        binary_record("replace < with <= in f").classify_operator(),
+        MutantOperator::RelationalReplace
+    );
+    assert_eq!(
+        binary_record("replace >= with < in f").classify_operator(),
+        MutantOperator::RelationalReplace
+    );
+    assert_eq!(
+        binary_record("replace & with | in f").classify_operator(),
+        MutantOperator::BitwiseOpFlip
+    );
+    assert_eq!(
+        binary_record("replace << with >> in f").classify_operator(),
+        MutantOperator::BitwiseOpFlip
+    );
+    assert_eq!(
+        binary_record("replace + with - in f").classify_operator(),
+        MutantOperator::ArithmeticOpFlip
+    );
+}
+
+#[test]
+fn records_into_inner_returns_every_record() {
+    let records = MutantsRecords(vec![binary_record("replace + with - in f")]);
+    assert_eq!(records.clone().into_inner(), records.as_slice().to_vec());
+    assert_eq!(records.into_inner().len(), 1);
+}
+
+#[test]
+fn records_classify_a_match_arm_deletion() {
+    let record = MutantRecord {
+        name: String::from("crates/pkg/src/lib.rs:1:1: delete match arm"),
+        package: String::from("pkg"),
+        file: String::from("crates/pkg/src/lib.rs"),
+        span: None,
+        genre: Some(String::from("MatchArm")),
+        replacement: None,
+        function: None,
+    };
+    assert_eq!(record.classify_operator(), MutantOperator::MatchArmDelete);
+}
+
+#[test]
+fn records_classify_a_match_guard_replacement() {
+    let record = MutantRecord {
+        name: String::from("crates/pkg/src/lib.rs:1:1: replace match guard"),
+        package: String::from("pkg"),
+        file: String::from("crates/pkg/src/lib.rs"),
+        span: None,
+        genre: Some(String::from("MatchArmGuard")),
+        replacement: None,
+        function: None,
+    };
+    assert_eq!(record.classify_operator(), MutantOperator::MatchGuardReplace);
+}
+
+#[test]
+fn records_classify_a_struct_field_deletion() {
+    let record = MutantRecord {
+        name: String::from("crates/pkg/src/lib.rs:1:1: delete field"),
+        package: String::from("pkg"),
+        file: String::from("crates/pkg/src/lib.rs"),
+        span: None,
+        genre: Some(String::from("StructField")),
+        replacement: None,
+        function: None,
+    };
+    assert_eq!(record.classify_operator(), MutantOperator::StructFieldDelete);
+}

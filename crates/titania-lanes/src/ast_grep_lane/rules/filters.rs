@@ -212,3 +212,15 @@ mod crate_root_tests {
             .for_each(|path| assert!(applies(ALLOW, path, known), "{path}"));
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::is_rule_ignored;
+
+    #[test]
+    fn only_wildcard_imports_under_verus_are_ignored() {
+        assert!(is_rule_ignored("FUNC_WILDCARD_IMPORT", "verification/verus/receipt_schema.rs"));
+        assert!(!is_rule_ignored("FUNC_UNWRAP_OR", "verification/verus/receipt_schema.rs"));
+        assert!(!is_rule_ignored("FUNC_WILDCARD_IMPORT", "src/lib.rs"));
+    }
+}

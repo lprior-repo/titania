@@ -115,7 +115,12 @@ fn build_survivor_from_record(raw: &MutantRecord) -> Result<NewSurvivor, Mutants
 
 #[cfg(test)]
 mod tests {
-    use super::{super::current_unix, build_new_survivors};
+    use titania_core::MutantRecord;
+
+    use super::{
+        super::{current_unix, error::MutantsLaneError},
+        build_new_survivors, classify_survivor_from_records,
+    };
 
     #[test]
     fn build_new_survivors_skips_when_no_survivor_names() {
@@ -142,6 +147,31 @@ mod tests {
         assert!(
             result.is_err(),
             "missing artifact must surface typed infra failure, never silently coerce"
+        );
+    }
+
+    fn spanless_record(name: &str) -> MutantRecord {
+        MutantRecord {
+            name: name.to_owned(),
+            package: String::from("titania-core"),
+            file: String::from("src/lib.rs"),
+            span: None,
+            genre: Some(String::from("BinaryOperator")),
+            replacement: None,
+            function: None,
+        }
+    }
+
+    #[test]
+    fn classify_survivor_uses_the_record_with_the_matching_name() {
+        let records = [
+            spanless_record("src/lib.rs:1:5: replace a"),
+            spanless_record("src/lib.rs:9:5: replace b"),
+        ];
+        let result = classify_survivor_from_records("src/lib.rs:9:5: replace b", &records, None, 0);
+        assert!(
+            matches!(&result, Err(MutantsLaneError::SpanMissing { name }) if &**name == "src/lib.rs:9:5: replace b"),
+            "{result:?}"
         );
     }
 }

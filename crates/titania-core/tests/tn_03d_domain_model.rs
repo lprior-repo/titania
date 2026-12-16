@@ -789,3 +789,92 @@ fn finding_effect_serde_round_trip() {
         assert_eq!(*e, back);
     }
 }
+
+#[test]
+fn report_accessors_follow_the_variant() {
+    let pass = Report::pass(make_quality_receipt().unwrap(), make_edit_per_lane_skipped()).unwrap();
+    let reject = Report::reject(
+        GateScope::Release,
+        Box::new([make_valid_finding()]),
+        Box::new([]),
+        make_edit_per_lane_skipped(),
+    )
+    .unwrap();
+    let policy = Report::policy_error(Box::new([PolicyDiagnostic {
+        message: "bad policy".to_string(),
+        file: None,
+        severity: DiagnosticSeverity::Error,
+    }]));
+    let input = Report::input_error(Box::new([InputDiagnostic {
+        message: "missing workspace".to_string(),
+        tool: Some("cargo".to_string()),
+        severity: DiagnosticSeverity::Error,
+    }]));
+
+    let flags = |report: &Report| {
+        [report.is_pass(), report.is_reject(), report.is_policy_error(), report.is_input_error()]
+    };
+    assert_eq!(flags(&pass), [true, false, false, false]);
+    assert_eq!(flags(&reject), [false, true, false, false]);
+    assert_eq!(flags(&policy), [false, false, true, false]);
+    assert_eq!(flags(&input), [false, false, false, true]);
+
+    assert_eq!(pass.per_lane().map(<[_]>::len), Some(make_edit_per_lane_skipped().len()));
+    assert_eq!(reject.per_lane().map(<[_]>::len), Some(make_edit_per_lane_skipped().len()));
+    assert!(policy.per_lane().is_none());
+    assert!(input.per_lane().is_none());
+
+    assert_eq!(policy.policy_diagnostics().map(|d| d[0].message.as_str()), Some("bad policy"));
+    assert!(pass.policy_diagnostics().is_none());
+    assert!(input.policy_diagnostics().is_none());
+
+    assert_eq!(input.input_diagnostics().map(|d| d[0].message.as_str()), Some("missing workspace"));
+    assert!(pass.input_diagnostics().is_none());
+    assert!(policy.input_diagnostics().is_none());
+}
+
+#[test]
+fn diagnostic_severity_predicates_follow_the_severity() {
+    let policy_warning =
+        PolicyDiagnostic::new(String::from("warn"), None, DiagnosticSeverity::Warning);
+    let policy_error = PolicyDiagnostic::new(String::from("err"), None, DiagnosticSeverity::Error);
+    assert!(policy_warning.is_warning());
+    assert!(!policy_warning.is_error());
+    assert!(!policy_error.is_warning());
+    assert!(policy_error.is_error());
+
+    let input_warning =
+        InputDiagnostic::new(String::from("warn"), None, DiagnosticSeverity::Warning);
+    let input_error = InputDiagnostic::new(String::from("err"), None, DiagnosticSeverity::Error);
+    assert!(input_warning.is_warning());
+    assert!(!input_warning.is_error());
+    assert!(!input_error.is_warning());
+    assert!(input_error.is_error());
+}
+
+#[test]
+fn lane_outcome_predicates_name_exactly_one_variant() {
+    let clean = LaneOutcome::Clean { evidence: make_valid_evidence() };
+    let findings = LaneOutcome::Findings { findings: Box::new([]) };
+    let failed = LaneOutcome::Failed {
+        failure: LaneFailure::Infra { tool: "dylint".to_string(), reason: "gone".to_string() },
+    };
+    let skipped = LaneOutcome::Skipped { reason: SkipReason::NotApplicable };
+    let flags =
+        |outcome: &LaneOutcome| (outcome.is_findings(), outcome.is_failed(), outcome.is_skipped());
+    assert_eq!(flags(&clean), (false, false, false));
+    assert_eq!(flags(&findings), (true, false, false));
+    assert_eq!(flags(&failed), (false, true, false));
+    assert_eq!(flags(&skipped), (false, false, true));
+}
+
+#[test]
+fn embedded_command_evidence_reports_its_mode() {
+    let embedded =
+        CommandEvidence::embedded("ast-grep".to_string(), Box::new(["ast-grep".to_string()]))
+            .expect("argv0 matches");
+    assert_eq!(format!("{:?}", embedded.mode()), "Some(Embedded)");
+    let child = CommandEvidence::new("cargo".to_string(), Box::new(["cargo".to_string()]))
+        .expect("argv0 matches");
+    assert!(child.mode().is_none());
+}

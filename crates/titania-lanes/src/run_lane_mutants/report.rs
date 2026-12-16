@@ -123,7 +123,10 @@ pub(super) fn validate_report_exit(report: &MutantsReport) -> Result<(), Mutants
 mod tests {
     use titania_core::{MutantOutcomeEntry, MutantScenarioData, OutcomeScenario, OutcomeSummary};
 
-    use super::{parse_survivor_names, survivor_name_from_entry, validate_reported_missed_count};
+    use super::{
+        MutantsReport, parse_survivor_names, survivor_name_from_entry, validate_report_exit,
+        validate_reported_missed_count,
+    };
 
     fn entry_with_scenario(name: &str, summary: OutcomeSummary) -> MutantOutcomeEntry {
         MutantOutcomeEntry {
@@ -218,5 +221,21 @@ mod tests {
         .unwrap_or_else(|error| panic!("parse must succeed: {error}"));
         let result = validate_reported_missed_count(&outcomes, 1, "fake/outcomes.json");
         assert!(result.is_err(), "aggregate mismatch must surface typed error");
+    }
+
+    #[test]
+    fn report_exit_two_is_accepted_only_with_survivors() {
+        let with_survivors = MutantsReport {
+            survivor_names: vec![String::from("src/lib.rs:1:5: replace foo")],
+            exit_code: 2,
+        };
+        assert!(validate_report_exit(&with_survivors).is_ok());
+        let without_survivors = MutantsReport { survivor_names: Vec::new(), exit_code: 2 };
+        assert!(validate_report_exit(&without_survivors).is_err());
+        let timeout_with_survivors = MutantsReport {
+            survivor_names: vec![String::from("src/lib.rs:1:5: replace foo")],
+            exit_code: 3,
+        };
+        assert!(validate_report_exit(&timeout_with_survivors).is_err());
     }
 }

@@ -109,6 +109,23 @@ fn matches_required_entry(path: &[u8], authority: RegistryAuthority, required: &
     path == required && authority == RegistryAuthority::Production
 }
 
+#[cfg(test)]
+mod tests {
+    use super::{RegistryAuthority, matches_required_entry};
+
+    #[test]
+    fn required_entry_needs_matching_path_and_production_authority() {
+        let required = b"verification/verus/receipt_schema.rs";
+        assert!(matches_required_entry(required, RegistryAuthority::Production, required));
+        assert!(!matches_required_entry(required, RegistryAuthority::SmokeFixture, required));
+        assert!(!matches_required_entry(
+            b"verification/verus/other.rs",
+            RegistryAuthority::Production,
+            required
+        ));
+    }
+}
+
 #[cfg(kani)]
 mod kani_proofs {
     use super::{RegistryAuthority, matches_required_entry};

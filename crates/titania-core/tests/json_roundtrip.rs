@@ -389,6 +389,8 @@ fn report_pass_constructs_and_round_trips() -> std::result::Result<(), Box<dyn s
         .collect::<Result<Box<[_]>, Box<dyn std::error::Error>>>()?;
 
     let report = Report::pass(receipt, per_lane)?;
+    assert!(report.receipt().is_some());
+    assert!(report.gate_failures().is_none());
     let json = serde_json::to_string(&report)?;
     let parsed: Report = serde_json::from_str(&json)?;
     assert_eq!(report, parsed);
@@ -426,6 +428,7 @@ fn report_reject_constructs_and_round_trips() -> std::result::Result<(), Box<dyn
     let report =
         Report::reject(titania_core::GateScope::Release, code_findings, gate_failures, per_lane)?;
     assert!(report.is_reject());
+    assert!(report.receipt().is_none());
     assert_eq!(report.reject_kind(), Some(titania_core::RejectKind::CodeOnly));
 
     let json = serde_json::to_string(&report)?;
@@ -533,6 +536,8 @@ fn lane_failure_all_variants() -> std::result::Result<(), Box<dyn std::error::Er
         tool: "cargo-clippy".to_owned(),
         termination: ProcessTermination::Exited { code: 1 },
     };
+    assert!(!tool_fail.is_infra());
+    assert!(!tool_fail.is_resource());
     let json = serde_json::to_string(&tool_fail)?;
     let parsed: titania_core::LaneFailure = serde_json::from_str(&json)?;
     assert_eq!(tool_fail, parsed);
@@ -541,6 +546,7 @@ fn lane_failure_all_variants() -> std::result::Result<(), Box<dyn std::error::Er
         tool: "cargo-test".to_owned(),
         limit: "memory".to_owned(),
     };
+    assert!(resource.is_resource());
     let json = serde_json::to_string(&resource)?;
     let parsed: titania_core::LaneFailure = serde_json::from_str(&json)?;
     assert_eq!(resource, parsed);
@@ -881,4 +887,26 @@ fn json_roundtrip_rejects_invalid() {
         err.contains("line") || err.contains("span") || err.contains("col"),
         "error should reference span coordinates: {err}"
     );
+}
+
+#[test]
+fn finding_effect_predicates_follow_the_effect() {
+    let informational = r#"{"lane":"AstGrep","rule_id":"FUNC_WILDCARD_IMPORT","location":{"Span":{"file":"src/lib.rs","line_start":1,"col_start":0,"line_end":1,"col_end":24}},"message":"note","repair":"None","effect":"Informational"}"#;
+    let parsed: Finding = serde_json::from_str(informational).unwrap();
+    assert!(!parsed.is_reject());
+    let reject: Finding =
+        serde_json::from_str(&informational.replace("\"Informational\"", "\"Reject\"")).unwrap();
+    assert!(reject.is_reject());
+    assert!(!reject.is_informational());
+}
+
+#[test]
+fn a_patch_repair_counts_as_auto_repair() {
+    let rule = RuleId::new("FUNC_LOOPS_FOR").unwrap();
+    let file = WorkspacePath::new("src/parser.rs").unwrap();
+    let range = titania_core::TextRange::new(1, 4).unwrap();
+    let location = Location::span(file, 42, 5, 42, 30).unwrap();
+    let repair = RepairHint::patch("src/parser.rs".to_owned(), range, "x".to_owned());
+    let finding = Finding::reject(Lane::AstGrep, rule, location, "loop".to_owned(), repair);
+    assert!(finding.has_auto_repair());
 }

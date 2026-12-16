@@ -108,3 +108,26 @@ fn render_codeclimate_value(value: &Value) -> Result<String, RenderValueError> {
     let issues = titania_output::codeclimate::build_codeclimate_issues(value);
     serde_json::to_string_pretty(&issues).map_err(RenderValueError::CodeClimate)
 }
+
+#[cfg(test)]
+mod tests {
+    use std::error::Error as _;
+
+    use super::RenderValueError;
+
+    fn json_error() -> serde_json::Error {
+        serde_json::from_str::<serde_json::Value>("{").expect_err("truncated JSON fails")
+    }
+
+    #[test]
+    fn render_value_error_names_its_target_and_keeps_its_cause() {
+        let error = RenderValueError::CodeClimate(json_error());
+        assert!(
+            error.to_string().starts_with("InternalError: cannot serialize CodeClimate JSON: "),
+            "{error}"
+        );
+        assert!(error.source().is_some());
+        let sarif = RenderValueError::Sarif(json_error());
+        assert!(sarif.to_string().starts_with("InternalError: cannot serialize SARIF: "));
+    }
+}

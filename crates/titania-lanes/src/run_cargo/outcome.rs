@@ -122,3 +122,19 @@ fn span_location(path: &WorkspacePath, finding: &Finding) -> Location {
     };
     location
 }
+
+#[cfg(test)]
+mod tests {
+    use titania_core::{Location, RuleId, WorkspacePath};
+
+    use super::finding_location;
+    use crate::Finding;
+
+    #[test]
+    fn a_finding_on_line_zero_points_at_the_manifest() {
+        let rule = RuleId::new("CLIPPY_UNWRAP_USED").expect("rule id is valid");
+        let finding = Finding::new(rule, "Cargo.toml", 0, "lint");
+        let path = WorkspacePath::new("Cargo.toml").expect("path is valid");
+        assert_eq!(finding_location(&finding), Location::manifest(path));
+    }
+}

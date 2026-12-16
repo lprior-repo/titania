@@ -124,3 +124,42 @@ pub(super) enum PolicyRunError {
 fn belongs_to_target_workspace(parent: &Path, root: &Path, path: &Path) -> bool {
     parent == root || !is_workspace_boundary(path)
 }
+
+#[cfg(test)]
+mod tests {
+    use std::path::{Path, PathBuf};
+
+    use super::collect_manifest_paths;
+
+    fn write(root: &Path, relative: &str, content: &str) {
+        let path = root.join(relative);
+        let parent = path.parent().expect("file has a parent");
+        std::fs::create_dir_all(parent).expect("create parent");
+        std::fs::write(path, content).expect("write file");
+    }
+
+    #[test]
+    fn manifest_walk_keeps_member_manifests_and_stops_at_boundaries() {
+        let root = std::env::temp_dir().join(format!(
+            "titania-policy-walk-{}-{}",
+            std::process::id(),
+            line!()
+        ));
+        drop(std::fs::remove_dir_all(&root));
+        write(&root, "Cargo.toml", "[workspace]\nmembers = [\"crates/a\"]\n");
+        write(&root, "notes.txt", "not a manifest");
+        write(&root, "crates/a/Cargo.toml", "[package]\nname = \"a\"\n");
+        write(&root, "crates/a/src/lib.rs", "");
+        write(&root, "target/debug/Cargo.toml", "[package]\nname = \"skipped\"\n");
+        write(&root, "nested/Cargo.toml", "[workspace]\n");
+        write(&root, "nested/inner/Cargo.toml", "[package]\nname = \"inner\"\n");
+
+        let manifests = collect_manifest_paths(&root).expect("walk succeeds");
+        drop(std::fs::remove_dir_all(&root));
+
+        assert_eq!(
+            manifests,
+            vec![PathBuf::from("Cargo.toml"), PathBuf::from("crates/a/Cargo.toml")]
+        );
+    }
+}

@@ -482,8 +482,9 @@ mod tests {
     use std::{fs, path::Path};
 
     use super::{
-        DylintLibrarySource, DylintLoad, LibraryProbe, cargo_manifest_names_titania_dylint,
-        embedded_rustc_version, parse_rustc_version_output, resolve_libtitania_dylint,
+        DylintLibrarySource, DylintLoad, LibraryProbe, active_rustc_version,
+        cargo_manifest_names_titania_dylint, embedded_rustc_version, parse_rustc_version_output,
+        path_needs_staging, resolve_libtitania_dylint, rustc_version_mismatch,
     };
 
     #[test]
@@ -558,9 +559,151 @@ libraries = [{ path = "crates/titania-dylint" }]
         };
     }
 
+    fn crate_target() -> titania_core::TargetProject {
+        crate::discover_target(Path::new(env!("CARGO_MANIFEST_DIR")))
+            .expect("titania-lanes crate root must be a discoverable target")
+    }
+
+    #[test]
+    fn infra_probe_is_not_ready_and_reports_its_failure() {
+        let probe =
+            super::unavailable_probe("cargo-dylint", String::from("subcommand unavailable"));
+        assert!(!probe.is_ready());
+        assert!(probe.load().is_none());
+        let failure = probe.failure().expect("infra probe must expose its failure");
+        assert_eq!(failure.tool(), "cargo-dylint");
+    }
+
+    #[test]
+    fn ready_probe_is_ready_without_failure() {
+        let probe = super::DylintProbe::Ready(DylintLoad::Metadata);
+        assert!(probe.is_ready());
+        assert!(probe.failure().is_none());
+        assert!(probe.load().is_some());
+    }
+
+    #[test]
+    fn probe_only_reports_missing_cargo_dylint_when_it_is_missing() {
+        let target = crate_target();
+        let available = super::cargo_dylint_available(&target);
+        let probe = super::probe_dylint_toolchain(&target);
+        let missing_subcommand = probe.failure().is_some_and(|failure| {
+            failure.tool() == "cargo-dylint"
+                && matches!(failure, titania_core::LaneFailure::Infra { reason, .. } if reason == "subcommand unavailable")
+        });
+        assert_eq!(missing_subcommand, !available);
+    }
+
+    #[test]
+    fn active_rustc_version_reads_the_running_compiler() {
+        let version = super::active_rustc_version(&crate_target())
+            .expect("rustc --version must succeed in the test environment");
+        assert!(version.contains('('), "unexpected rustc identity {version}");
+    }
+
+    #[test]
+    fn normalize_rustc_version_identity_rejects_each_malformed_shape() {
+        use super::normalize_rustc_version_identity as norm;
+        assert_eq!(norm("1.97.0 (abc 2026-01-01)").as_deref(), Some("1.97.0 (abc 2026-01-01)"));
+        assert_eq!(norm("x1.97.0 (abc)"), None);
+        assert_eq!(norm("1.97 .0 (abc)"), None);
+        assert_eq!(norm("1.97.0 (abc"), None);
+        assert_eq!(norm("1.97.0 ()"), None);
+        assert_eq!(norm("1.97.0 abc)"), None);
+        assert_eq!(norm(" (abc)"), None);
+    }
+
+    #[test]
+    fn each_titania_library_spelling_names_titania() {
+        for name in [
+            "titania-dylint",
+            "titania_dylint",
+            "libtitania_dylint",
+            "libtitania_dylint.so",
+            "libtitania_dylint.dylib",
+            "titania_dylint.dll",
+        ] {
+            assert!(super::metadata_segment_names_titania(name), "{name} must name Titania");
+        }
+        for name in ["", "titania", "other_dylint", "libtitania_dylint.a"] {
+            assert!(!super::metadata_segment_names_titania(name), "{name} must not name Titania");
+        }
+    }
+
+    #[test]
+    fn dynamic_library_magic_accepts_every_known_header() {
+        let known: [[u8; 4]; 7] = [
+            [0x7f, b'E', b'L', b'F'],
+            [0xfe, 0xed, 0xfa, 0xce],
+            [0xfe, 0xed, 0xfa, 0xcf],
+            [0xce, 0xfa, 0xed, 0xfe],
+            [0xcf, 0xfa, 0xed, 0xfe],
+            [b'M', b'Z', 0x90, 0x00],
+            [b'M', b'Z', 0x00, 0x11],
+        ];
+        for head in known {
+            assert!(super::is_dynamic_library_magic(head), "{head:02x?} must be accepted");
+        }
+    }
+
+    #[test]
+    fn dynamic_library_magic_rejects_every_partial_header() {
+        let full: [[u8; 4]; 5] = [
+            [0x7f, b'E', b'L', b'F'],
+            [0xfe, 0xed, 0xfa, 0xce],
+            [0xfe, 0xed, 0xfa, 0xcf],
+            [0xce, 0xfa, 0xed, 0xfe],
+            [0xcf, 0xfa, 0xed, 0xfe],
+        ];
+        for pattern in full {
+            for mask in 0u8..15 {
+                let head: [u8; 4] = std::array::from_fn(|index| {
+                    if mask & (1 << index) == 0 { 0x01 } else { pattern[index] }
+                });
+                assert!(!super::is_dynamic_library_magic(head), "{head:02x?} must be rejected");
+            }
+        }
+        assert!(!super::is_dynamic_library_magic([b'M', 0x01, 0x01, 0x01]));
+        assert!(!super::is_dynamic_library_magic([0x01, b'Z', 0x01, 0x01]));
+        assert!(!super::is_dynamic_library_magic([0xfe, 0xed, 0xfa, 0xcd]));
+    }
+
+    #[test]
+    fn create_staging_dir_makes_a_fresh_directory() {
+        let dir = super::create_staging_dir().expect("staging dir must be created");
+        assert!(dir.is_dir(), "{} must exist", dir.display());
+        assert!(dir.starts_with(std::env::temp_dir()));
+        fs::remove_dir(&dir).expect("staging dir must be removable");
+    }
+
     fn write_fake_library(dir: &Path, name: &str) -> std::path::PathBuf {
         let path = dir.join(name);
         fs::write(&path, b"\x7fELFfake-dylint-library").expect("fake library file must be written");
         path
+    }
+
+    #[test]
+    fn only_unversioned_library_names_need_staging() {
+        assert!(path_needs_staging(Path::new("/libs/libtitania_dylint.so")));
+        assert!(!path_needs_staging(Path::new("/libs/libtitania_dylint@nightly-2026-04-27.so")));
+    }
+
+    #[test]
+    fn rustc_version_mismatch_is_reported_only_for_a_different_compiler() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let target = titania_core::TargetProject::try_from_path_string(
+            camino::Utf8Path::from_path(dir.path()).expect("utf-8 temp path"),
+        )
+        .expect("absolute temp path");
+        let Some(active) = active_rustc_version(&target) else {
+            return;
+        };
+        let same = dir.path().join("same.so");
+        fs::write(&same, format!("\x7fELF rustc version {active} tail")).expect("write same");
+        assert_eq!(rustc_version_mismatch(&same, &target), None);
+        let other = dir.path().join("other.so");
+        fs::write(&other, "\x7fELF rustc version 0.0.1-nightly (0000000 2000-01-01) tail")
+            .expect("write other");
+        assert!(rustc_version_mismatch(&other, &target).is_some());
     }
 }

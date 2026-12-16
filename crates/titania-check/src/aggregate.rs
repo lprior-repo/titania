@@ -673,3 +673,102 @@ fn digest_optional_file(path: &Path, missing_marker: &[u8]) -> Result<Digest, Ag
         Err(err) => Err(AggregateError::Digest(err)),
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use std::path::{Path, PathBuf};
+
+    use super::{
+        AggregateError, collect_source_digest_files, default_toolchain, pinned_toolchain,
+        read_toolchain_text,
+    };
+
+    fn scratch(tag: u32) -> PathBuf {
+        let root =
+            std::env::temp_dir().join(format!("titania-aggregate-{}-{tag}", std::process::id()));
+        drop(std::fs::remove_dir_all(&root));
+        std::fs::create_dir_all(&root).expect("create scratch dir");
+        root
+    }
+
+    fn write(root: &Path, relative: &str) {
+        let path = root.join(relative);
+        std::fs::create_dir_all(path.parent().expect("file has a parent")).expect("mkdir");
+        std::fs::write(path, "x").expect("write file");
+    }
+
+    #[test]
+    fn source_digest_walk_keeps_sources_and_config_only() {
+        let root = scratch(line!());
+        write(&root, "Cargo.toml");
+        write(&root, "deny.toml");
+        write(&root, "README.md");
+        write(&root, "src/lib.rs");
+        write(&root, "src/notes.txt");
+        write(&root, "target/debug/build.rs");
+        let mut files = Vec::new();
+        collect_source_digest_files(&root, &root, &mut files).expect("walk succeeds");
+        let mut relative: Vec<PathBuf> = files
+            .iter()
+            .map(|path| path.strip_prefix(&root).expect("under root").to_path_buf())
+            .collect();
+        relative.sort();
+        drop(std::fs::remove_dir_all(&root));
+        assert_eq!(
+            relative,
+            vec![
+                PathBuf::from("Cargo.toml"),
+                PathBuf::from("deny.toml"),
+                PathBuf::from("src/lib.rs")
+            ]
+        );
+    }
+
+    #[test]
+    fn pinned_toolchain_reports_a_missing_channel() {
+        let installed = vec![String::from("stable-x86_64-unknown-linux-gnu")];
+        match pinned_toolchain(&installed, "nightly-2026-04-27") {
+            Err(AggregateError::ToolchainProbe(message)) => {
+                assert!(message.ends_with("is not installed"), "{message}");
+            }
+            other => panic!("expected a missing toolchain, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn configured_default_toolchain_must_be_installed() {
+        let rustup_home = scratch(line!());
+        std::fs::write(rustup_home.join("settings.toml"), "default_toolchain = \"beta\"\n")
+            .expect("write settings");
+        let installed = vec![String::from("stable")];
+        let result = default_toolchain(&rustup_home, &installed);
+        drop(std::fs::remove_dir_all(&rustup_home));
+        assert!(matches!(result, Err(AggregateError::ToolchainProbe(_))), "{result:?}");
+    }
+
+    #[test]
+    fn missing_toolchain_file_reads_as_absent() {
+        let root = scratch(line!());
+        let result = read_toolchain_text(&root.join("rust-toolchain.toml"));
+        drop(std::fs::remove_dir_all(&root));
+        assert!(matches!(result, Ok(None)), "{result:?}");
+    }
+
+    #[test]
+    fn digest_failures_are_internal_and_probe_failures_are_not() {
+        assert!(AggregateError::Digest(std::io::Error::other("disk")).is_internal());
+        assert!(AggregateError::PolicyDate(String::from("clock")).is_internal());
+        assert!(!AggregateError::ToolchainProbe(String::from("missing")).is_internal());
+    }
+
+    #[test]
+    fn a_single_installed_toolchain_is_the_default_without_settings() {
+        let rustup_home = scratch(line!());
+        let single = default_toolchain(&rustup_home, &[String::from("stable")]);
+        let several =
+            default_toolchain(&rustup_home, &[String::from("stable"), String::from("beta")]);
+        drop(std::fs::remove_dir_all(&rustup_home));
+        assert!(matches!(&single, Ok(name) if name == "stable"), "{single:?}");
+        assert!(matches!(several, Err(AggregateError::ToolchainProbe(_))), "{several:?}");
+    }
+}

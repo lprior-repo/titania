@@ -1378,6 +1378,85 @@ VERIFICATION:- FAILED
         }
     }
 
+    fn probe_succeeds(program: &str, args: &[&str]) -> bool {
+        std::process::Command::new(program)
+            .args(args)
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .status()
+            .is_ok_and(|status| status.success())
+    }
+
+    fn worst_exit(codes: &[Option<i32>]) -> Option<Option<i32>> {
+        let mut slot = None;
+        codes.iter().for_each(|code| {
+            let mut run = completed_run_fixture(0, false);
+            run.exit_code = *code;
+            super::replace_if_worst(&mut slot, &run);
+        });
+        slot.map(|run: PackageRun| run.exit_code)
+    }
+
+    #[test]
+    fn worst_run_keeps_the_first_strictly_higher_exit_code() {
+        assert_eq!(worst_exit(&[]), None);
+        assert_eq!(worst_exit(&[None]), None);
+        assert_eq!(worst_exit(&[Some(0)]), Some(Some(0)));
+        assert_eq!(worst_exit(&[Some(0), Some(2), Some(1)]), Some(Some(2)));
+        assert_eq!(worst_exit(&[Some(3), Some(1), None]), Some(Some(3)));
+        let mut slot = None;
+        let first = completed_run_fixture(2, true);
+        super::replace_if_worst(&mut slot, &first);
+        super::replace_if_worst(&mut slot, &completed_run_fixture(2, false));
+        assert_eq!(slot.map(|run| run.cmd.executable), Some(String::from("systemd-run")));
+    }
+
+    #[test]
+    fn systemd_run_detection_matches_the_host() {
+        assert_eq!(super::detect_systemd_run(), probe_succeeds("systemd-run", &["--version"]));
+    }
+
+    #[test]
+    fn cargo_kani_detection_matches_the_host() {
+        let available = probe_succeeds("cargo", &["kani", "--version"]);
+        let detected = super::detect_cargo_kani().expect("detection does not fail");
+        assert_eq!(detected.is_some(), available);
+    }
+
+    #[test]
+    fn crate_entries_are_package_directories_other_than_the_dylint_crate() {
+        let root = std::env::temp_dir().join(format!("titania-kani-crates-{}", std::process::id()));
+        drop(std::fs::remove_dir_all(&root));
+        for name in ["alpha", "titania-dylint", "no-manifest"] {
+            std::fs::create_dir_all(root.join(name)).expect("crate dir");
+        }
+        std::fs::write(root.join("alpha/Cargo.toml"), "").expect("manifest");
+        std::fs::write(root.join("titania-dylint/Cargo.toml"), "").expect("manifest");
+        std::fs::write(root.join("loose-file"), "").expect("file");
+        let mut found = std::fs::read_dir(&root)
+            .expect("read dir")
+            .flatten()
+            .filter_map(|entry| super::crate_entry(&entry))
+            .map(|(path, pkg)| (path.file_name().map(std::ffi::OsStr::to_os_string), pkg))
+            .collect::<Vec<_>>();
+        found.sort();
+        assert_eq!(found, vec![(Some("alpha".into()), String::from("alpha"))]);
+        drop(std::fs::remove_dir_all(&root));
+    }
+
+    #[test]
+    fn failed_kani_list_reports_the_command_exit() {
+        let dir = std::env::temp_dir().join(format!("titania-kani-list-{}", std::process::id()));
+        drop(std::fs::remove_dir_all(&dir));
+        std::fs::create_dir_all(&dir).expect("dir");
+        let mut state = LaneRunState::default();
+        let result = super::list_kani_for_crate(&dir, "empty", &mut state);
+        assert!(matches!(result, Err(KaniInventoryError::ListCommandExit { .. })), "{result:?}");
+        assert_ne!(state.worst_exit_code, 0);
+        drop(std::fs::remove_dir_all(&dir));
+    }
+
     fn timed_out_run_fixture() -> PackageRun {
         PackageRun {
             exit_code: None,

@@ -283,3 +283,15 @@ fn execution_from_failure(failure: &LaneFailure) -> LaneExecution {
 fn line(message: &str) -> String {
     format!("{message}\n")
 }
+
+#[cfg(test)]
+mod tests {
+    use super::{LaneExecution, LaneExit};
+
+    #[test]
+    fn lane_execution_keeps_its_stderr() {
+        let execution = LaneExecution::new(LaneExit::Failure, String::from("lane failed\n"));
+        assert_eq!(execution.stderr(), "lane failed\n");
+        assert_eq!(execution.exit(), LaneExit::Failure);
+    }
+}

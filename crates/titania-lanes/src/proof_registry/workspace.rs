@@ -77,3 +77,36 @@ fn is_proof_candidate(entry: &std::fs::DirEntry) -> bool {
         extension.eq_ignore_ascii_case("rs") || extension.eq_ignore_ascii_case("vr")
     })
 }
+
+#[cfg(test)]
+mod tests {
+    use super::{PROOF_SOURCE_ROOT, ReadErrorKind, discover_sources, read_error_kind};
+
+    #[test]
+    fn missing_files_read_as_not_found_and_others_as_io() {
+        let missing = std::io::Error::from(std::io::ErrorKind::NotFound);
+        assert_eq!(read_error_kind(&missing), ReadErrorKind::NotFound);
+        let denied = std::io::Error::from(std::io::ErrorKind::PermissionDenied);
+        assert_eq!(read_error_kind(&denied), ReadErrorKind::Io);
+    }
+
+    #[test]
+    fn discovery_lists_only_rust_and_verus_files() {
+        let root =
+            std::env::temp_dir().join(format!("titania-proof-discovery-{}", std::process::id()));
+        drop(std::fs::remove_dir_all(&root));
+        let dir = root.join(PROOF_SOURCE_ROOT);
+        std::fs::create_dir_all(dir.join("nested.rs")).expect("create proof dir");
+        std::fs::write(dir.join("a.rs"), "").expect("write rs");
+        std::fs::write(dir.join("b.vr"), "").expect("write vr");
+        std::fs::write(dir.join("notes.txt"), "").expect("write txt");
+        let mut found: Vec<String> = discover_sources(&root)
+            .expect("discovery succeeds")
+            .into_iter()
+            .map(|source| source.path)
+            .collect();
+        found.sort();
+        assert_eq!(found, vec!["verification/verus/a.rs", "verification/verus/b.vr"]);
+        drop(std::fs::remove_dir_all(&root));
+    }
+}
