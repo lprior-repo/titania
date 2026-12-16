@@ -885,8 +885,8 @@ fn push_alias_once(mut acc: Vec<String>, alias: &String) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::{
-        MatchSite, crate_root_aliases, infra_use_sites, merge_sites, sites_overlap,
-        tokio_task_sites,
+        MatchSite, crate_root_aliases, grouped_import_sites, infra_use_sites, merge_sites,
+        sites_overlap, tokio_task_sites, visibility_prefix_allows_use,
     };
 
     const fn site(start_byte: usize, end_byte: usize) -> MatchSite {
@@ -935,5 +935,22 @@ mod tests {
         assert!(crate_root_aliases("use tokio:{self as rt};", "tokio").is_empty());
         assert!(crate_root_aliases("use tokio foo rt;", "tokio").is_empty());
         assert!(crate_root_aliases("use tokio::{self::x as rt};", "tokio").is_empty());
+    }
+
+    #[test]
+    fn grouped_imports_need_the_same_prefix_path() {
+        assert!(!grouped_import_sites("use std::{fs::File};", "std", &["fs::File"]).is_empty());
+        assert!(grouped_import_sites("use other::{fs::File};", "std", &["fs::File"]).is_empty());
+        assert!(grouped_import_sites("use std::io::{fs::File};", "std", &["fs::File"]).is_empty());
+    }
+
+    #[test]
+    fn a_use_may_follow_each_statement_boundary_or_visibility() {
+        for prefix in ["", "pub", "pub(crate)", "let x = 1;", "mod a {", "}"] {
+            assert!(visibility_prefix_allows_use(prefix), "{prefix:?}");
+        }
+        for prefix in ["fn", "pub(crate", "let x ="] {
+            assert!(!visibility_prefix_allows_use(prefix), "{prefix:?}");
+        }
     }
 }
