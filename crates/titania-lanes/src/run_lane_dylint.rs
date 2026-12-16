@@ -418,7 +418,8 @@ mod tests {
 
     use super::{
         CARGO_DYLINT_TOOL, cargo_dylint_args, continues_diagnostic_block, nonzero_outcome,
-        quoted_path_names_expected_lib, relative_output_path, success_outcome,
+        parse_colon_location, quoted_path_names_expected_lib, relative_output_path,
+        success_outcome,
     };
     use crate::{command::mock_output, current_target_project};
 
@@ -912,5 +913,14 @@ mod tests {
         assert_eq!(relative_output_path(root, "/workspace/src/lib.rs"), "src/lib.rs");
         assert_eq!(relative_output_path(root, "src/lib.rs"), "src/lib.rs");
         assert_eq!(relative_output_path(root, "/elsewhere/lib.rs"), "/elsewhere/lib.rs");
+    }
+
+    #[test]
+    fn colon_locations_need_a_path_a_line_and_a_column() {
+        let target = current_target_project().expect("test target project must resolve");
+        assert!(parse_colon_location(&target, "src/lib.rs:4:2").is_some());
+        assert!(parse_colon_location(&target, " :4:2").is_none());
+        assert!(parse_colon_location(&target, "src/lib.rs:0:2").is_none());
+        assert!(parse_colon_location(&target, "src/lib.rs:4:0").is_none());
     }
 }

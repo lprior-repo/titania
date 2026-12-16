@@ -104,3 +104,23 @@ fn target_project_manifest_sits_at_its_root() {
             .expect("absolute path");
     assert_eq!(project.manifest_path(), Utf8PathBuf::from("/work/a/Cargo.toml"));
 }
+
+#[test]
+fn gate_scopes_have_their_names() {
+    assert_eq!(titania_core::GateScope::Edit.name(), "edit");
+    assert_eq!(titania_core::GateScope::Prepush.name(), "prepush");
+    assert_eq!(titania_core::GateScope::Release.name(), "release");
+}
+
+#[test]
+fn repair_hint_classes_have_their_names() {
+    assert_eq!(titania_core::RepairHintClass::Patch.as_str(), "Patch");
+    assert_eq!(titania_core::RepairHintClass::RequiresHumanReview.as_str(), "RequiresHumanReview");
+}
+
+#[test]
+fn workspace_paths_read_back_as_str() {
+    let path = titania_core::WorkspacePath::new("src/a.rs").expect("path is valid");
+    let text: &str = path.as_ref();
+    assert_eq!(text, "src/a.rs");
+}

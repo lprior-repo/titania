@@ -273,3 +273,12 @@ fn explain_arc_mutex_gives_the_owned_state_repair() {
         Some("pass `&mut State` or route mutations through a typed channel")
     );
 }
+
+#[test]
+fn explain_rc_refcell_gives_the_explicit_cache_repair() {
+    let entry = explain_rule("OWNERSHIP_RC_REFCELL").expect("rc refcell rule exists");
+    assert_eq!(
+        entry.example_repair.as_deref(),
+        Some("pass `&mut Cache` explicitly or split independent owner fields")
+    );
+}

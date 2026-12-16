@@ -363,3 +363,17 @@ fn records_into_inner_returns_every_record() {
     assert_eq!(records.clone().into_inner(), records.as_slice().to_vec());
     assert_eq!(records.into_inner().len(), 1);
 }
+
+#[test]
+fn records_classify_a_match_arm_deletion() {
+    let record = MutantRecord {
+        name: String::from("crates/pkg/src/lib.rs:1:1: delete match arm"),
+        package: String::from("pkg"),
+        file: String::from("crates/pkg/src/lib.rs"),
+        span: None,
+        genre: Some(String::from("MatchArm")),
+        replacement: None,
+        function: None,
+    };
+    assert_eq!(record.classify_operator(), MutantOperator::MatchArmDelete);
+}

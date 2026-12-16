@@ -593,6 +593,14 @@ mod tests {
     }
 
     #[test]
+    fn list_rules_rejects_unknown_flags_as_flags() {
+        assert_eq!(
+            parse(&["list-rules", "--bogus"]),
+            Err(CliError::UnknownFlag(String::from("--bogus")))
+        );
+    }
+
+    #[test]
     fn filter_keeps_the_out_path() {
         let parsed =
             parse(&["filter", "report.json", "--out", "kept.json"]).expect("filter parses");
