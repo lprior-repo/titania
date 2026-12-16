@@ -87,3 +87,12 @@ fn target_observation_follows_the_selected_root() {
     let selected = select_target_observation(&observations, &manifests).expect("root selected");
     assert_eq!(selected.root, Utf8PathBuf::from("/work/b"));
 }
+
+#[test]
+fn lane_failure_names_its_tool() {
+    let failure = titania_core::LaneFailure::Infra {
+        tool: String::from("cargo-fmt"),
+        reason: String::from("binary not found"),
+    };
+    assert_eq!(failure.tool(), "cargo-fmt");
+}

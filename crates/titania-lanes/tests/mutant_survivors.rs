@@ -46,3 +46,12 @@ fn registry_entry_takes_one_authority_only() {
     let content = "version: 1\ntargets:\n  - path: verification/verus/receipt_schema.rs\n    authority: production\n    authority: smoke-fixture\n";
     assert!(parse_registry(content).is_err());
 }
+
+#[test]
+fn trust_markers_have_stable_names() {
+    let names: Vec<&str> = titania_lanes::trust_binding::TrustMarker::all()
+        .iter()
+        .map(|marker| marker.name())
+        .collect();
+    assert_eq!(names, ["assume_specification", "assume", "external_body", "admit", "trusted"]);
+}

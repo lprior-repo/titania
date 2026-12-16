@@ -637,4 +637,18 @@ mod tests {
         assert!(version.starts_with(&format!("titania-check {} (rev ", env!("CARGO_PKG_VERSION"))));
         assert!(version.contains(", workspace="));
     }
+
+    #[test]
+    fn version_flag_is_reported_as_a_version_request() {
+        let version = parse(&["--version"]).expect_err("version request");
+        assert!(version.is_version());
+        let unknown = parse(&["doctor", "--bogus"]).expect_err("unknown flag");
+        assert!(!unknown.is_version());
+    }
+
+    #[test]
+    fn verify_receipt_without_a_report_names_the_missing_argument() {
+        let error = parse(&["verify-receipt"]).expect_err("missing report");
+        assert_eq!(error.diagnostic(), "InputError: verify-receipt requires <report.json>");
+    }
 }

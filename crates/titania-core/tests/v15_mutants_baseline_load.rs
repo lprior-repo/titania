@@ -239,3 +239,13 @@ fn rejects_zero_and_non_digit_expiry() {
         );
     }
 }
+
+#[test]
+fn parsed_baseline_exposes_its_entries() {
+    let baseline = MutantsBaseline::parse_str(
+        &one_entry("mutant-accept/owner-a/reason-a/never", "kept on purpose", "null"),
+        "<inline>",
+    )
+    .expect("one entry parses");
+    assert_eq!(baseline.entries().len(), 1);
+}
