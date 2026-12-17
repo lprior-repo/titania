@@ -1,3 +1,4 @@
+#![cfg_attr(kani, feature(ascii_char, ascii_char_variants))]
 #![deny(clippy::unwrap_used)]
 #![deny(clippy::expect_used)]
 #![deny(clippy::panic)]
