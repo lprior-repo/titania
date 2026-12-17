@@ -288,6 +288,11 @@ fn configure_clean_child_env(
         "https_proxy",
         "http_proxy",
         "no_proxy",
+        "PROTO_OFFLINE",
+        "PROTO_OFFLINE_HOSTS",
+        "PROTO_OFFLINE_OVERRIDE_HOSTS",
+        "PROTO_OFFLINE_TIMEOUT",
+        "PROTO_OFFLINE_IP_VERSION",
     ]
     .iter()
     .for_each(|key| preserve_env(command, key));
