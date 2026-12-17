@@ -54,7 +54,9 @@ runs out.
 ## Options for the 5
 
 - Keep them out of the lane's default run and cover `MutantsBaseline::diff`
-  with property tests, which already exercise the same rules.
+  with property tests instead. Today it has example tests only (in
+  `tests/v15_mutants_baseline_diff.rs`, `tests/v15_baseline_expiry.rs` and
+  `tests/tn_n8y6_contract_boundaries.rs`).
 - Rewrite the diff proofs over a small index-based model of the baseline,
   proving the diff rule on indices rather than on heap strings.
 - Give them a longer limit on a faster machine; memory is not the limit, so
