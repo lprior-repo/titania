@@ -324,6 +324,7 @@ tasks:
       runInCI: true
     inputs:
       - '@globs(sources)'
+      - '@globs(tests)'
       - 'Cargo.toml'
       - '**/Cargo.toml'
       - '.cargo/**'
@@ -399,6 +400,16 @@ tasks:
       cache: false
       runInCI: true
 
+  sim-example:
+    command: 'cargo test --locked --manifest-path examples/turmoil-echo/Cargo.toml'
+    toolchains: [rust]
+    options:
+      runInCI: true
+    inputs:
+      - 'examples/turmoil-echo/**/*.rs'
+      - 'examples/turmoil-echo/Cargo.toml'
+      - 'examples/turmoil-echo/Cargo.lock'
+
   # ---------- Composites ----------
 
 
@@ -416,6 +427,7 @@ tasks:
       - '~:vet'
       - '~:geiger'
       - '~:verus'
+      - '~:sim-example'
     options:
       runInCI: true
 

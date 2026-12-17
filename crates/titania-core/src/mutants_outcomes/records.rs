@@ -134,8 +134,6 @@ fn classify_binary_operator(name: &str) -> MutantOperator {
         .map_or_else(|| replaced_operator_family(name), |(_, operator)| *operator)
 }
 
-/// Family of the operator named in `replace <from> with <to>`; arithmetic
-/// when the name has no recognisable operator, as before.
 #[must_use]
 fn replaced_operator_family(name: &str) -> MutantOperator {
     let from = name

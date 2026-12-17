@@ -29,8 +29,6 @@ const BINARY_OPERATOR_PATTERNS: &[(&str, MutantOperator)] = &[
     ("replace || with &&", MutantOperator::AndOr),
 ];
 
-/// Classifies a binary-operator mutant by the operator cargo-mutants
-/// replaced, read from `replace <from> with <to>` in its name.
 fn binary_operator(name: &str) -> Result<MutantOperator, MutantsLaneError> {
     if let Some((_, operator)) =
         BINARY_OPERATOR_PATTERNS.iter().find(|(pattern, _)| name.contains(pattern))
