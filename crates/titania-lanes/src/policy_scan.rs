@@ -4,6 +4,7 @@ use titania_policy::Exception;
 
 use crate::{Finding, LaneReport, RuleIdError};
 
+pub mod async_sim;
 pub mod cargo_config;
 pub mod cargo_lints;
 pub mod env_vars;
@@ -33,6 +34,9 @@ pub fn scan_policy_inputs_with_exceptions<'a>(
         .collect::<Vec<_>>();
     normalized_manifests.iter().try_for_each(|manifest_path| {
         cargo_lints::scan_cargo_lints_weakening(root, manifest_path, &mut raw_report).map(|_| ())
+    })?;
+    normalized_manifests.iter().try_for_each(|manifest_path| {
+        async_sim::scan_async_simulation(root, manifest_path, &mut raw_report).map(|_| ())
     })?;
     env_vars::scan_env_vars_with_target(&mut raw_report, env, root)?;
     report.extend_finding(filtered_findings(&raw_report, active_exceptions));

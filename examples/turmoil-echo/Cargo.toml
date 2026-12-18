@@ -1,0 +1,16 @@
+[workspace]
+
+[package]
+name = "turmoil-echo"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.85"
+license = "MIT OR Apache-2.0"
+description = "Example tokio crate that satisfies Titania's turmoil simulation gate."
+publish = false
+
+[dependencies]
+tokio = { version = "1.54", features = ["io-util", "macros", "net", "rt", "time"] }
+
+[dev-dependencies]
+turmoil = "0.7.2"

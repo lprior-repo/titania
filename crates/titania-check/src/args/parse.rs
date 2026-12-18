@@ -1025,8 +1025,6 @@ fn apply_trend_emit<'a>(
     Ok(next)
 }
 
-// v1.5 Kani lane: panic-freedom and exactness proofs for CLI parsing and
-// dispatch. Each harness keeps its inputs small so CBMC stays bounded.
 #[cfg(kani)]
 mod kani_proofs {
     use titania_core::{GateScope, Lane};
@@ -1057,7 +1055,6 @@ mod kani_proofs {
         ALL_LANES[index]
     }
 
-    /// Up to `N` symbolic ASCII bytes on the stack, with their length.
     fn bounded_ascii<const N: usize>() -> ([u8; N], usize) {
         let len: usize = kani::any();
         kani::assume(len <= N);
@@ -1127,7 +1124,6 @@ mod kani_proofs {
         }
     }
 
-    /// Arithmetic: up to four decimal digits parse to exactly their value.
     #[kani::proof]
     #[kani::unwind(6)]
     fn parse_warn_days_matches_decimal_value() {
@@ -1143,13 +1139,11 @@ mod kani_proofs {
         );
     }
 
-    /// Arithmetic: values just above u32::MAX are rejected, never wrapped.
     #[kani::proof]
     #[kani::unwind(14)]
     fn parse_warn_days_rejects_overflow() {
         let last: u8 = kani::any();
         kani::assume(last >= 6 && last <= 9);
-        // 4294967295 is u32::MAX, so 429496729 followed by 6..=9 overflows.
         let mut text = String::from("429496729");
         text.push(char::from(b'0' + last));
         kani::assert(
@@ -1158,7 +1152,6 @@ mod kani_proofs {
         );
     }
 
-    /// Dispatch: a short unknown head word never panics and is echoed back.
     #[kani::proof]
     #[kani::unwind(8)]
     fn parse_subcommand_unknown_head_is_rejected() {
