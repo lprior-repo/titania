@@ -10,7 +10,7 @@ description = "Example tokio crate that satisfies Titania's turmoil simulation g
 publish = false
 
 [dependencies]
-tokio = { version = "1.54", features = ["io-util", "macros", "rt", "time"] }
+tokio = { version = "1.54", features = ["io-util", "macros", "net", "rt", "time"] }
 
 [dev-dependencies]
 turmoil = "0.7.2"

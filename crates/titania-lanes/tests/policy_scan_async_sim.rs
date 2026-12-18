@@ -14,6 +14,8 @@ use titania_lanes::{
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;
 
+const NET_LIB: &str = "use tokio::net::TcpListener;\n\npub async fn bind() -> std::io::Result<TcpListener> {\n    TcpListener::bind(\"127.0.0.1:0\").await\n}\n";
+
 const SIM_TEST: &str = r#"
 use std::time::Duration;
 
@@ -94,6 +96,7 @@ fn tokio_without_turmoil_is_rejected_at_the_tokio_line() -> TestResult {
             "[dependencies]\nserde = \"1\"\ntokio = { version = \"1\", features = [\"full\"] }\n",
         ),
     )?;
+    write(&dir, "src/lib.rs", NET_LIB)?;
     let (verdict, report) = scan(&dir, "Cargo.toml")?;
     assert_eq!(verdict, AsyncSimVerdict::MissingTurmoil);
     assert_eq!(report.finding_count(), 1, "{}", report.render());
@@ -108,6 +111,7 @@ fn tokio_without_turmoil_is_rejected_at_the_tokio_line() -> TestResult {
 fn workspace_inherited_tokio_counts() -> TestResult {
     let dir = TempDir::new()?;
     write(&dir, "Cargo.toml", &package("[dependencies]\ntokio.workspace = true\n"))?;
+    write(&dir, "src/lib.rs", NET_LIB)?;
     let (verdict, _report) = scan(&dir, "Cargo.toml")?;
     assert_eq!(verdict, AsyncSimVerdict::MissingTurmoil);
     Ok(())
@@ -121,6 +125,7 @@ fn renamed_tokio_counts() -> TestResult {
         "Cargo.toml",
         &package("[dependencies]\nrt = { package = \"tokio\", version = \"1\" }\n"),
     )?;
+    write(&dir, "src/lib.rs", NET_LIB)?;
     let (verdict, _report) = scan(&dir, "Cargo.toml")?;
     assert_eq!(verdict, AsyncSimVerdict::MissingTurmoil);
     Ok(())
@@ -130,6 +135,7 @@ fn renamed_tokio_counts() -> TestResult {
 fn target_specific_tokio_counts() -> TestResult {
     let dir = TempDir::new()?;
     write(&dir, "Cargo.toml", &package("[target.'cfg(unix)'.dependencies]\ntokio = \"1\"\n"))?;
+    write(&dir, "src/lib.rs", NET_LIB)?;
     let (verdict, _report) = scan(&dir, "Cargo.toml")?;
     assert_eq!(verdict, AsyncSimVerdict::MissingTurmoil);
     Ok(())
@@ -143,7 +149,7 @@ fn turmoil_without_a_simulation_is_rejected() -> TestResult {
         "Cargo.toml",
         &package("[dependencies]\ntokio = \"1\"\n\n[dev-dependencies]\nturmoil = \"0.7\"\n"),
     )?;
-    write(&dir, "src/lib.rs", "pub fn ready() -> bool { true }\n")?;
+    write(&dir, "src/lib.rs", NET_LIB)?;
     write(&dir, "tests/commented.rs", COMMENTED_SIM)?;
     let (verdict, report) = scan(&dir, "Cargo.toml")?;
     assert_eq!(verdict, AsyncSimVerdict::MissingSimulation);
@@ -159,7 +165,7 @@ fn turmoil_simulation_test_passes() -> TestResult {
         "Cargo.toml",
         &package("[dependencies]\ntokio = \"1\"\n\n[dev-dependencies]\nturmoil = \"0.7\"\n"),
     )?;
-    write(&dir, "src/lib.rs", "pub fn ready() -> bool { true }\n")?;
+    write(&dir, "src/lib.rs", NET_LIB)?;
     write(&dir, "tests/sim.rs", SIM_TEST)?;
     let (verdict, report) = scan(&dir, "Cargo.toml")?;
     assert_eq!(verdict, AsyncSimVerdict::Simulated);
@@ -171,7 +177,7 @@ fn turmoil_simulation_test_passes() -> TestResult {
 fn member_crates_are_checked_through_the_policy_scan() -> TestResult {
     let dir = TempDir::new()?;
     write(&dir, "crates/net/Cargo.toml", &package("[dependencies]\ntokio = \"1\"\n"))?;
-    write(&dir, "crates/net/src/lib.rs", "pub fn ready() -> bool { true }\n")?;
+    write(&dir, "crates/net/src/lib.rs", NET_LIB)?;
     let mut report = LaneReport::new();
     scan_policy_inputs(dir.path(), [Path::new("crates/net/Cargo.toml")], &mut report)?;
     let rules: Vec<&str> =
@@ -196,7 +202,7 @@ const SIM_MANIFEST_DEPS: &str =
 
 fn sim_crate(dir: &TempDir, test_source: &str) -> TestResult {
     write(dir, "Cargo.toml", &package(SIM_MANIFEST_DEPS))?;
-    write(dir, "src/lib.rs", "pub fn ready() -> bool { true }\n")?;
+    write(dir, "src/lib.rs", NET_LIB)?;
     write(dir, "tests/sim.rs", test_source)?;
     Ok(())
 }
@@ -304,6 +310,7 @@ fn unparseable_manifest_naming_tokio_fails_closed() -> TestResult {
 fn dotted_dependency_table_finding_points_at_its_header() -> TestResult {
     let dir = TempDir::new()?;
     write(&dir, "Cargo.toml", &package("[dependencies.tokio]\nversion = \"1\"\n"))?;
+    write(&dir, "src/lib.rs", NET_LIB)?;
     let (verdict, report) = scan(&dir, "Cargo.toml")?;
     assert_eq!(verdict, AsyncSimVerdict::MissingTurmoil);
     assert_eq!(report.findings()[0].line(), 6);

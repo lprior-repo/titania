@@ -40,3 +40,8 @@ where
     stream.flush().await?;
     Ok(read)
 }
+
+pub async fn serve_one(listener: &tokio::net::TcpListener) -> Result<usize, EchoError> {
+    let (stream, _peer) = listener.accept().await?;
+    echo_line(stream).await
+}

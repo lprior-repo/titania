@@ -192,7 +192,7 @@ The boring, high-leverage things LLMs get wrong in Rust:
 | Silent feature drift | `cargo hack check --feature-powerset` builds every combination |
 | Architectural drift | `ast-grep` structural rules + `dylint` type-aware context for crate/import boundaries |
 | Policy bypasses | `policy-scan` rejects `.cargo/config.toml` overrides, `[lints]` weakening, env violations |
-| Async code with no simulation tests | `policy-scan` rejects any crate that depends on `tokio` without a `turmoil` dev-dependency and a test that runs a `turmoil` simulation (`ASYNC_TOKIO_WITHOUT_TURMOIL`, `ASYNC_TURMOIL_SIM_MISSING`); see [docs/turmoil-simulation.md](docs/turmoil-simulation.md) |
+| Async code with no deterministic tests | `policy-scan` rejects a `tokio` crate that does network I/O without a test running a `turmoil` simulation (`ASYNC_TOKIO_WITHOUT_TURMOIL`, `ASYNC_TURMOIL_SIM_MISSING`), and one that uses `tokio::time` without a paused-clock test (`ASYNC_TOKIO_CLOCK_NOT_PAUSED`); see [docs/turmoil-simulation.md](docs/turmoil-simulation.md) |
 
 Every finding is a typed `Report → Finding → { file, line, rule, severity }`
 record, not a stdout line. Aggregable, diffable, gateable.
@@ -210,7 +210,7 @@ You don't write your own rules; you opt in to the opinion.
 - No unchecked indexing, slicing, casts, arithmetic
 - No `Result<T, String>` — typed errors only
 - No ambient global state, no I/O in core, no async in core
-- No untested async — every `tokio` crate ships deterministic `turmoil` simulation tests
+- No untested async — every `tokio` crate that touches the network ships `turmoil` simulation tests, and every one that uses Tokio's clock tests it paused
 - No architectural drift — crate/import/capability boundaries enforced
 - No dependency drift — lockfile pinned, supply chain scanned
 - No unowned exceptions — every suppression needs owner + reason + expiry

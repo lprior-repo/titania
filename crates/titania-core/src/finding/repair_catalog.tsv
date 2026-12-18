@@ -95,3 +95,4 @@ OWNERSHIP_TYPE_TOO_LARGE	dylint	Reject	RequiresHumanReview	type whose ownership 
 CLIPPY_MALFORMED_OUTPUT	clippy	Reject	RequiresHumanReview	malformed cargo JSON line	Clippy output contained malformed JSON lines; findings may be incomplete, rerun the lane.
 ASYNC_TOKIO_WITHOUT_TURMOIL	policy-scan	Reject	RequiresHumanReview	tokio dependency without turmoil	Rejects tokio crates that declare no turmoil dev-dependency for deterministic simulation tests.
 ASYNC_TURMOIL_SIM_MISSING	policy-scan	Reject	RequiresHumanReview	tokio crate without a turmoil simulation	Rejects tokio crates whose sources never run a turmoil simulation (Builder::new ... run).
+ASYNC_TOKIO_CLOCK_NOT_PAUSED	policy-scan	Reject	RequiresHumanReview	tokio clock without a paused-clock test	Rejects tokio crates that use tokio::time outside tests but never run a live test on a paused clock or in a turmoil simulation.

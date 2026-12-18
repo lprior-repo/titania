@@ -1,27 +1,37 @@
 # Deterministic simulation for Tokio crates
 
-Titania's `policy-scan` lane requires every crate that runs on Tokio to ship a
-deterministic simulation test written with
-[turmoil](https://github.com/tokio-rs/turmoil). The check is static: it reads
-`Cargo.toml` files and source text, compiles nothing and runs nothing, so it adds
-milliseconds to `moon run titania:gate-edit` and fails before any test lane
-starts.
+Titania's `policy-scan` lane requires every crate that runs on Tokio to prove
+its timing behaviour deterministically. A crate that talks to the network gets
+a [turmoil](https://github.com/tokio-rs/turmoil) simulation test; a crate that
+only uses Tokio's clock gets a test on a paused clock. The check is static: it
+reads `Cargo.toml` files and source syntax trees, compiles nothing and runs
+nothing, so it adds milliseconds to `moon run titania:gate-edit` and fails
+before any test lane starts.
 
 ## The rule
 
-For each `[package]` manifest the policy scan visits:
+For each `[package]` manifest with `tokio` in `[dependencies]` or
+`[target.*.dependencies]`, the scan reads the crate's runtime sources (files
+under `src/`, minus test-only modules) and sorts the crate by what they do:
 
-| Manifest and sources | Result |
-|---|---|
-| No `tokio` in `[dependencies]` or `[target.*.dependencies]` | Not applicable |
-| `tokio` only in `[dev-dependencies]` | Not applicable (test-only runtime) |
-| `tokio` without `turmoil` in `[dev-dependencies]` or `[dependencies]` | `ASYNC_TOKIO_WITHOUT_TURMOIL` |
-| `tokio` and `turmoil`, but no `.rs` file in the crate runs a simulation | `ASYNC_TURMOIL_SIM_MISSING` |
-| `tokio`, `turmoil`, and a simulation test | Pass |
+| Runtime sources | Needs | Rule when missing |
+|---|---|---|
+| Network I/O: `TcpStream`, `TcpListener`, `UdpSocket`, `Unix*` sockets, `tokio::net`, or `hyper`, `hyper_util`, `reqwest`, `tonic`, `h2`, `quinn`, `axum` | `turmoil` in `[dev-dependencies]` and a live turmoil simulation test | `ASYNC_TOKIO_WITHOUT_TURMOIL`, then `ASYNC_TURMOIL_SIM_MISSING` |
+| `tokio::time` and no network I/O | a live test on a paused clock, or a turmoil simulation | `ASYNC_TOKIO_CLOCK_NOT_PAUSED` |
+| Neither (tasks, channels, locks, files only) | nothing | Pass |
 
+`tokio` only in `[dev-dependencies]` is not applicable (a test-only runtime).
 Tokio counts however it is declared: a plain version, an inline table,
 `tokio.workspace = true`, a rename such as `rt = { package = "tokio" }`, or a
-target-specific table. The finding points at the `tokio` line of the manifest.
+target-specific table. The finding points at the `tokio` line of the crate's
+own `[dependencies]` table, not at a `[workspace.dependencies]` entry above it.
+
+Test-only code never decides the category. Skipped: anything under `tests/`,
+`benches/` or `examples/`; items marked `#[test]` or `#[tokio::test]`; items and
+modules under `#[cfg(test)]` or `#[cfg(any(test, ...))]` (so
+`feature = "test-support"` helpers stay out); and the files those
+`#[cfg(test)] mod name;` declarations pull in, with everything below them.
+`#[cfg(not(test))]` code still counts.
 
 A source file "runs a simulation" when its syntax tree shows both of these:
 
@@ -31,16 +41,20 @@ A source file "runs a simulation" when its syntax tree shows both of these:
 - a `#[test]` function, not marked `#[ignore]`, that calls `.run()`, so the
   simulation actually runs under `cargo test`.
 
-The file is parsed with the same tree-sitter grammar as the `ast-grep` lane, so
+A test "runs on a paused clock" when it is a live `#[test]` or `#[tokio::test]`
+function that either is `#[tokio::test(start_paused = true)]` or calls
+`tokio::time::pause()`.
+
+Files are parsed with the same tree-sitter grammar as the `ast-grep` lane, so
 text in comments and strings never counts. A simulation whose result is thrown
 away with `let _ =` is already rejected by the `let_underscore_must_use` lint
 that the policy scan requires. A manifest that is not valid TOML but mentions
-`tokio` fails closed with `ASYNC_TURMOIL_SIM_MISSING`. The crate's sources are
-walked with the same bounded walker the other lanes use (nested workspaces
-skipped, files over 1 MiB ignored), and only crates that declare Tokio are
-walked at all.
+`tokio`, or a runtime source file that is unreadable or over 1 MiB, fails
+closed with `ASYNC_TURMOIL_SIM_MISSING`. Sources are walked with the same
+bounded walker the other lanes use (nested workspaces skipped), and only crates
+that declare Tokio are walked at all.
 
-Both rules are `Reject` findings, so they block every gate scope. A crate that
+All three rules are `Reject` findings, so they block every gate scope. A crate that
 truly cannot be simulated takes a dated exception in
 `.titania/profiles/strict-ai/exceptions.toml`, like any other rule:
 
@@ -49,7 +63,7 @@ truly cannot be simulated takes a dated exception in
 rule_id = "ASYNC_TOKIO_WITHOUT_TURMOIL"
 path = "crates/cli/Cargo.toml"
 owner = "your-team"
-reason = "Uses tokio only for a single blocking-to-async bridge with no network or timers."
+reason = "Thin CLI shim around crates/transport, whose sockets are covered by its own turmoil simulation."
 expires_on = "2027-06-30"
 review = "tn-xxxx"
 ```
