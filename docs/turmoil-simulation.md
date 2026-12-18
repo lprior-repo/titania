@@ -23,9 +23,19 @@ Tokio counts however it is declared: a plain version, an inline table,
 `tokio.workspace = true`, a rename such as `rt = { package = "tokio" }`, or a
 target-specific table. The finding points at the `tokio` line of the manifest.
 
-A source file "runs a simulation" when its code, with comments and string
-literals blanked out, names `turmoil`, calls `Builder::new` and calls `.run()`.
-Text inside a comment or a string does not count. The crate's sources are
+A source file "runs a simulation" when its syntax tree shows both of these:
+
+- a call to `turmoil::Builder::new()`, or to `Builder::new()` in a file that
+  imports `Builder` from `turmoil` (`tokio::runtime::Builder::new_current_thread`
+  or another crate's `Builder` does not count), and
+- a `#[test]` function, not marked `#[ignore]`, that calls `.run()`, so the
+  simulation actually runs under `cargo test`.
+
+The file is parsed with the same tree-sitter grammar as the `ast-grep` lane, so
+text in comments and strings never counts. A simulation whose result is thrown
+away with `let _ =` is already rejected by the `let_underscore_must_use` lint
+that the policy scan requires. A manifest that is not valid TOML but mentions
+`tokio` fails closed with `ASYNC_TURMOIL_SIM_MISSING`. The crate's sources are
 walked with the same bounded walker the other lanes use (nested workspaces
 skipped, files over 1 MiB ignored), and only crates that declare Tokio are
 walked at all.

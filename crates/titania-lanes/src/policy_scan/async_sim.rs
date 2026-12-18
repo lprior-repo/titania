@@ -2,7 +2,9 @@ use std::path::{Path, PathBuf};
 
 use toml_edit::{DocumentMut, Item, TableLike};
 
-use crate::{Finding, LaneReport, RuleId, RuleIdError, rust_syntax::blank_non_code};
+mod detect;
+
+use crate::{Finding, LaneReport, RuleId, RuleIdError};
 
 pub const RULE_TOKIO_WITHOUT_TURMOIL: &str = "ASYNC_TOKIO_WITHOUT_TURMOIL";
 pub const RULE_TURMOIL_SIM_MISSING: &str = "ASYNC_TURMOIL_SIM_MISSING";
@@ -12,7 +14,7 @@ const TURMOIL: &str = "turmoil";
 const RUNTIME_TABLES: &[&str] = &["dependencies"];
 const SIMULATION_TABLES: &[&str] = &["dev-dependencies", "dependencies"];
 const MAX_SCANNED_FILE_BYTES: u64 = 1_048_576;
-const SIM_MARKERS: &[&str] = &[TURMOIL, "Builder::new", ".run()"];
+const INVALID_MANIFEST: &str = "Cargo.toml is not valid TOML";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum AsyncSimVerdict {
@@ -31,10 +33,13 @@ pub fn scan_async_simulation(
     let Ok(content) = std::fs::read_to_string(root.join(manifest_path)) else {
         return Ok(AsyncSimVerdict::NoTokio);
     };
-    let Ok(document) = content.parse::<DocumentMut>() else {
-        return Ok(AsyncSimVerdict::NoTokio);
+    let verdict = match content.parse::<DocumentMut>() {
+        Ok(document) => classify(root, manifest_path, &document),
+        Err(_parse_error) if content.contains(TOKIO) => {
+            AsyncSimVerdict::Unscanned(INVALID_MANIFEST.to_owned())
+        }
+        Err(_parse_error) => AsyncSimVerdict::NoTokio,
     };
-    let verdict = classify(root, manifest_path, &document);
     record_verdict(manifest_path, &content, &verdict, report)?;
     Ok(verdict)
 }
@@ -91,7 +96,7 @@ fn missing_turmoil(path: &str, line: u32) -> Result<Finding, RuleIdError> {
 }
 
 fn missing_simulation(path: &str, line: u32, reason: Option<&str>) -> Result<Finding, RuleIdError> {
-    let base = "crate depends on tokio and turmoil but no source runs a turmoil simulation (turmoil::Builder::new() ... .run())";
+    let base = "crate depends on tokio but no live #[test] runs a turmoil simulation (turmoil::Builder::new() ... sim.run(), not #[ignore])";
     let message =
         reason.map_or_else(|| base.to_owned(), |why| format!("{base}; sources unscanned: {why}"));
     Ok(Finding::new(RuleId::new(RULE_TURMOIL_SIM_MISSING)?, path, line, message))
@@ -137,16 +142,14 @@ fn line_declares(line: &str, crate_name: &str) -> bool {
     let quoted = format!("\"{crate_name}\"");
     line.strip_prefix(crate_name).is_some_and(|rest| rest.starts_with([' ', '\t', '=', '.']))
         || (line.contains("package") && line.contains(&quoted))
+        || (line.starts_with('[') && line.trim_end().ends_with(&format!(".{crate_name}]")))
 }
 
 fn runs_turmoil_sim(path: &Path) -> bool {
     let small_enough = std::fs::metadata(path)
         .is_ok_and(|metadata| metadata.is_file() && metadata.len() <= MAX_SCANNED_FILE_BYTES);
     small_enough
-        && std::fs::read_to_string(path)
-            .is_ok_and(|source| source.contains(TURMOIL) && code_runs_sim(&blank_non_code(&source)))
-}
-
-fn code_runs_sim(code: &str) -> bool {
-    SIM_MARKERS.iter().all(|marker| code.contains(marker))
+        && std::fs::read_to_string(path).is_ok_and(|source| {
+            source.contains(TURMOIL) && detect::source_runs_turmoil_sim(&source)
+        })
 }

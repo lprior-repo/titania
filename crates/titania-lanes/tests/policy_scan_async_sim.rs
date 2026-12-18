@@ -190,3 +190,122 @@ fn shipped_turmoil_example_satisfies_the_gate() -> TestResult {
     assert!(report.is_clean(), "{}", report.render());
     Ok(())
 }
+
+const SIM_MANIFEST_DEPS: &str =
+    "[dependencies]\ntokio = \"1\"\n\n[dev-dependencies]\nturmoil = \"0.7\"\n";
+
+fn sim_crate(dir: &TempDir, test_source: &str) -> TestResult {
+    write(dir, "Cargo.toml", &package(SIM_MANIFEST_DEPS))?;
+    write(dir, "src/lib.rs", "pub fn ready() -> bool { true }\n")?;
+    write(dir, "tests/sim.rs", test_source)?;
+    Ok(())
+}
+
+#[test]
+fn tokio_runtime_builder_is_not_a_turmoil_simulation() -> TestResult {
+    let dir = TempDir::new()?;
+    sim_crate(
+        &dir,
+        r"
+use turmoil as _;
+
+#[test]
+fn not_a_sim() {
+    let runtime = tokio::runtime::Builder::new_current_thread().build();
+    server.run();
+}
+",
+    )?;
+    let (verdict, _report) = scan(&dir, "Cargo.toml")?;
+    assert_eq!(verdict, AsyncSimVerdict::MissingSimulation);
+    Ok(())
+}
+
+#[test]
+fn simulation_outside_a_test_does_not_count() -> TestResult {
+    let dir = TempDir::new()?;
+    sim_crate(&dir, &SIM_TEST.replace("#[test]", ""))?;
+    let (verdict, _report) = scan(&dir, "Cargo.toml")?;
+    assert_eq!(verdict, AsyncSimVerdict::MissingSimulation);
+    Ok(())
+}
+
+#[test]
+fn ignored_simulation_test_does_not_count() -> TestResult {
+    let dir = TempDir::new()?;
+    sim_crate(&dir, &SIM_TEST.replace("#[test]", "#[test]\n#[ignore = \"slow\"]"))?;
+    let (verdict, _report) = scan(&dir, "Cargo.toml")?;
+    assert_eq!(verdict, AsyncSimVerdict::MissingSimulation);
+    Ok(())
+}
+
+#[test]
+fn imported_turmoil_builder_counts() -> TestResult {
+    let dir = TempDir::new()?;
+    sim_crate(
+        &dir,
+        r"
+use turmoil::{Builder, Result};
+
+mod sims {
+    #[test]
+    fn round_trip() -> super::Result {
+        let mut sim = super::Builder::new().build();
+        sim.run()
+    }
+}
+
+#[test]
+fn top_level() -> Result {
+    let mut sim = Builder::new().build();
+    sim.run()
+}
+",
+    )?;
+    let (verdict, report) = scan(&dir, "Cargo.toml")?;
+    assert_eq!(verdict, AsyncSimVerdict::Simulated);
+    assert!(report.is_clean(), "{}", report.render());
+    Ok(())
+}
+
+#[test]
+fn bare_builder_without_a_turmoil_import_does_not_count() -> TestResult {
+    let dir = TempDir::new()?;
+    sim_crate(
+        &dir,
+        r"
+use turmoil as _;
+use hyper::Builder;
+
+#[test]
+fn not_a_sim() {
+    let mut server = Builder::new().build();
+    server.run();
+}
+",
+    )?;
+    let (verdict, _report) = scan(&dir, "Cargo.toml")?;
+    assert_eq!(verdict, AsyncSimVerdict::MissingSimulation);
+    Ok(())
+}
+
+#[test]
+fn unparseable_manifest_naming_tokio_fails_closed() -> TestResult {
+    let dir = TempDir::new()?;
+    write(&dir, "Cargo.toml", "[package\nname = \"demo\"\n[dependencies]\ntokio = \"1\"\n")?;
+    let (verdict, report) = scan(&dir, "Cargo.toml")?;
+    assert!(matches!(verdict, AsyncSimVerdict::Unscanned(_)), "{verdict:?}");
+    assert_eq!(report.findings()[0].rule().as_str(), RULE_TURMOIL_SIM_MISSING);
+    assert_eq!(report.findings()[0].line(), 4);
+    Ok(())
+}
+
+#[test]
+fn dotted_dependency_table_finding_points_at_its_header() -> TestResult {
+    let dir = TempDir::new()?;
+    write(&dir, "Cargo.toml", &package("[dependencies.tokio]\nversion = \"1\"\n"))?;
+    let (verdict, report) = scan(&dir, "Cargo.toml")?;
+    assert_eq!(verdict, AsyncSimVerdict::MissingTurmoil);
+    assert_eq!(report.findings()[0].line(), 6);
+    Ok(())
+}
