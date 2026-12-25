@@ -29,10 +29,10 @@ pub(super) enum Detector {
 }
 
 impl Detector {
-    pub(super) fn run(self, engine: &AstEngine, source: &str) -> Vec<MatchSite> {
+    pub(super) fn run(self, engine: &AstEngine) -> Vec<MatchSite> {
         match self {
             Self::Engine(detect) => detect(engine),
-            Self::String(detect) => detect(engine.code_only(source)),
+            Self::String(detect) => detect(engine.code_only()),
         }
     }
 }
@@ -59,6 +59,7 @@ enum RuleScope {
     CoreDomainRust,
 }
 
+pub(super) use detectors::crate_root_aliases;
 pub(super) use filters::CrateRoots;
 
 pub(super) fn rule_applies(

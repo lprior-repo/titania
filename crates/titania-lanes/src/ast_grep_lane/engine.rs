@@ -3,7 +3,14 @@ use std::sync::OnceLock;
 use ast_grep_core::{AstGrep, Node, Pattern, tree_sitter::StrDoc};
 use ast_grep_language::Rust;
 
-use super::span::{MatchSite, line_offsets};
+use super::{
+    rules::crate_root_aliases,
+    span::{MatchSite, line_offsets},
+};
+use crate::{
+    rust_syntax::is_comment_kind,
+    source_line::{SourceLine, SourceLineState},
+};
 
 const MAX_NESTING_DEPTH: usize = 2;
 
@@ -48,7 +55,7 @@ pub(super) struct AstEngine {
 impl AstEngine {
     pub(super) fn new(source: &str) -> Self {
         let grep = AstGrep::new(source, Rust);
-        let test_ranges = collect_test_ranges(&grep.root());
+        let test_ranges = collect_test_ranges(source, &grep.root());
         Self { grep, line_offsets: line_offsets(source), test_ranges, code_only: OnceLock::new() }
     }
 
@@ -56,7 +63,8 @@ impl AstEngine {
         &self.line_offsets
     }
 
-    pub(super) fn code_only(&self, source: &str) -> &str {
+    pub(super) fn code_only(&self) -> &str {
+        let source = self.grep.root().get_doc().src.as_str();
         self.code_only
             .get_or_init(|| crate::rust_syntax::blank_non_code_from_ast(source, &self.grep))
             .as_str()
@@ -64,14 +72,6 @@ impl AstEngine {
 
     fn is_in_test_code(&self, byte_offset: usize) -> bool {
         self.test_ranges.iter().any(|(start, end)| byte_offset >= *start && byte_offset < *end)
-    }
-
-    fn match_sites(&self, pattern: &Pattern) -> Vec<MatchSite> {
-        self.grep
-            .root()
-            .find_all(pattern)
-            .map(|node_match| MatchSite::from_range(node_match.range()))
-            .collect()
     }
 
     fn match_sites_skipping_tests(&self, pattern: &Pattern) -> Vec<MatchSite> {
@@ -108,11 +108,13 @@ impl AstEngine {
         let patterns = unbounded_iterator_patterns();
         let pattern_sites = self.match_sites_any_skipping_tests(patterns.iter());
         let resolved_sites = self.resolved_iterator_sites();
-        sorted_sites(pattern_sites.into_iter().chain(resolved_sites).collect())
+        let tokens = self.outside_tests(self.token_sites(iterator_token_hits));
+        sorted_sites(merged(merged(pattern_sites, resolved_sites), tokens))
     }
 
     fn resolved_iterator_sites(&self) -> Vec<MatchSite> {
-        let resolution = IteratorResolution::collect(&self.grep.root());
+        let resolution =
+            collect_iterator_resolution(&self.grep.root(), std_roots(self.code_only()));
         self.grep
             .root()
             .dfs()
@@ -124,13 +126,13 @@ impl AstEngine {
     }
 
     pub(super) fn detect_print_stdout(&self) -> Vec<MatchSite> {
-        let macros = self.macro_sites(&["print", "println"]);
+        let macros = self.print_sites(&["print", "println"]);
         let tokens = self.token_sites(stdout_token_hits);
         sorted_sites(self.outside_tests(merged(macros, tokens)))
     }
 
     pub(super) fn detect_print_stderr(&self) -> Vec<MatchSite> {
-        let macros = self.macro_sites(&["eprint", "eprintln"]);
+        let macros = self.print_sites(&["eprint", "eprintln"]);
         let tokens = self.token_sites(stderr_token_hits);
         sorted_sites(self.outside_tests(merged(macros, tokens)))
     }
@@ -153,33 +155,26 @@ impl AstEngine {
         let or_default = Pattern::new("$VALUE.unwrap_or_default()", Rust);
         let method_sites = self.match_sites_any_skipping_tests([&or, &or_else, &or_default]);
         let calls = self.ufcs_unwrap_sites();
-        let tokens = self.macro_body_sites(unwrap_token_hits);
+        let tokens = self.token_sites_where(unwrap_token_hits, |tree| !in_test_function(tree));
         sorted_sites(merged(merged(method_sites, calls), self.outside_tests(tokens)))
     }
 
-    fn macro_sites(&self, names: &[&str]) -> Vec<MatchSite> {
+    fn node_sites(&self, wanted: impl Fn(&Node<'_, StrDoc<Rust>>) -> bool) -> Vec<MatchSite> {
         self.grep
             .root()
             .dfs()
-            .filter(|node| node.kind() == "macro_invocation")
-            .filter(|node| macro_name(node).is_some_and(|name| names.contains(&name.as_str())))
+            .filter(wanted)
             .map(|node| MatchSite::from_range(node.range()))
             .collect()
+    }
+
+    fn print_sites(&self, names: &[&str]) -> Vec<MatchSite> {
+        let roots = std_roots(self.code_only());
+        self.node_sites(|node| is_print_site(node, &roots, names))
     }
 
     fn ufcs_unwrap_sites(&self) -> Vec<MatchSite> {
-        self.grep
-            .root()
-            .dfs()
-            .filter(|node| node.kind() == "call_expression")
-            .filter(|node| is_unwrap_call(node))
-            .filter(|node| !self.is_in_test_code(node.range().start))
-            .map(|node| MatchSite::from_range(node.range()))
-            .collect()
-    }
-
-    fn macro_body_sites(&self, hits: TokenHits) -> Vec<MatchSite> {
-        self.token_sites_where(hits, in_macro_definition)
+        self.outside_tests(self.node_sites(is_unwrap_path))
     }
 
     fn token_sites(&self, hits: TokenHits) -> Vec<MatchSite> {
@@ -189,14 +184,14 @@ impl AstEngine {
     fn token_sites_where(
         &self,
         hits: TokenHits,
-        wanted: impl Fn(&Node<'_, StrDoc<Rust>>) -> bool,
+        wanted: fn(&TokenNode<'_>) -> bool,
     ) -> Vec<MatchSite> {
         self.grep
             .root()
             .dfs()
             .filter(|node| node.kind() == "token_tree")
             .filter(wanted)
-            .flat_map(|tree| hits(&token_tree_items(&tree)))
+            .flat_map(|tree| hits(&code_children(&tree)))
             .map(|node| MatchSite::from_range(node.range()))
             .collect()
     }
@@ -206,20 +201,18 @@ impl AstEngine {
     }
 
     pub(super) fn detect_result_string(&self) -> Vec<MatchSite> {
-        self.grep
-            .root()
-            .dfs()
-            .filter(|node| !self.is_in_test_code(node.range().start))
-            .filter(|node| is_result_with_string_error(node).is_some())
-            .map(|node| MatchSite::from_range(node.range()))
-            .collect()
+        let text_types: Vec<String> =
+            self.grep.root().dfs().flat_map(|node| text_type_names(&node)).collect();
+        self.outside_tests(
+            self.node_sites(|node| is_result_with_string_error(node, &text_types).is_some()),
+        )
     }
 
     pub(super) fn detect_nesting_depth(&self) -> Vec<MatchSite> {
         self.grep
             .root()
             .dfs()
-            .filter(|node| node.kind() == "function_item")
+            .filter(has_own_body)
             .filter(|node| !self.is_in_test_code(node.range().start))
             .filter_map(|node| function_excess_nesting_site(&node))
             .collect()
@@ -235,40 +228,53 @@ impl AstEngine {
             .collect()
     }
 
+    fn attribute_sites(
+        &self,
+        item_kind: &str,
+        wanted: fn(&TokenNode<'_>) -> bool,
+        hits: TokenHits,
+    ) -> Vec<MatchSite> {
+        let items = self.node_sites(|node| has_attribute(node, item_kind, wanted));
+        sorted_sites(merged(items, self.token_sites(hits)))
+    }
+
     pub(super) fn detect_allow_attr(&self) -> Vec<MatchSite> {
-        let pat = Pattern::new("#[allow($$$LINTS)]", Rust);
-        let tokens = self.token_sites(allow_outer_hits);
-        sorted_sites(merged(self.match_sites(&pat), tokens))
+        self.attribute_sites(
+            "attribute_item",
+            |attr| names_lint(attr, "allow"),
+            |items| outer_attr_hits(items, |attr| names_lint(attr, "allow")),
+        )
     }
 
     pub(super) fn detect_expect_attr(&self) -> Vec<MatchSite> {
-        let pat = Pattern::new("#[expect($$$LINTS)]", Rust);
-        let tokens = self.token_sites(expect_outer_hits);
-        sorted_sites(merged(self.match_sites(&pat), tokens))
+        self.attribute_sites(
+            "attribute_item",
+            |attr| names_lint(attr, "expect"),
+            |items| outer_attr_hits(items, |attr| names_lint(attr, "expect")),
+        )
     }
 
     pub(super) fn detect_cfg_attr_allow(&self) -> Vec<MatchSite> {
-        let items = self
-            .grep
-            .root()
-            .dfs()
-            .filter(|node| node.kind() == "attribute_item")
-            .filter(|node| cfg_attr_grants_allow(node))
-            .map(|node| MatchSite::from_range(node.range()))
-            .collect();
-        sorted_sites(merged(items, self.token_sites(cfg_attr_token_hits)))
+        let outer = self.attribute_sites("attribute_item", cfg_attr_silences, cfg_attr_outer_hits);
+        let inner =
+            self.attribute_sites("inner_attribute_item", cfg_attr_silences, cfg_attr_inner_hits);
+        sorted_sites(merged(outer, inner))
     }
 
     pub(super) fn detect_crate_allow(&self) -> Vec<MatchSite> {
-        let pat = Pattern::new("#![allow($$$LINTS)]", Rust);
-        let tokens = self.token_sites(allow_inner_hits);
-        sorted_sites(merged(self.match_sites(&pat), tokens))
+        self.attribute_sites(
+            "inner_attribute_item",
+            |attr| names_lint(attr, "allow"),
+            |items| inner_attr_hits(items, |attr| names_lint(attr, "allow")),
+        )
     }
 
     pub(super) fn detect_crate_expect(&self) -> Vec<MatchSite> {
-        let pat = Pattern::new("#![expect($$$LINTS)]", Rust);
-        let tokens = self.token_sites(expect_inner_hits);
-        sorted_sites(merged(self.match_sites(&pat), tokens))
+        self.attribute_sites(
+            "inner_attribute_item",
+            |attr| names_lint(attr, "expect"),
+            |items| inner_attr_hits(items, |attr| names_lint(attr, "expect")),
+        )
     }
 
     pub(super) fn detect_inline_suppression(&self) -> Vec<MatchSite> {
@@ -282,24 +288,41 @@ impl AstEngine {
     }
 
     pub(super) fn detect_generated_include(&self) -> Vec<MatchSite> {
-        let concat_pattern = Pattern::new("concat!($$$PARTS)", Rust);
-        let direct_pattern = Pattern::new("include!(concat!(env!($ENV), $PATH))", Rust);
-        let message_pattern =
-            Pattern::new("include!(concat!(env!($ENV, $$$MESSAGE), $PATH))", Rust);
-        let many_pattern = Pattern::new("include!(concat!(env!($ENV), $$$PATHS))", Rust);
-        let many_message_pattern =
-            Pattern::new("include!(concat!(env!($ENV, $$$MESSAGE), $$$PATHS))", Rust);
-        let sites = [
-            single_include_sites(&self.grep, &direct_pattern, &concat_pattern),
-            single_include_sites(&self.grep, &message_pattern, &concat_pattern),
-            many_include_sites(&self.grep, &many_pattern, &concat_pattern),
-            many_include_sites(&self.grep, &many_message_pattern, &concat_pattern),
-        ]
-        .into_iter()
-        .flatten()
-        .collect();
-        sorted_sites(sites)
+        let items = self.node_sites(is_generated_include);
+        sorted_sites(merged(items, self.token_sites(include_token_hits)))
     }
+}
+
+fn std_roots(code: &str) -> Vec<String> {
+    let aliases = ITER_MODULE_ROOTS.iter().flat_map(|root| crate_root_aliases(code, root));
+    ITER_MODULE_ROOTS.iter().map(|root| (*root).to_owned()).chain(aliases).collect()
+}
+
+fn is_print_site(node: &TokenNode<'_>, roots: &[String], names: &[&str]) -> bool {
+    match node.kind().as_ref() {
+        "macro_invocation" => macro_name(node).is_some_and(|name| names.contains(&name.as_str())),
+        "use_declaration" => use_declaration_renames(node, roots, names),
+        _ => false,
+    }
+}
+
+fn has_attribute(
+    node: &TokenNode<'_>,
+    item_kind: &str,
+    wanted: fn(&TokenNode<'_>) -> bool,
+) -> bool {
+    node.kind() == item_kind
+        && node.children().any(|child| child.kind() == "attribute" && wanted(&child))
+}
+
+fn is_generated_include(node: &TokenNode<'_>) -> bool {
+    node.kind() == "macro_invocation"
+        && macro_name(node).is_some_and(|name| name == "include")
+        && reads_out_dir(node)
+}
+
+fn has_own_body(node: &TokenNode<'_>) -> bool {
+    matches!(node.kind().as_ref(), "function_item" | "const_item" | "static_item")
 }
 
 fn sorted_sites(mut sites: Vec<MatchSite>) -> Vec<MatchSite> {
@@ -309,19 +332,17 @@ fn sorted_sites(mut sites: Vec<MatchSite>) -> Vec<MatchSite> {
 }
 
 struct IteratorResolution {
+    roots: Vec<String>,
     module_bindings: Vec<String>,
     fn_aliases: Vec<String>,
 }
 
-impl IteratorResolution {
-    fn collect(root: &Node<'_, StrDoc<Rust>>) -> Self {
-        collect_iterator_resolution(root)
-    }
-}
-
-fn collect_iterator_resolution(root: &Node<'_, StrDoc<Rust>>) -> IteratorResolution {
+fn collect_iterator_resolution(
+    root: &Node<'_, StrDoc<Rust>>,
+    roots: Vec<String>,
+) -> IteratorResolution {
     root.dfs().filter(|node| node.kind() == "use_declaration").fold(
-        IteratorResolution { module_bindings: Vec::new(), fn_aliases: Vec::new() },
+        IteratorResolution { roots, module_bindings: Vec::new(), fn_aliases: Vec::new() },
         |resolution, statement| absorb_use_statement(resolution, &statement),
     )
 }
@@ -340,7 +361,7 @@ fn absorb_use_statement(
 }
 
 fn apply_use_classification(resolution: &mut IteratorResolution, path: &str) {
-    match classify_use_path(path) {
+    match classify_use_path(path, &resolution.roots) {
         UseClassification::ModuleBinding(name) => {
             push_binding_once(&mut resolution.module_bindings, &name);
         }
@@ -355,15 +376,17 @@ enum UseClassification {
     Ignored,
 }
 
-fn classify_use_path(path: &str) -> UseClassification {
+fn classify_use_path(path: &str, roots: &[String]) -> UseClassification {
     let (path_part, alias) = split_use_alias(path);
     let segments: Vec<&str> =
         path_part.split("::").map(str::trim).filter(|seg| !seg.is_empty()).collect();
     match segments.as_slice() {
-        [root, "iter"] | [root, "iter", "self"] if is_iter_module_root(root) => {
+        [root, "iter"] | [root, "iter", "self"] if is_iter_module_root(root, roots) => {
             UseClassification::ModuleBinding(module_binding_name(alias).to_owned())
         }
-        [root, "iter", func] if is_iter_module_root(root) && is_unbounded_iterator_fn(func) => {
+        [root, "iter", func]
+            if is_iter_module_root(root, roots) && is_unbounded_iterator_fn(func) =>
+        {
             alias.map_or(UseClassification::Ignored, fn_alias_classification)
         }
         _ => UseClassification::Ignored,
@@ -384,8 +407,8 @@ fn push_binding_once(bindings: &mut Vec<String>, name: &str) {
     }
 }
 
-fn is_iter_module_root(segment: &str) -> bool {
-    ITER_MODULE_ROOTS.contains(&segment)
+fn is_iter_module_root(segment: &str, roots: &[String]) -> bool {
+    roots.iter().any(|root| root == segment)
 }
 
 fn is_unbounded_iterator_fn(name: &str) -> bool {
@@ -405,10 +428,23 @@ fn valid_use_alias(alias: &str) -> Option<&str> {
 }
 
 fn use_statement_body(statement: &Node<'_, StrDoc<Rust>>) -> Option<String> {
-    let text = statement.text();
+    let text = code_text(statement);
     let after_use = text.split_once("use ")?.1;
     let body = after_use.split_once(';')?.0;
     Some(body.trim().to_owned())
+}
+
+fn code_text(node: &Node<'_, StrDoc<Rust>>) -> String {
+    node.dfs()
+        .filter(Node::is_leaf)
+        .filter(|leaf| !is_comment_kind(&leaf.kind()))
+        .filter(|leaf| !leaf.ancestors().any(|ancestor| is_comment_kind(&ancestor.kind())))
+        .map(|leaf| match leaf.text().as_ref() {
+            "as" => " as ".to_owned(),
+            "use" => "use ".to_owned(),
+            text => text.to_owned(),
+        })
+        .collect()
 }
 
 type UseSegmentQueue<'s> = Vec<(Option<String>, &'s str)>;
@@ -533,8 +569,11 @@ fn scoped_callee_is_unbounded(
 ) -> bool {
     let segments = scoped_path_segments(callee);
     match segments.as_slice() {
+        [.., owner, func] if func == "cycle" => is_iterator_trait(owner),
         [root, module, func] => {
-            is_iter_module_root(root) && module.as_str() == "iter" && is_unbounded_iterator_fn(func)
+            is_iter_module_root(root, &resolution.roots)
+                && module.as_str() == "iter"
+                && is_unbounded_iterator_fn(func)
         }
         [binding, func] => {
             resolution.module_bindings.iter().any(|bound| bound == binding)
@@ -542,6 +581,10 @@ fn scoped_callee_is_unbounded(
         }
         _ => false,
     }
+}
+
+fn is_iterator_trait(owner: &str) -> bool {
+    owner.trim_end_matches('>').rsplit([' ', ':']).next() == Some("Iterator")
 }
 
 fn scoped_path_segments(node: &Node<'_, StrDoc<Rust>>) -> Vec<String> {
@@ -583,13 +626,6 @@ fn contains_inline_suppression_marker(comment: &str) -> bool {
     comment.contains("ast-grep-ignore") || comment.contains("sg-ignore")
 }
 
-fn is_out_dir_expression(node: &Node<'_, StrDoc<Rust>>, concat_pattern: &Pattern) -> bool {
-    if is_out_dir_node(node) {
-        return true;
-    }
-    decode_concat_expression(node, concat_pattern).is_some_and(|decoded| decoded == "OUT_DIR")
-}
-
 fn decode_concat_expression(
     node: &Node<'_, StrDoc<Rust>>,
     concat_pattern: &Pattern,
@@ -599,6 +635,7 @@ fn decode_concat_expression(
         .get_env()
         .get_multiple_matches("PARTS")
         .iter()
+        .filter(|part| part.is_named())
         .try_fold(String::new(), append_decoded_part)
 }
 
@@ -613,42 +650,43 @@ fn append_decoded_part(mut output: String, part: &Node<'_, StrDoc<Rust>>) -> Opt
     Some(output)
 }
 
-fn single_include_sites(
-    grep: &AstGrep<StrDoc<Rust>>,
-    pattern: &Pattern,
-    concat_pattern: &Pattern,
-) -> Vec<MatchSite> {
-    grep.root()
-        .find_all(pattern)
-        .filter_map(|node_match| {
-            let environment = node_match.get_env().get_match("ENV")?;
-            let path = node_match.get_env().get_match("PATH")?;
-            (is_out_dir_expression(environment, concat_pattern) && path_non_empty(path))
-                .then(|| MatchSite::from_range(node_match.range()))
+fn include_token_hits<'r>(items: &[TokenNode<'r>]) -> Vec<TokenNode<'r>> {
+    items
+        .windows(3)
+        .filter_map(|triple| match triple {
+            [name, bang, tree]
+                if text_is(name, "include") && text_is(bang, "!") && reads_out_dir(tree) =>
+            {
+                Some(name.clone())
+            }
+            _ => None,
         })
         .collect()
 }
 
-fn many_include_sites(
-    grep: &AstGrep<StrDoc<Rust>>,
-    pattern: &Pattern,
-    concat_pattern: &Pattern,
-) -> Vec<MatchSite> {
-    grep.root()
-        .find_all(pattern)
-        .filter_map(|node_match| {
-            let environment = node_match.get_env().get_match("ENV")?;
-            let paths = node_match.get_env().get_multiple_matches("PATHS");
-            (!paths.is_empty()
-                && is_out_dir_expression(environment, concat_pattern)
-                && paths.iter().any(path_non_empty))
-            .then(|| MatchSite::from_range(node_match.range()))
-        })
-        .collect()
+fn reads_out_dir(node: &Node<'_, StrDoc<Rust>>) -> bool {
+    node.dfs()
+        .filter(|tree| tree.kind() == "token_tree")
+        .any(|tree| code_children(&tree).windows(3).any(is_out_dir_lookup))
 }
 
-fn path_non_empty(node: &Node<'_, StrDoc<Rust>>) -> bool {
-    !node.text().trim().is_empty()
+fn is_out_dir_lookup(triple: &[TokenNode<'_>]) -> bool {
+    match triple {
+        [name, bang, args] if text_is(name, "env") && text_is(bang, "!") => {
+            code_children(args).get(1).is_some_and(is_out_dir_node) || joins_to_out_dir(args)
+        }
+        _ => false,
+    }
+}
+
+fn joins_to_out_dir(args: &TokenNode<'_>) -> bool {
+    let pattern = Pattern::new("concat!($$$PARTS)", Rust);
+    code_children(args)
+        .iter()
+        .filter(|part| part.kind() == "token_tree")
+        .map(|parts| AstGrep::new(format!("concat!{}", code_text(parts)), Rust))
+        .filter_map(|call| decode_concat_expression(&call.root(), &pattern))
+        .any(|name| name == "OUT_DIR")
 }
 
 fn is_out_dir_node(node: &Node<'_, StrDoc<Rust>>) -> bool {
@@ -817,27 +855,63 @@ fn parse_literal(source: &str) -> Option<LiteralParts<'_>> {
 const STD_RESULT_SPELLINGS: &[&str] = &["Result", "std::result::Result", "core::result::Result"];
 const STD_STRING_SPELLINGS: &[&str] = &["String", "std::string::String", "alloc::string::String"];
 
-fn is_result_with_string_error(node: &Node<'_, StrDoc<Rust>>) -> Option<()> {
+fn is_result_with_string_error(node: &Node<'_, StrDoc<Rust>>, text_types: &[String]) -> Option<()> {
     (node.kind() == "generic_type").then_some(())?;
     let mut named = node.children().filter(Node::is_named);
     let head_is_result = named.next().is_some_and(|t| type_path_is_std(&t, STD_RESULT_SPELLINGS));
     let args = named.next()?;
     (args.kind() == "type_arguments").then_some(())?;
-    let mut arg_children = args.children().filter(Node::is_named);
+    let mut arg_children = code_children(&args).into_iter().filter(Node::is_named);
     let _first_arg = arg_children.next();
-    let second_is_string = arg_children.next().is_some_and(|t| is_string_error_type(&t));
+    let second_is_string = arg_children.next().is_some_and(|t| {
+        is_string_error_type(&t) || text_types.iter().any(|name| text_is(&t, name))
+    });
     let no_more_args = arg_children.next().is_none();
     (head_is_result && second_is_string && no_more_args).then_some(())
 }
 
 fn type_path_is_std(node: &Node<'_, StrDoc<Rust>>, spellings: &[&str]) -> bool {
-    let text = node.text();
-    let compact: String = text.chars().filter(|ch| !ch.is_whitespace()).collect();
-    let normalized = match compact.strip_prefix("::") {
-        Some(rest) => rest,
-        None => &compact,
-    };
-    spellings.contains(&normalized)
+    let compact = code_text(node);
+    spellings.contains(&unrooted(&compact))
+}
+
+fn unrooted(path: &str) -> &str {
+    path.strip_prefix("::").map_or(path, |rest| rest)
+}
+
+fn text_type_names(node: &Node<'_, StrDoc<Rust>>) -> Vec<String> {
+    match node.kind().as_ref() {
+        "type_item" if node.field("type").is_some_and(|aliased| is_string_error_type(&aliased)) => {
+            node.field("name").map(|name| name.text().into_owned()).into_iter().collect()
+        }
+        "use_declaration" => use_renames(node)
+            .into_iter()
+            .filter(|(path, _)| STD_STRING_SPELLINGS.contains(&unrooted(path)))
+            .map(|(_, alias)| alias)
+            .collect(),
+        _ => Vec::new(),
+    }
+}
+
+fn use_renames(statement: &Node<'_, StrDoc<Rust>>) -> Vec<(String, String)> {
+    use_statement_body(statement)
+        .map_or_else(Vec::new, |body| flattened_use_paths(&body))
+        .iter()
+        .filter_map(|path| path.split_once(" as "))
+        .map(|(path, alias)| (path.to_owned(), alias.to_owned()))
+        .collect()
+}
+
+fn use_declaration_renames(
+    statement: &Node<'_, StrDoc<Rust>>,
+    roots: &[String],
+    names: &[&str],
+) -> bool {
+    use_renames(statement).iter().any(|(path, _)| {
+        unrooted(path)
+            .split_once("::")
+            .is_some_and(|(root, name)| is_iter_module_root(root, roots) && names.contains(&name))
+    })
 }
 
 fn function_has_excess_nesting(func: &Node<'_, StrDoc<Rust>>) -> Option<usize> {
@@ -885,7 +959,30 @@ fn is_nesting_node(kind: &str) -> bool {
 
 fn function_calls_itself(func: &Node<'_, StrDoc<Rust>>) -> Option<()> {
     let name = function_name(func)?;
-    func.dfs().any(|node| is_call_to(&node, &name)).then_some(())
+    let scopes = own_scopes(func);
+    func.dfs().any(|node| is_call_to(&node, &name, &scopes)).then_some(())
+}
+
+fn own_scopes(func: &Node<'_, StrDoc<Rust>>) -> Vec<String> {
+    let owner = func.ancestors().find(|ancestor| {
+        matches!(
+            ancestor.kind().as_ref(),
+            "impl_item" | "trait_item" | "function_item" | "mod_item" | "source_file"
+        )
+    });
+    let inherent = owner.as_ref().filter(|owner| owner.field("trait").is_none());
+    let type_name = inherent.and_then(|owner| owner.field("type"));
+    match owner.as_ref().map(|owner| owner.kind().into_owned()).as_deref() {
+        Some("mod_item" | "source_file") => vec!["self".to_owned()],
+        _ => std::iter::once("Self".to_owned())
+            .chain(type_name.map(|name| without_generics(&name)))
+            .collect(),
+    }
+}
+
+fn without_generics(path: &Node<'_, StrDoc<Rust>>) -> String {
+    let text = code_text(path);
+    text.split('<').next().map_or_else(String::new, |name| name.trim_end_matches("::").to_owned())
 }
 
 fn function_recursion_site(node: &Node<'_, StrDoc<Rust>>) -> Option<MatchSite> {
@@ -896,17 +993,24 @@ fn function_name(func: &Node<'_, StrDoc<Rust>>) -> Option<String> {
     func.children().find(|child| child.kind() == "identifier").map(|id| id.text().into_owned())
 }
 
-fn is_call_to(node: &Node<'_, StrDoc<Rust>>, name: &str) -> bool {
+fn is_call_to(node: &Node<'_, StrDoc<Rust>>, name: &str, scopes: &[String]) -> bool {
     if node.kind() != "call_expression" {
         return false;
     }
     node.children()
         .find(|child| is_callee_kind(&child.kind()))
-        .is_some_and(|callee| callee_resolves_to(&callee, name))
+        .is_some_and(|callee| callee_resolves_to(&callee, name, scopes))
 }
 
 fn is_callee_kind(kind: &str) -> bool {
-    matches!(kind, "identifier" | "field_expression" | "scoped_identifier" | "generic_function")
+    matches!(
+        kind,
+        "identifier"
+            | "field_expression"
+            | "scoped_identifier"
+            | "generic_function"
+            | "parenthesized_expression"
+    )
 }
 
 const MAX_TURBOFISH_PEEL_DEPTH: usize = 32;
@@ -925,18 +1029,18 @@ fn peel_step(current: Node<'_, StrDoc<Rust>>) -> Node<'_, StrDoc<Rust>> {
 
 fn generic_child<'r>(node: &Node<'r, StrDoc<Rust>>) -> Option<Node<'r, StrDoc<Rust>>> {
     match node.kind().as_ref() {
-        "generic_function" => node.children().find(Node::is_named),
+        "generic_function" | "parenthesized_expression" => node.children().find(Node::is_named),
         _ => None,
     }
 }
 
-fn callee_resolves_to(callee: &Node<'_, StrDoc<Rust>>, name: &str) -> bool {
+fn callee_resolves_to(callee: &Node<'_, StrDoc<Rust>>, name: &str, scopes: &[String]) -> bool {
     let peeled = peel_generic_function(callee);
     match peeled.kind().as_ref() {
         "identifier" => peeled.text().trim() == name,
         "field_expression" => is_self_field_call(&peeled, name),
         "scoped_identifier" => {
-            is_scoped_call(&peeled, "Self", name) || is_qualified_self_call(&peeled, name)
+            is_scoped_call(&peeled, scopes, name) || is_qualified_self_call(&peeled, name)
         }
         _ => false,
     }
@@ -967,58 +1071,89 @@ fn qualified_self_type(qualified: &Node<'_, StrDoc<Rust>>) -> bool {
 
 fn is_self_field_call(callee: &Node<'_, StrDoc<Rust>>, name: &str) -> bool {
     let mut named = callee.children().filter(Node::is_named);
-    let object_is_self = named.next().is_some_and(|object| object.text().trim() == "self");
+    let object_is_self =
+        named.next().is_some_and(|object| code_text(&object).trim_matches(['(', ')']) == "self");
     let field_is_name = named.next().is_some_and(|field| field.text().trim() == name);
     object_is_self && field_is_name
 }
 
-fn is_scoped_call(callee: &Node<'_, StrDoc<Rust>>, scope: &str, name: &str) -> bool {
+fn is_scoped_call(callee: &Node<'_, StrDoc<Rust>>, scopes: &[String], name: &str) -> bool {
     let mut named = callee.children().filter(Node::is_named);
-    let scope_matches = named.next().is_some_and(|head| head.text().trim() == scope);
+    let scope_matches = named.next().is_some_and(|head| scopes.contains(&without_generics(&head)));
     let name_matches = named.next().is_some_and(|leaf| leaf.text().trim() == name);
     scope_matches && name_matches
 }
 
-fn collect_test_ranges(root: &Node<'_, StrDoc<Rust>>) -> Vec<(usize, usize)> {
+fn collect_test_ranges(source: &str, root: &Node<'_, StrDoc<Rust>>) -> Vec<(usize, usize)> {
     root.dfs()
-        .filter(|node| is_cfg_test_attribute(node))
-        .filter_map(|attr| decorated_item_range(&attr))
+        .filter(is_cfg_test_attribute)
+        .filter_map(|attr| decorated_item_range(source, &attr))
         .collect()
 }
 
 fn is_cfg_test_attribute(node: &Node<'_, StrDoc<Rust>>) -> bool {
-    if node.kind() != "attribute_item" {
-        return false;
-    }
-    let Some(attr) = node.children().find(|child| child.kind() == "attribute") else {
-        return false;
-    };
-    let mut named = attr.children().filter(Node::is_named);
-    let is_cfg = named.next().is_some_and(|head| head.text().trim() == "cfg");
-    if !is_cfg {
-        return false;
-    }
-    let Some(args) = named.next() else {
-        return false;
-    };
-    let compact: String = args.text().chars().filter(|ch| !ch.is_whitespace()).collect();
-    cfg_requires_test(&compact)
-}
-
-fn cfg_requires_test(compact: &str) -> bool {
-    compact == "(test)"
-        || compact
-            .strip_prefix("(all(")
-            .and_then(|rest| rest.strip_suffix("))"))
-            .is_some_and(|inner| top_level_use_members(inner).contains(&"test"))
-}
-
-fn decorated_item_range(attr: &Node<'_, StrDoc<Rust>>) -> Option<(usize, usize)> {
-    attr.next_all()
-        .find(|sibling| {
-            !matches!(sibling.kind().as_ref(), "attribute_item" | "line_comment" | "block_comment")
+    let attribute = node.children().find(|child| child.kind() == "attribute");
+    node.kind() == "attribute_item"
+        && attribute.is_some_and(|attribute| match code_children(&attribute).as_slice() {
+            [name, args] => text_is(name, "cfg") && cfg_requires_test(args),
+            _ => false,
         })
-        .map(|item| (item.range().start, item.range().end))
+}
+
+fn cfg_requires_test(args: &TokenNode<'_>) -> bool {
+    match code_children(args).as_slice() {
+        [_, name, _] => text_is(name, "test"),
+        [_, all, inner, _] => text_is(all, "all") && lists_test(inner),
+        _ => false,
+    }
+}
+
+fn lists_test(inner: &TokenNode<'_>) -> bool {
+    code_children(inner)
+        .split(|item| ["(", ",", ")"].iter().any(|mark| text_is(item, mark)))
+        .any(|member| matches!(member, [name] if text_is(name, "test")))
+}
+
+fn decorated_item_range(source: &str, attr: &Node<'_, StrDoc<Rust>>) -> Option<(usize, usize)> {
+    let item = attr.next_all().find(|next| !is_attribute_or_comment(next))?;
+    let range = item.range();
+    let misplaced = attr.parent().is_some_and(|parent| parent.is_error());
+    let broken = misplaced || item.dfs().any(|node| node.is_error() || node.is_missing());
+    let end = if broken { last_line_start(source, range.start)? } else { range.end };
+    Some((range.start, end))
+}
+
+fn last_line_start(source: &str, start: usize) -> Option<usize> {
+    let (_, item) = source.split_at_checked(start)?;
+    let begin = LineScan { state: SourceLineState::default(), depth: 0, offset: start };
+    item.split_inclusive('\n')
+        .scan(begin, |scan, line| Some(scan.advance(line)))
+        .find(|(_, closes)| *closes)
+        .map(|(offset, _)| offset)
+}
+
+struct LineScan {
+    state: SourceLineState,
+    depth: usize,
+    offset: usize,
+}
+
+impl LineScan {
+    fn advance(&mut self, line: &str) -> (usize, bool) {
+        let parsed = SourceLine::parse(line, &mut self.state);
+        let line_start = self.offset;
+        self.offset = line_start.saturating_add(line.len());
+        self.depth = parsed.code().chars().fold(self.depth, depth_after);
+        (line_start, self.depth == 0 && parsed.code().contains([';', '}']))
+    }
+}
+
+const fn depth_after(depth: usize, ch: char) -> usize {
+    match ch {
+        '{' | '(' | '[' => depth.saturating_add(1),
+        '}' | ')' | ']' => depth.saturating_sub(1),
+        _ => depth,
+    }
 }
 
 type TokenNode<'r> = Node<'r, StrDoc<Rust>>;
@@ -1038,9 +1173,35 @@ fn merged(mut first: Vec<MatchSite>, second: Vec<MatchSite>) -> Vec<MatchSite> {
 fn is_unbounded_loop_node(node: &Node<'_, StrDoc<Rust>>) -> bool {
     match node.kind().as_ref() {
         "loop_expression" => true,
-        "while_expression" => !node.children().any(|child| child.kind() == "let_condition"),
+        "loop" => node.parent().is_some_and(|parent| parent.is_error()),
+        "while_expression" => !node.children().any(|child| can_stop_matching(&child)),
+        "for_expression" => node.field("value").is_some_and(|value| is_endless_range(&value)),
         _ => false,
     }
+}
+
+fn can_stop_matching(condition: &Node<'_, StrDoc<Rust>>) -> bool {
+    condition.kind() == "let_condition"
+        && condition
+            .field("pattern")
+            .is_some_and(|pattern| !matches!(pattern.kind().as_ref(), "_" | "boolean_literal"))
+}
+
+fn is_endless_range(value: &Node<'_, StrDoc<Rust>>) -> bool {
+    let items = code_children(value);
+    match value.kind().as_ref() {
+        "range_expression" => items.last().is_some_and(|last| text_is(last, "..")),
+        "parenthesized_expression" | "token_tree" => {
+            matches!(items.as_slice(), [_, .., dots, _] if ends_endlessly(dots))
+        }
+        _ => false,
+    }
+}
+
+fn ends_endlessly(node: &Node<'_, StrDoc<Rust>>) -> bool {
+    text_is(node, "..")
+        || (node.kind() == "range_expression"
+            && code_children(node).last().is_some_and(|last| text_is(last, "..")))
 }
 
 fn macro_name(invocation: &Node<'_, StrDoc<Rust>>) -> Option<String> {
@@ -1048,17 +1209,9 @@ fn macro_name(invocation: &Node<'_, StrDoc<Rust>>) -> Option<String> {
     path.text().trim().rsplit("::").next().map(|name| name.trim().to_owned())
 }
 
-fn is_unwrap_call(call: &Node<'_, StrDoc<Rust>>) -> bool {
-    call_path_last_segment(call).is_some_and(|name| UNWRAP_FNS.contains(&name.as_str()))
-}
-
-fn call_path_last_segment(call: &Node<'_, StrDoc<Rust>>) -> Option<String> {
-    let callee = call.children().find(|child| is_callee_kind(&child.kind()))?;
-    let peeled = peel_generic_function(&callee);
-    if peeled.kind() != "scoped_identifier" {
-        return None;
-    }
-    scoped_path_segments(&peeled).pop()
+fn is_unwrap_path(node: &Node<'_, StrDoc<Rust>>) -> bool {
+    node.kind() == "scoped_identifier"
+        && node.field("name").is_some_and(|name| UNWRAP_FNS.contains(&name.text().trim()))
 }
 
 fn use_declaration_is_wildcard(statement: &Node<'_, StrDoc<Rust>>) -> bool {
@@ -1066,25 +1219,46 @@ fn use_declaration_is_wildcard(statement: &Node<'_, StrDoc<Rust>>) -> bool {
         .is_some_and(|body| flattened_use_paths(&body).iter().any(|path| path.ends_with("::*")))
 }
 
-fn cfg_attr_grants_allow(item: &Node<'_, StrDoc<Rust>>) -> bool {
-    let Some(attr) = item.children().find(|child| child.kind() == "attribute") else {
-        return false;
-    };
-    let mut named = attr.children().filter(Node::is_named);
-    let is_cfg_attr = named.next().is_some_and(|head| head.text().trim() == "cfg_attr");
-    is_cfg_attr && named.next().is_some_and(|args| args_grant_allow(&token_tree_items(&args)))
+fn names_lint(attr: &TokenNode<'_>, lint: &str) -> bool {
+    match code_children(attr).as_slice() {
+        [open, name, next, ..] if text_is(open, "[") => {
+            text_is(name, lint) && (next.kind() == "token_tree" || text_is(next, "]"))
+        }
+        [name, ..] => text_is(name, lint),
+        [] => false,
+    }
 }
 
-fn args_grant_allow(items: &[TokenNode<'_>]) -> bool {
-    items.windows(2).any(|pair| {
-        matches!(pair, [name, body] if text_is(name, "allow") && body.kind() == "token_tree")
-    })
+fn cfg_attr_silences(attr: &TokenNode<'_>) -> bool {
+    let mut pending = named_trees(attr, &["cfg_attr"]);
+    let mut silences = false;
+    while let Some(tree) = pending.pop() {
+        silences = silences || !named_trees(&tree, &["allow", "expect"]).is_empty();
+        pending.extend(named_trees(&tree, &["cfg_attr"]));
+    }
+    silences
 }
 
-fn token_tree_items<'r>(tree: &TokenNode<'r>) -> Vec<TokenNode<'r>> {
-    tree.children()
-        .filter(|child| !matches!(child.kind().as_ref(), "line_comment" | "block_comment"))
+fn named_trees<'r>(node: &TokenNode<'r>, names: &[&str]) -> Vec<TokenNode<'r>> {
+    code_children(node)
+        .windows(2)
+        .filter_map(|pair| match pair {
+            [name, tree]
+                if tree.kind() == "token_tree"
+                    && code_text(name)
+                        .rsplit("::")
+                        .next()
+                        .is_some_and(|last| names.contains(&last)) =>
+            {
+                Some(tree.clone())
+            }
+            _ => None,
+        })
         .collect()
+}
+
+fn code_children<'r>(node: &Node<'r, StrDoc<Rust>>) -> Vec<TokenNode<'r>> {
+    node.children().filter(|child| !is_comment_kind(&child.kind())).collect()
 }
 
 fn text_is(node: &TokenNode<'_>, text: &str) -> bool {
@@ -1092,6 +1266,19 @@ fn text_is(node: &TokenNode<'_>, text: &str) -> bool {
 }
 
 fn loop_token_hits<'r>(items: &[TokenNode<'r>]) -> Vec<TokenNode<'r>> {
+    let endless = items.windows(4).filter_map(|tokens| match tokens {
+        [keyword, _, dots, body]
+            if text_is(keyword, "in") && text_is(dots, "..") && body.kind() == "token_tree" =>
+        {
+            Some(keyword.clone())
+        }
+        [keyword, value, body, _]
+            if text_is(keyword, "in") && is_endless_range(value) && body.kind() == "token_tree" =>
+        {
+            Some(keyword.clone())
+        }
+        _ => None,
+    });
     items
         .windows(2)
         .filter_map(|pair| match pair {
@@ -1103,6 +1290,7 @@ fn loop_token_hits<'r>(items: &[TokenNode<'r>]) -> Vec<TokenNode<'r>> {
             }
             _ => None,
         })
+        .chain(endless)
         .collect()
 }
 
@@ -1113,6 +1301,23 @@ fn unwrap_token_hits<'r>(items: &[TokenNode<'r>]) -> Vec<TokenNode<'r>> {
             [scope, name]
                 if (text_is(scope, ".") || text_is(scope, "::"))
                     && UNWRAP_FNS.contains(&name.text().trim()) =>
+            {
+                Some(name.clone())
+            }
+            _ => None,
+        })
+        .collect()
+}
+
+fn iterator_token_hits<'r>(items: &[TokenNode<'r>]) -> Vec<TokenNode<'r>> {
+    items
+        .windows(3)
+        .filter_map(|triple| match triple {
+            [dot, name, _] if text_is(dot, ".") && text_is(name, "cycle") => Some(name.clone()),
+            [module, colons, name]
+                if text_is(module, "iter")
+                    && text_is(colons, "::")
+                    && UNBOUNDED_ITERATOR_FNS.contains(&name.text().trim()) =>
             {
                 Some(name.clone())
             }
@@ -1143,38 +1348,41 @@ fn macro_bang_hits<'r>(items: &[TokenNode<'r>], names: &[&str]) -> Vec<TokenNode
         .collect()
 }
 
-fn allow_outer_hits<'r>(items: &[TokenNode<'r>]) -> Vec<TokenNode<'r>> {
-    outer_attr_hits(items, "allow")
+fn cfg_attr_outer_hits<'r>(items: &[TokenNode<'r>]) -> Vec<TokenNode<'r>> {
+    outer_attr_hits(items, cfg_attr_silences)
 }
 
-fn expect_outer_hits<'r>(items: &[TokenNode<'r>]) -> Vec<TokenNode<'r>> {
-    outer_attr_hits(items, "expect")
+fn cfg_attr_inner_hits<'r>(items: &[TokenNode<'r>]) -> Vec<TokenNode<'r>> {
+    inner_attr_hits(items, cfg_attr_silences)
 }
 
-fn allow_inner_hits<'r>(items: &[TokenNode<'r>]) -> Vec<TokenNode<'r>> {
-    inner_attr_hits(items, "allow")
-}
-
-fn expect_inner_hits<'r>(items: &[TokenNode<'r>]) -> Vec<TokenNode<'r>> {
-    inner_attr_hits(items, "expect")
-}
-
-fn outer_attr_hits<'r>(items: &[TokenNode<'r>], lint: &str) -> Vec<TokenNode<'r>> {
+fn outer_attr_hits<'r>(
+    items: &[TokenNode<'r>],
+    wanted: fn(&TokenNode<'_>) -> bool,
+) -> Vec<TokenNode<'r>> {
     items
         .windows(2)
         .filter_map(|pair| match pair {
-            [hash, attr] if text_is(hash, "#") && attr_names_lint(attr, lint) => Some(hash.clone()),
+            [hash, attr] if text_is(hash, "#") && attr.kind() == "token_tree" && wanted(attr) => {
+                Some(hash.clone())
+            }
             _ => None,
         })
         .collect()
 }
 
-fn inner_attr_hits<'r>(items: &[TokenNode<'r>], lint: &str) -> Vec<TokenNode<'r>> {
+fn inner_attr_hits<'r>(
+    items: &[TokenNode<'r>],
+    wanted: fn(&TokenNode<'_>) -> bool,
+) -> Vec<TokenNode<'r>> {
     items
         .windows(3)
         .filter_map(|triple| match triple {
             [hash, bang, attr]
-                if text_is(hash, "#") && text_is(bang, "!") && attr_names_lint(attr, lint) =>
+                if text_is(hash, "#")
+                    && text_is(bang, "!")
+                    && attr.kind() == "token_tree"
+                    && wanted(attr) =>
             {
                 Some(hash.clone())
             }
@@ -1183,41 +1391,18 @@ fn inner_attr_hits<'r>(items: &[TokenNode<'r>], lint: &str) -> Vec<TokenNode<'r>
         .collect()
 }
 
-fn cfg_attr_token_hits<'r>(items: &[TokenNode<'r>]) -> Vec<TokenNode<'r>> {
-    items
-        .windows(2)
-        .filter_map(|pair| match pair {
-            [hash, attr] if text_is(hash, "#") && attr_is_cfg_attr_allow(attr) => {
-                Some(hash.clone())
-            }
-            _ => None,
-        })
-        .collect()
+fn in_test_function(tree: &TokenNode<'_>) -> bool {
+    tree.ancestors().filter(|ancestor| ancestor.kind() == "function_item").any(|func| {
+        func.prev_all().take_while(is_attribute_or_comment).any(|item| is_test_mark(&item))
+    })
 }
 
-fn attr_is_cfg_attr_allow(attr: &TokenNode<'_>) -> bool {
-    if attr.kind() != "token_tree" {
-        return false;
-    }
-    let compact: String = attr.text().chars().filter(|ch| !ch.is_whitespace()).collect();
-    compact
-        .strip_prefix("[cfg_attr(")
-        .is_some_and(|args| args.contains("(allow(") || args.contains(",allow("))
+fn is_attribute_or_comment(node: &TokenNode<'_>) -> bool {
+    node.kind() == "attribute_item" || is_comment_kind(&node.kind())
 }
 
-fn attr_names_lint(attr: &TokenNode<'_>, lint: &str) -> bool {
-    if attr.kind() != "token_tree" {
-        return false;
-    }
-    let compact: String = attr.text().chars().filter(|ch| !ch.is_whitespace()).collect();
-    compact
-        .strip_prefix('[')
-        .and_then(|rest| rest.strip_prefix(lint))
-        .is_some_and(|after| after.starts_with('(') || after.starts_with(']'))
-}
-
-fn in_macro_definition(tree: &Node<'_, StrDoc<Rust>>) -> bool {
-    tree.ancestors().any(|ancestor| ancestor.kind() == "macro_definition")
+fn is_test_mark(item: &TokenNode<'_>) -> bool {
+    item.children().any(|child| child.kind() == "attribute" && text_is(&child, "test"))
 }
 
 fn is_string_error_type(node: &Node<'_, StrDoc<Rust>>) -> bool {

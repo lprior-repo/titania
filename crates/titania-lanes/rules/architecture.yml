@@ -186,8 +186,8 @@ rule:
     - pattern: "static mut $NAME: $TYPE = $INIT;"
     - regex: "\\bstatic\\s+mut\\b"
     - regex: "\\bstd::sync::(Mutex|RwLock)\\b"
-    - regex: "\\bstd::cell::(Cell|RefCell|UnsafeCell)\\b"
-    - regex: "\\bstd::thread::(spawn|sleep)\\b"
+    - regex: "\\bstd::cell::RefCell\\b"
+    - regex: "\\bstd::thread::spawn\\b"
 metadata:
   effect: Reject
   repair_hint: RequiresHumanReview

@@ -18,6 +18,39 @@ const NON_CODE_KINDS: &[&str] = &[
     "byte_literal",
 ];
 
+const KEYWORDS: &[&str] = &[
+    "abstract", "as", "async", "await", "become", "box", "break", "const", "continue", "do", "dyn",
+    "else", "enum", "extern", "false", "final", "fn", "for", "gen", "if", "impl", "in", "let",
+    "loop", "macro", "match", "mod", "move", "mut", "override", "priv", "pub", "ref", "return",
+    "static", "struct", "trait", "true", "try", "type", "typeof", "unsafe", "unsized", "use",
+    "virtual", "where", "while", "yield",
+];
+
+#[must_use]
+pub fn plain_identifiers(source: &str) -> String {
+    let mut parts = source.split("r#");
+    let first = parts.next().map_or_else(String::new, str::to_owned);
+    parts.fold(first, |mut out, part| {
+        out.push_str(plain_prefix(&out, part));
+        out.push_str(part);
+        out
+    })
+}
+
+fn plain_prefix(before: &str, after: &str) -> &'static str {
+    let name = after.split(|ch| !is_identifier_char(ch)).next().map_or("", |name| name);
+    let glued = before.chars().next_back().is_some_and(|ch| ch == '\'' || is_identifier_char(ch));
+    match (name, glued) {
+        ("", _) | (_, true) => "r#",
+        _ if KEYWORDS.contains(&name) => "r_",
+        _ => "  ",
+    }
+}
+
+fn is_identifier_char(ch: char) -> bool {
+    ch.is_alphanumeric() || ch == '_'
+}
+
 #[must_use]
 pub fn is_comment_kind(kind: &str) -> bool {
     COMMENT_KINDS.contains(&kind)
@@ -105,5 +138,28 @@ fn push_blanked_char(out: &mut String, ch: char) {
     match ch {
         '\n' | '\r' => out.push(ch),
         other => out.extend(std::iter::repeat_n(' ', other.len_utf8())),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::plain_identifiers;
+
+    #[test]
+    fn raw_identifiers_become_plain_names_of_the_same_length() {
+        for (raw, plain) in [
+            ("#[r#allow(x)]", "#[  allow(x)]"),
+            ("r#loop(1)", "r_loop(1)"),
+            ("std::r#fs::r#read", "std::  fs::  read"),
+        ] {
+            assert_eq!(plain_identifiers(raw), plain);
+        }
+    }
+
+    #[test]
+    fn raw_strings_lifetimes_and_longer_words_are_left_alone() {
+        for text in ["r#\"a\"#", "br#\"a\"#", "'r#a", "var#x", "r##\"r#\"##", ""] {
+            assert_eq!(plain_identifiers(text), text);
+        }
     }
 }
