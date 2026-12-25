@@ -13,3 +13,10 @@ pub(super) const CGROUP_MEMORY_MAX: &str = "24G";
 pub(super) const RULE_MUTANT_SURVIVED: &str = "MUTANT_SURVIVED";
 
 pub(super) const RULE_MUTANT_BASELINE_MISSING: &str = "MUTANT_BASELINE_MISSING";
+
+pub(super) const MACHINE_ENV_KEYS: &[&str] =
+    &["XDG_RUNTIME_DIR", "DBUS_SESSION_BUS_ADDRESS", "KANI_HOME"];
+
+pub(super) const MAX_OUTPUT_BYTES: usize = 8 * 1024 * 1024;
+
+pub(super) const MAX_ARTIFACT_BYTES: usize = 256 * 1024 * 1024;

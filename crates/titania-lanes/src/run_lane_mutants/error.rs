@@ -18,16 +18,10 @@ pub enum MutantsLaneError {
         "cargo-mutants version {found}.x is older than the v1.5 spec floor {floor}.x (per spec §7)"
     )]
     CargoMutantsTooOld { found: u32, floor: u32 },
-    #[error("cargo mutants spawn failed: {0}")]
-    Spawn(Box<str>),
-    #[error("cargo mutants wait failed: {0}")]
-    Wait(Box<str>),
-    #[error("cargo mutants timed out after {timeout_secs}s")]
-    TimedOut { timeout_secs: u64 },
-    #[error("kill of timed-out cargo mutants child failed: {0}")]
-    KillAfterTimeout(Box<str>),
-    #[error("reap of killed cargo mutants child failed: {0}")]
-    ReapAfterTimeout(Box<str>),
+    #[error("cargo-mutants reported an unreadable version: {0:?}")]
+    VersionUnparseable(Box<str>),
+    #[error("cargo mutants run failed: {0}")]
+    Run(Box<str>),
     #[error("could not remove mutants output directory {path}: {kind:?}")]
     OutputDirRemove { path: String, kind: io::ErrorKind },
     #[error("could not read cargo-mutants artifact directory: {0}")]
@@ -52,6 +46,12 @@ pub enum MutantsLaneError {
     PackageMismatch { mutation_id: Box<str>, expected: Box<str>, found: Box<str> },
     #[error("outcomes.json reports missed count disagrees with bodies: {0}")]
     MissedCountMismatch(String),
+    #[error("cargo mutants left {0} outcomes without a verdict (timeout or failure)")]
+    Unresolved(usize),
+    #[error("cargo mutants tested none of the {generated} generated mutants")]
+    NothingTested { generated: usize },
+    #[error("outcomes.json covers {outcomes} mutants but mutants.json lists {records} others")]
+    CoverageMismatch { outcomes: usize, records: usize },
     #[error("a missed mutant outcome has no scenario.Mutant.name")]
     MissingSurvivorName,
     #[error("cargo mutants exited with code {0}")]

@@ -405,3 +405,48 @@ fn records_classify_a_struct_field_deletion() {
     };
     assert_eq!(record.classify_operator(), MutantOperator::StructFieldDelete);
 }
+
+fn outcome_counts(scenario: &str, summary: &str) -> (usize, usize) {
+    let payload =
+        format!(r#"{{"outcomes": [{{"scenario": {scenario}, "summary": "{summary}"}}]}}"#);
+    let outcomes = MutantsOutcomes::parse_str(&payload, "<inline>").expect("must parse");
+    (outcomes.tested_count(), outcomes.unresolved_count())
+}
+
+#[test]
+fn outcomes_separate_tested_from_unresolved_mutants() {
+    let mutant = r#"{"Mutant": {"name": "n", "package": "p", "file": "src/lib.rs"}}"#;
+    let counts = |summary| outcome_counts(mutant, summary);
+    assert_eq!(counts("CaughtMutant"), (1, 0));
+    assert_eq!(counts("MissedMutant"), (1, 0));
+    assert_eq!(counts("Unviable"), (0, 0));
+    assert_eq!(counts("Success"), (0, 0));
+    assert_eq!(counts("Timeout"), (0, 1));
+    assert_eq!(counts("Failure"), (0, 1));
+}
+
+#[test]
+fn outcomes_only_accept_a_successful_baseline() {
+    assert_eq!(outcome_counts("\"Baseline\"", "Success"), (0, 0));
+    assert_eq!(outcome_counts("\"Baseline\"", "Failure"), (0, 1));
+    assert_eq!(outcome_counts("\"Baseline\"", "CaughtMutant"), (0, 1));
+}
+
+#[test]
+fn outcomes_reject_an_unknown_summary() {
+    let payload = r#"{"outcomes": [{"scenario": "Baseline", "summary": "missedMutant"}]}"#;
+    let err = MutantsOutcomes::parse_str(payload, "<inline>").expect_err("unknown must fail");
+    assert!(matches!(err, MutantsOutcomesError::OutcomesJsonParse { .. }), "got {err:?}");
+}
+
+#[test]
+fn relative_mutant_path_rejects_paths_that_leave_the_package() {
+    for file in [
+        "./crates/other/src/lib.rs",
+        ".//crates/other/src/lib.rs",
+        "../other/src/lib.rs",
+        "/abs/lib.rs",
+    ] {
+        assert_eq!(relative_mutant_path("titania-core", file), None, "{file}");
+    }
+}

@@ -43,7 +43,7 @@ pub(super) const fn major_meets_floor(major: u32) -> bool {
 }
 
 #[must_use]
-pub(super) fn probe_systemd_run() -> bool {
+pub(in crate::run_lane) fn probe_systemd_run() -> bool {
     static AVAILABLE: OnceLock<bool> = OnceLock::new();
     AVAILABLE.get_or_init(detect_systemd_run).to_owned()
 }

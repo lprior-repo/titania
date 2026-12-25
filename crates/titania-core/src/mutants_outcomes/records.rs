@@ -1,3 +1,5 @@
+use std::path::{Component, Path};
+
 use serde::{Deserialize, Serialize};
 
 use crate::{
@@ -162,6 +164,9 @@ fn strip_leading_dot_slashes(mut path: &str) -> &str {
 #[must_use]
 pub fn relative_mutant_path<'a>(package: &str, file: &'a str) -> Option<&'a str> {
     let normalized = strip_leading_dot_slashes(file);
+    if !Path::new(normalized).components().all(|part| matches!(part, Component::Normal(_))) {
+        return None;
+    }
     if let Some(workspace_path) = normalized.strip_prefix("crates/") {
         return workspace_path.strip_prefix(package).and_then(|path| path.strip_prefix('/'));
     }

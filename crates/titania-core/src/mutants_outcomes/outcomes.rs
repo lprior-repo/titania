@@ -47,6 +47,16 @@ impl MutantsOutcomes {
             .filter(|entry| matches!(entry.summary, OutcomeSummary::MissedMutant))
             .count()
     }
+
+    #[must_use]
+    pub fn tested_count(&self) -> usize {
+        self.outcomes.iter().filter(|entry| entry.is_tested()).count()
+    }
+
+    #[must_use]
+    pub fn unresolved_count(&self) -> usize {
+        self.outcomes.iter().filter(|entry| entry.is_unresolved()).count()
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -57,6 +67,31 @@ pub struct MutantOutcomeEntry {
     pub log_path: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub diff_path: Option<String>,
+}
+
+impl MutantOutcomeEntry {
+    #[must_use]
+    pub const fn mutant(&self) -> Option<&MutantScenarioData> {
+        match &self.scenario {
+            OutcomeScenario::Mutant { mutant } => Some(mutant),
+            OutcomeScenario::Baseline(_) => None,
+        }
+    }
+
+    const fn is_tested(&self) -> bool {
+        self.mutant().is_some()
+            && matches!(self.summary, OutcomeSummary::CaughtMutant | OutcomeSummary::MissedMutant)
+    }
+
+    const fn is_unresolved(&self) -> bool {
+        match self.summary {
+            OutcomeSummary::Timeout | OutcomeSummary::Failure => true,
+            OutcomeSummary::Success => false,
+            OutcomeSummary::CaughtMutant
+            | OutcomeSummary::MissedMutant
+            | OutcomeSummary::Unviable => self.mutant().is_none(),
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -86,10 +121,9 @@ pub enum OutcomeScenario {
 #[serde(rename_all = "PascalCase")]
 pub enum OutcomeSummary {
     Success,
+    CaughtMutant,
     MissedMutant,
     Unviable,
     Timeout,
     Failure,
-    #[serde(untagged)]
-    Other(String),
 }
