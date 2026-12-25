@@ -1,7 +1,7 @@
 use std::collections::BTreeSet;
 
 use thiserror::Error;
-use toml_edit::{DocumentMut, Item, TableLike};
+use toml_edit::{ArrayOfTables, DocumentMut, Item, TableLike};
 
 const LABELS: [&str; 5] = [" passed", " failed", " ignored", " measured", " filtered out"];
 const TARGET_KINDS: [&str; 4] = ["test", "bench", "example", "bin"];
@@ -85,8 +85,7 @@ pub fn custom_harness_names(manifest: &str) -> BTreeSet<String> {
     let targets = TARGET_KINDS
         .iter()
         .filter_map(|kind| document.get(kind))
-        .flat_map(|item| item.clone().into_array_of_tables())
-        .flatten()
+        .flat_map(tables)
         .filter(|target| has_custom_harness(target))
         .filter_map(|target| program_name(&target));
     let library = document
@@ -95,6 +94,13 @@ pub fn custom_harness_names(manifest: &str) -> BTreeSet<String> {
         .filter(|library| has_custom_harness(*library))
         .and_then(|library| program_name(library).or_else(|| package_name(&document)));
     targets.chain(library).collect()
+}
+
+fn tables(item: &Item) -> ArrayOfTables {
+    let Ok(found) = item.clone().into_array_of_tables() else {
+        return ArrayOfTables::new();
+    };
+    found
 }
 
 fn package_name(document: &DocumentMut) -> Option<String> {

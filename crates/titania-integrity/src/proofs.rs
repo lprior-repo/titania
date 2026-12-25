@@ -119,7 +119,10 @@ fn changed(path: &str, before: &[Tok], text: &str) -> Vec<Violation> {
 }
 
 pub(crate) fn tokenize(text: &str) -> Option<Vec<Tok>> {
-    text.parse::<TokenStream>().map(flatten).ok()
+    let Ok(stream) = text.parse::<TokenStream>() else {
+        return None;
+    };
+    Some(flatten(stream))
 }
 
 pub(crate) fn flatten(stream: TokenStream) -> Vec<Tok> {

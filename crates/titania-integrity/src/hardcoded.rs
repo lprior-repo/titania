@@ -10,8 +10,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use syn::{
     Arm, Attribute, BinOp, Block, Expr, ExprBinary, ExprCall, ExprIf, ExprIndex, ExprLet, ExprLit,
     ExprMatch, ExprMethodCall, ExprPath, ExprReturn, ExprStruct, ExprTuple, ExprUnary, File,
-    ImplItemFn, ItemConst, ItemFn, ItemMod, ItemStatic, Lit, Local, Macro, Pat, PatIdent, Stmt,
-    TraitItemFn, UnOp,
+    ImplItemFn, ItemConst, ItemFn, ItemMod, ItemStatic, Lit, Local, Macro, Meta, Pat, PatIdent,
+    Stmt, TraitItemFn, UnOp,
     visit::{self, Visit},
 };
 
@@ -486,9 +486,14 @@ fn function_examples(item: &ItemFn, constants: &Names) -> Vec<Example> {
 
 fn attribute_row(attribute: &Attribute) -> Option<ExprTuple> {
     let name = &attribute.path().segments.last()?.ident;
-    let list = attribute.meta.require_list().ok()?;
+    let Meta::List(list) = &attribute.meta else {
+        return None;
+    };
     let row = format!("({})", list.tokens.to_string().replace("=>", ","));
-    syn::parse_str(&row).ok().filter(|_| name == "case" || name == "test_case")
+    let Ok(tuple) = syn::parse_str(&row) else {
+        return None;
+    };
+    (name == "case" || name == "test_case").then_some(tuple)
 }
 
 impl Scan<'_> {
@@ -692,7 +697,9 @@ fn computed(op: &BinOp, sides: &[Vec<String>; 2]) -> Option<Vec<String>> {
     let ([left], [right]) = (left.as_slice(), right.as_slice()) else {
         return None;
     };
-    let (left, right) = (left.parse::<i128>().ok()?, right.parse::<i128>().ok()?);
+    let (Ok(left), Ok(right)) = (left.parse::<i128>(), right.parse::<i128>()) else {
+        return None;
+    };
     let value = match op {
         BinOp::Add(_) => left.checked_add(right),
         BinOp::Sub(_) => left.checked_sub(right),

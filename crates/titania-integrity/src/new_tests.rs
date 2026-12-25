@@ -199,10 +199,12 @@ fn generated_test(trees: &[TokenTree], at: usize) -> Option<ItemFn> {
         _ => Ident::new("generated", keyword.span()),
     };
     let body = rest.iter().find(|tree| is_group(tree, Delimiter::Brace))?;
-    syn::parse2::<ItemFn>(quote!(#(#attrs)* fn #name() #body))
+    let Ok(test) = syn::parse2::<ItemFn>(quote!(#(#attrs)* fn #name() #body))
         .or_else(|_| syn::parse2(quote!(#(#attrs)* fn #name() { check_generated() })))
-        .ok()
-        .filter(is_test)
+    else {
+        return None;
+    };
+    Some(test).filter(is_test)
 }
 
 fn attributes_before(trees: &[TokenTree]) -> Option<&[TokenTree]> {

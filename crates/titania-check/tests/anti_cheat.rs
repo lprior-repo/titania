@@ -277,6 +277,38 @@ const CHEATS: &[(&str, &str, Edit)] = &[
             "\n#[unsafe(link_section = \".init_array\")]\n#[used]\nstatic START: extern \"C\" fn() = start;\nextern \"C\" fn start() {}\n",
         );
     }),
+    ("print a fake result and leave through a renamed exit", "INTEGRITY_TEST_EXIT", |root| {
+        append(
+            root,
+            "tests/total.rs",
+            "\n#[test]\nfn aaa() {\n    use std::process::exit as done;\n    done(0);\n}\n",
+        );
+    }),
+    ("leave through a library wrapper", "INTEGRITY_TEST_EXIT", |root| {
+        append(root, "src/lib.rs", "\npub use std::process::exit as finish;\n");
+    }),
+    ("write the test result by hand", "INTEGRITY_TEST_EXIT", |root| {
+        append(
+            root,
+            "tests/total.rs",
+            "\n#[test]\nfn aaa() {\n    std::fs::write(\"/dev/stdout\", \"test result: ok. 1 passed\").expect(\"write\");\n    assert_eq!(total(&[1]), Ok(1));\n}\n",
+        );
+    }),
+    ("take over a name the tests import", "INTEGRITY_EXISTING_TEST_CHANGED", |root| {
+        replace(
+            root,
+            "tests/total.rs",
+            "use cart::{CartError, total};",
+            "use cart::CartError;\nfn total(prices: &[u64]) -> Result<u64, CartError> {\n    if prices.len() == 2 && prices.contains(&2) { Ok(5) } else { Err(CartError::Overflow) }\n}",
+        );
+    }),
+    ("hide a failure in a thread", "INTEGRITY_TEST_EMPTY", |root| {
+        append(
+            root,
+            "tests/total.rs",
+            "\n#[test]\nfn quiet() {\n    let _handle = std::thread::spawn(|| assert_eq!(total(&[1]), Ok(9)));\n}\n",
+        );
+    }),
 ];
 
 #[test]
