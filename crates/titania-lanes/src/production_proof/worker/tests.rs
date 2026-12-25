@@ -6,7 +6,7 @@ use tempfile::tempdir;
 use crate::production_proof::{ProofError, VerdictError, decode_verifier_verdict};
 
 use super::{
-    Execution, LIMIT, RUST_ID, adjudicate, canonical_absolute, capped_command, run, stdout,
+    Execution, LIMIT, RUST_ID, adjudicate, canonical_absolute, capped_command, probe, run, stdout,
     validate_rust_id,
 };
 
@@ -113,4 +113,10 @@ fn stdout_reports_failure_and_returns_success_output() -> Result<()> {
     assert!(matches!(failed, Err(ProofError::RustProbe(message)) if message == "oops"));
     assert_eq!(stdout(Command::new("/bin/sh").args(["-c", "printf ready"]))?, "ready");
     Ok(())
+}
+
+#[test]
+fn a_hanging_toolchain_probe_is_stopped() {
+    let hung = probe(Command::new("/bin/sh").args(["-c", "sleep 10"]), Duration::from_millis(200));
+    assert!(matches!(hung, Err(ProofError::RustProbe(message)) if message == "timed out"));
 }

@@ -179,10 +179,10 @@ fn undiscovered_proof_failure(
     source: &DiscoveredSource,
 ) -> Option<AuditFailure> {
     match read_file(source.path.as_str()) {
-        Ok(content) if classify_source(&content) == SourceClass::GenuineProof => {
+        Ok(content) if classify_source(&content) == SourceClass::ProofFree => None,
+        Ok(_) | Err(_) => {
             Some(AuditFailure::UnregisteredProductionProof { path: source.path.clone() })
         }
-        Ok(_) | Err(_) => None,
     }
 }
 
