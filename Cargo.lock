@@ -910,6 +910,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "titania-integrity"
+version = "1.0.0"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn",
+ "toml_edit",
+]
+
+[[package]]
 name = "titania-lanes"
 version = "1.0.0"
 dependencies = [
