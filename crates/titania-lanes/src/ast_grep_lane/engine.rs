@@ -1204,21 +1204,7 @@ fn attr_names_lint(attr: &TokenNode<'_>, lint: &str) -> bool {
 }
 
 fn is_string_error_type(node: &Node<'_, StrDoc<Rust>>) -> bool {
-    type_path_is_std(node, STD_STRING_SPELLINGS)
-        || type_path_is_std(node, STD_BOX_STR_SPELLINGS)
-        || is_str_reference(node)
-}
-
-fn is_str_reference(node: &Node<'_, StrDoc<Rust>>) -> bool {
-    node.kind() == "reference_type"
-        && node.text().trim().strip_prefix('&').is_some_and(is_str_target)
-}
-
-fn is_str_target(referent: &str) -> bool {
-    let without_lifetime = referent.trim_start().strip_prefix('\'').map_or(referent, |lifetime| {
-        lifetime.split_once(char::is_whitespace).map_or("", |(_, rest)| rest)
-    });
-    without_lifetime.trim() == "str"
+    type_path_is_std(node, STD_STRING_SPELLINGS) || type_path_is_std(node, STD_BOX_STR_SPELLINGS)
 }
 
 #[cfg(test)]

@@ -120,8 +120,7 @@ fn explicit_imports_stay_clean() -> TestResult {
 }
 
 #[test]
-fn str_error_results_are_flagged() -> TestResult {
-    expect_one("fn f() -> Result<(), &'static str> { Ok(()) }\n", RESULT_STRING, 1)?;
+fn owned_text_error_results_are_flagged() -> TestResult {
     expect_one("fn f() -> Result<(), Box<str>> { Ok(()) }\n", RESULT_STRING, 1)?;
     expect_one("type R<T> = Result<T, String>;\n", RESULT_STRING, 1)
 }
@@ -129,6 +128,7 @@ fn str_error_results_are_flagged() -> TestResult {
 #[test]
 fn typed_error_results_stay_clean() -> TestResult {
     expect_clean("fn f() -> Result<(), Box<dyn std::error::Error>> { Ok(()) }\n")?;
+    expect_clean("fn f() -> Result<(), &'static str> { Ok(()) }\n")?;
     expect_clean("fn f() -> Result<(), std::io::Error> { Ok(()) }\n")
 }
 
