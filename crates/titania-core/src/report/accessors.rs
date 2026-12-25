@@ -2,7 +2,7 @@ use super::{
     PerLaneEntry, QualityReceipt, RejectKind, Report, ReportInner, ReportKind,
     validators::{
         check_per_lane_not_empty, check_reject_not_empty, reject_kind_for, validate_per_lane_pass,
-        validate_per_lane_pass_scope, validate_per_lane_reject,
+        validate_per_lane_pass_scope, validate_per_lane_reject, validate_receipt_lanes,
     },
 };
 use crate::{
@@ -33,6 +33,7 @@ impl Report {
         check_per_lane_not_empty(&per_lane)?;
         validate_per_lane_pass_scope(scope, &per_lane)?;
         validate_per_lane_pass(&per_lane)?;
+        validate_receipt_lanes(&receipt, &per_lane)?;
         Ok(Self(ReportInner::Pass { receipt, per_lane }))
     }
 

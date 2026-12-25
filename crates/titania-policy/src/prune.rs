@@ -1,7 +1,7 @@
 use serde::Serialize;
-use toml_edit::{ArrayOfTables, DocumentMut, Item, Table};
+use toml_edit::{ArrayOfTables, DocumentMut, Item, RawString, Table};
 
-use crate::{days_between_iso_dates, parse_iso_days};
+use crate::{days_between_iso_dates, parse_exceptions, parse_iso_days};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct PrunedExceptionEntry {
@@ -46,33 +46,21 @@ pub fn prune_expired_exceptions(
     if parse_iso_days(today).is_none() {
         return Err(PruneError::InvalidDate(today.to_owned()));
     }
-    let doc: DocumentMut =
+    let mut doc: DocumentMut =
         toml_content.parse().map_err(|err| PruneError::ParseToml(format!("{err}")))?;
-    let Some(item) = doc.get("exceptions") else {
-        return Ok(PruneReport {
-            today: today.to_owned(),
-            kept_count: 0,
-            removed_count: 0,
-            removed: Vec::new(),
-            rendered_toml: String::new(),
-        });
-    };
-    let Some(array) = item.as_array_of_tables() else {
-        return Err(PruneError::InvalidSchema(String::from(
-            "'exceptions' must be an array of tables ([[exceptions]])",
-        )));
-    };
-    partition_exceptions(array, today)
-}
-
-fn partition_exceptions(array: &ArrayOfTables, today: &str) -> Result<PruneReport, PruneError> {
-    let mut kept = ArrayOfTables::new();
-    let mut removed = Vec::new();
-    for table in array {
-        classify_table(table, today, &mut kept, &mut removed)?;
+    let partition = doc
+        .get("exceptions")
+        .map_or_else(|| Ok(Partition::default()), |item| partition(item, today))?;
+    let kept_count = partition.kept.len();
+    let removed = partition.removed;
+    if !removed.is_empty() {
+        drop(doc.insert("exceptions", Item::ArrayOfTables(partition.kept)));
+        let trailing = partition.orphaned + doc.trailing().as_str().map_or("", |text| text);
+        doc.set_trailing(trailing);
     }
-    let kept_count = kept.len();
-    let rendered_toml = render_kept_tables(kept);
+    let rendered_toml = doc.to_string();
+    let _valid = parse_exceptions(&rendered_toml, today)
+        .map_err(|error| PruneError::InvalidSchema(error.to_string()))?;
     Ok(PruneReport {
         today: today.to_owned(),
         kept_count,
@@ -82,12 +70,44 @@ fn partition_exceptions(array: &ArrayOfTables, today: &str) -> Result<PruneRepor
     })
 }
 
-fn classify_table(
-    table: &Table,
-    today: &str,
-    kept: &mut ArrayOfTables,
-    removed: &mut Vec<PrunedExceptionEntry>,
-) -> Result<(), PruneError> {
+#[derive(Default)]
+struct Partition {
+    kept: ArrayOfTables,
+    removed: Vec<PrunedExceptionEntry>,
+    orphaned: String,
+}
+
+fn partition(item: &Item, today: &str) -> Result<Partition, PruneError> {
+    item.as_array_of_tables()
+        .ok_or_else(|| {
+            PruneError::InvalidSchema(String::from(
+                "'exceptions' must be an array of tables ([[exceptions]])",
+            ))
+        })?
+        .iter()
+        .try_fold(Partition::default(), |partition, table| place(partition, table, today))
+}
+
+fn place(mut partition: Partition, table: &Table, today: &str) -> Result<Partition, PruneError> {
+    let lead = table.decor().prefix().and_then(RawString::as_str).map_or("", |text| text);
+    if let Some(entry) = expired_entry(table, today)? {
+        partition.orphaned.push_str(&detached_comments(lead));
+        partition.removed.push(entry);
+        return Ok(partition);
+    }
+    let mut live = table.clone();
+    live.decor_mut().set_prefix(std::mem::take(&mut partition.orphaned) + lead);
+    partition.kept.push(live);
+    Ok(partition)
+}
+
+fn detached_comments(lead: &str) -> String {
+    lead.rsplit_once("\n\n")
+        .filter(|(detached, _)| detached.contains('#'))
+        .map_or_else(String::new, |(detached, _)| format!("{detached}\n\n"))
+}
+
+fn expired_entry(table: &Table, today: &str) -> Result<Option<PrunedExceptionEntry>, PruneError> {
     let expires_on = table
         .get("expires_on")
         .and_then(Item::as_str)
@@ -95,12 +115,7 @@ fn classify_table(
     let delta = days_between_iso_dates(today, expires_on).ok_or_else(|| {
         PruneError::InvalidSchema(format!("invalid expires_on date '{expires_on}'"))
     })?;
-    if delta < 0 {
-        removed.push(build_pruned_entry(table, expires_on));
-    } else {
-        kept.push(table.clone());
-    }
-    Ok(())
+    Ok((delta < 0).then(|| build_pruned_entry(table, expires_on)))
 }
 
 fn build_pruned_entry(table: &Table, expires_on: &str) -> PrunedExceptionEntry {
@@ -108,13 +123,4 @@ fn build_pruned_entry(table: &Table, expires_on: &str) -> PrunedExceptionEntry {
     let path = table.get("path").and_then(Item::as_str).map_or("", |v| v).to_owned();
     let owner = table.get("owner").and_then(Item::as_str).map_or("", |v| v).to_owned();
     PrunedExceptionEntry { rule_id, path, owner, expires_on: expires_on.to_owned() }
-}
-
-fn render_kept_tables(kept: ArrayOfTables) -> String {
-    if kept.is_empty() {
-        return String::new();
-    }
-    let mut out = DocumentMut::new();
-    drop(out.insert("exceptions", Item::ArrayOfTables(kept)));
-    out.to_string()
 }

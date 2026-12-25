@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 
-use crate::text_range::TextRange;
+use crate::{error::WorkspacePathError, text_range::TextRange, workspace_path::WorkspacePath};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 enum RepairHintInner {
@@ -115,10 +115,11 @@ const fn human_review(note: String) -> RepairHint {
     RepairHint(RepairHintInner::RequiresHumanReview { note })
 }
 
-fn repair_hint_from_wire(wire: RepairHintReadWire) -> RepairHint {
-    match wire {
+fn repair_hint_from_wire(wire: RepairHintReadWire) -> Result<RepairHint, WorkspacePathError> {
+    Ok(match wire {
         RepairHintReadWire::None => construct_none(),
         RepairHintReadWire::Patch { file, range, replacement } => {
+            let _inside_workspace = WorkspacePath::new(&file)?;
             construct_patch(file, range, replacement)
         }
         RepairHintReadWire::UseIteratorPipeline { suggestion } => iterator_pipeline(suggestion),
@@ -127,14 +128,14 @@ fn repair_hint_from_wire(wire: RepairHintReadWire) -> RepairHint {
         RepairHintReadWire::RemoveAllowAttribute { attr } => remove_allow(attr),
         RepairHintReadWire::ReplaceDependency { from, to } => replace_dependency(from, to),
         RepairHintReadWire::RequiresHumanReview { note } => human_review(note),
-    }
+    })
 }
 
 fn deserialize_repair_hint<'de, D: serde::Deserializer<'de>>(
     deserializer: D,
 ) -> Result<RepairHint, D::Error> {
     let wire = RepairHintReadWire::deserialize(deserializer)?;
-    Ok(repair_hint_from_wire(wire))
+    repair_hint_from_wire(wire).map_err(serde::de::Error::custom)
 }
 
 impl<'de> Deserialize<'de> for RepairHint {
