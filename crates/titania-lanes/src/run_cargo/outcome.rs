@@ -11,8 +11,11 @@ use titania_core::{
 use super::{
     CargoLane, RunCargoError,
     args::{args_for_lane, core_lane, version_args},
+    harness::{HarnessError, verify_programs},
 };
-use crate::{CommandIn, Finding, FindingSpan, LaneReport};
+use crate::{CommandIn, Finding, FindingSpan, LaneReport, RuleId};
+
+const TEST_INCOMPLETE_RULE: &str = "INTEGRITY_TEST_RUN_INCOMPLETE";
 
 pub(super) fn clean_outcome(
     target: &TargetProject,
@@ -28,6 +31,35 @@ pub(super) fn clean_outcome(
     )
     .map_err(RunCargoError::Outcome)?;
     Ok(titania_core::LaneOutcome::Clean { evidence })
+}
+
+pub(super) fn test_outcome(
+    target: &TargetProject,
+    lane: CargoLane,
+    extra_args: &[String],
+    output: &crate::CommandOutput,
+) -> Result<titania_core::LaneOutcome, RunCargoError> {
+    let stdout = String::from_utf8_lossy(output.stdout());
+    let stderr = String::from_utf8_lossy(output.stderr());
+    match verify_programs(&stdout, &stderr) {
+        Ok(_summary) => clean_outcome(target, lane, extra_args, output),
+        Err(error) => incomplete_outcome(lane, &error),
+    }
+}
+
+fn incomplete_outcome(
+    lane: CargoLane,
+    error: &HarnessError,
+) -> Result<titania_core::LaneOutcome, RunCargoError> {
+    let rule = RuleId::new(TEST_INCOMPLETE_RULE).map_err(|rule_error| {
+        RunCargoError::Rule(format!("invalid rule id {TEST_INCOMPLETE_RULE}: {rule_error}"))
+    })?;
+    let message = format!(
+        "a test program stopped before reporting its results ({error}); let every test program run to its end and print its full summary, and remove any process::exit or harness = false main that skips the test run"
+    );
+    let mut report = LaneReport::new();
+    report.push(Finding::new(rule, "Cargo.toml", 0, message));
+    Ok(findings_outcome(lane, &report))
 }
 
 fn command_evidence(
@@ -136,5 +168,58 @@ mod tests {
         let finding = Finding::new(rule, "Cargo.toml", 0, "lint");
         let path = WorkspacePath::new("Cargo.toml").expect("path is valid");
         assert_eq!(finding_location(&finding), Location::manifest(path));
+    }
+
+    fn test_target() -> Result<(tempfile::TempDir, titania_core::TargetProject), std::io::Error> {
+        let dir = tempfile::tempdir()?;
+        std::fs::write(
+            dir.path().join("Cargo.toml"),
+            "[package]\nname = \"t\"\nversion = \"0.1.0\"\n",
+        )?;
+        let target = crate::try_from_path(dir.path()).map_err(std::io::Error::other)?;
+        Ok((dir, target))
+    }
+
+    fn lane_result(stdout: &[u8], stderr: &[u8]) -> titania_core::LaneOutcome {
+        let (_dir, target) = test_target().expect("target fixture builds");
+        let output = crate::command::mock_output(0, stdout, stderr).expect("mock output");
+        super::test_outcome(&target, super::CargoLane::Test, &[], &output)
+            .expect("test outcome is built")
+    }
+
+    #[test]
+    fn a_program_that_stopped_before_reporting_is_a_rejecting_manifest_finding() {
+        let stdout = b"running 3 tests\ntest a ... ok\n";
+        let stderr = b"     Running unittests src/lib.rs (target/debug/deps/t-1)\n";
+        let titania_core::LaneOutcome::Findings { findings } = lane_result(stdout, stderr) else {
+            panic!("an incomplete run must reject");
+        };
+        let [finding] = &*findings else {
+            panic!("exactly one finding is expected");
+        };
+        assert_eq!(finding.rule_id().to_string(), "INTEGRITY_TEST_RUN_INCOMPLETE");
+        assert_eq!(
+            finding.location(),
+            &Location::manifest(WorkspacePath::new("Cargo.toml").expect("path is valid"))
+        );
+        assert!(
+            finding.message().starts_with(
+                "a test program stopped before reporting its results (3 tests were announced"
+            ),
+            "{}",
+            finding.message()
+        );
+    }
+
+    #[test]
+    fn a_fully_reported_run_is_clean() {
+        let stdout = b"running 1 test\ntest a ... ok\n\ntest result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s\n";
+        let stderr = b"     Running unittests src/lib.rs (target/debug/deps/t-1)\n";
+        assert!(matches!(lane_result(stdout, stderr), titania_core::LaneOutcome::Clean { .. }));
+    }
+
+    #[test]
+    fn a_workspace_with_no_test_targets_is_clean() {
+        assert!(matches!(lane_result(b"", b""), titania_core::LaneOutcome::Clean { .. }));
     }
 }
