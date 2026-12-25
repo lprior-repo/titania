@@ -1,6 +1,14 @@
+use std::borrow::Cow;
+
 use serde_json::Value;
 use thiserror::Error;
 use titania_core::Report;
+
+use crate::{
+    place::label_of,
+    report_items::{parse_for_render, report_items},
+    text::is_hidden_char,
+};
 
 #[derive(Debug, Error)]
 pub enum MarkdownOutputError {
@@ -9,7 +17,7 @@ pub enum MarkdownOutputError {
 }
 
 pub fn render_markdown_from_report_json(report_json: &str) -> Result<String, MarkdownOutputError> {
-    let parsed: Value = serde_json::from_str(report_json)?;
+    let parsed = parse_for_render(report_json)?;
     Ok(render_markdown_value(&parsed))
 }
 
@@ -22,18 +30,22 @@ pub fn render_markdown_report(report: &Report) -> Result<String, MarkdownOutputE
 pub fn render_markdown_value(report: &Value) -> String {
     let variant = report.get("variant").and_then(Value::as_str).map_or("Unknown", |v| v);
     let scope = report.get("scope").and_then(Value::as_str).map_or("unknown", |v| v);
-    let mut sections =
-        vec![format!("## Titania Quality Gate: {variant}\n\n- **Scope**: `{scope}`\n")];
+    let items = report_items(report);
+    let mut sections = vec![format!(
+        "## Titania Quality Gate: {}\n\n- **Scope**: `{}`\n",
+        escape_cell(variant),
+        escape_code(scope)
+    )];
     if let Some(lanes) = render_lanes_table(report) {
         sections.push(lanes);
     }
-    if let Some(findings) = render_findings_section(report) {
+    if let Some(findings) = render_findings_section(&items.findings) {
         sections.push(findings);
     }
-    if let Some(failures) = render_failures_section(report) {
+    if let Some(failures) = render_failures_section(&items.failures) {
         sections.push(failures);
     }
-    if let Some(diags) = render_diagnostics_section(report) {
+    if let Some(diags) = render_diagnostics_section(&items.diagnostics) {
         sections.push(diags);
     }
     sections.join("\n")
@@ -49,14 +61,14 @@ fn render_lanes_table(report: &Value) -> Option<String> {
     for entry in entries {
         let lane = entry.get("lane").and_then(Value::as_str).map_or("lane", |v| v);
         let status = summarize_outcome(entry.get("outcome"));
-        lines.push(format!("| `{}` | {} |\n", escape_cell(lane), escape_cell(&status)));
+        lines.push(format!("| `{}` | {} |\n", escape_code(lane), escape_cell(&status)));
     }
     Some(lines.concat())
 }
 
 fn summarize_outcome(outcome: Option<&Value>) -> String {
     let Some(value) = outcome else {
-        return String::from("Clean");
+        return String::from("Unknown");
     };
     if value.get("Clean").is_some() {
         return String::from("Clean");
@@ -74,8 +86,7 @@ fn summarize_outcome(outcome: Option<&Value>) -> String {
     String::from("Unknown")
 }
 
-fn render_findings_section(report: &Value) -> Option<String> {
-    let findings = report.get("code_findings").and_then(Value::as_array)?;
+fn render_findings_section(findings: &[&Value]) -> Option<String> {
     if findings.is_empty() {
         return None;
     }
@@ -94,18 +105,17 @@ fn format_finding_row(finding: &Value) -> String {
     let rule = finding.get("rule_id").and_then(Value::as_str).map_or("UNKNOWN", |v| v);
     let effect = finding.get("effect").and_then(Value::as_str).map_or("Reject", |v| v);
     let msg = finding.get("message").and_then(Value::as_str).map_or("finding reported", |v| v);
-    let loc = finding.get("location").map_or_else(|| String::from("workspace"), format_location);
+    let loc = label_of(finding.get("location"));
     format!(
         "| `{}` | {} | `{}` | {} |\n",
-        escape_cell(rule),
+        escape_code(rule),
         escape_cell(effect),
-        escape_cell(&loc),
+        escape_code(&loc),
         escape_cell(msg),
     )
 }
 
-fn render_failures_section(report: &Value) -> Option<String> {
-    let failures = report.get("gate_failures").and_then(Value::as_array)?;
+fn render_failures_section(failures: &[&Value]) -> Option<String> {
     if failures.is_empty() {
         return None;
     }
@@ -130,11 +140,10 @@ fn format_failure_item(failure: &Value) -> String {
         .or_else(|| payload.get("evidence"))
         .and_then(Value::as_str)
         .map_or_else(|| payload.to_string(), str::to_owned);
-    format!("- **{}** (`{}`): {}\n", escape_cell(variant), escape_cell(tool), escape_cell(&detail))
+    format!("- **{}** (`{}`): {}\n", escape_cell(variant), escape_code(tool), escape_cell(&detail))
 }
 
-fn render_diagnostics_section(report: &Value) -> Option<String> {
-    let diags = report.get("diagnostics").and_then(Value::as_array)?;
+fn render_diagnostics_section(diags: &[Cow<'_, Value>]) -> Option<String> {
     if diags.is_empty() {
         return None;
     }
@@ -152,30 +161,8 @@ fn format_diag_item(diag: &Value) -> String {
     let file = diag.get("file").or_else(|| diag.get("path")).and_then(Value::as_str);
     file.map_or_else(
         || format!("- {}\n", escape_cell(&msg)),
-        |path| format!("- `{}`: {}\n", escape_cell(path), escape_cell(&msg)),
+        |path| format!("- `{}`: {}\n", escape_code(path), escape_cell(&msg)),
     )
-}
-
-fn format_location(location: &Value) -> String {
-    if let Some(span) = location.get("Span") {
-        let file = span
-            .get("file")
-            .or_else(|| span.get("path"))
-            .and_then(Value::as_str)
-            .map_or("workspace", |v| v);
-        let line = span.get("line_start").and_then(Value::as_u64).map_or(1, |v| v);
-        let col = span.get("col_start").and_then(Value::as_u64).map_or(0, |v| v).saturating_add(1);
-        return format!("{file}:{line}:{col}");
-    }
-    if let Some(manifest) = location.get("Manifest") {
-        let file = manifest
-            .get("file")
-            .or_else(|| manifest.get("path"))
-            .and_then(Value::as_str)
-            .map_or("Cargo.toml", |v| v);
-        return file.to_owned();
-    }
-    String::from("workspace")
 }
 
 #[must_use]
@@ -189,9 +176,30 @@ pub fn escape_cell(raw: &str) -> String {
 
 fn push_escaped_cell(out: &mut String, ch: char) {
     match ch {
+        '&' => out.push_str("&amp;"),
+        '<' => out.push_str("&lt;"),
+        '>' => out.push_str("&gt;"),
+        '[' => out.push_str("\\["),
+        ']' => out.push_str("\\]"),
+        other => push_escaped_code(out, other),
+    }
+}
+
+#[must_use]
+pub fn escape_code(raw: &str) -> String {
+    let mut out = String::with_capacity(raw.len());
+    for ch in raw.chars() {
+        push_escaped_code(&mut out, ch);
+    }
+    out
+}
+
+fn push_escaped_code(out: &mut String, ch: char) {
+    match ch {
+        '\\' => out.push_str("\\\\"),
         '|' => out.push_str("\\|"),
-        '\r' | '\n' => out.push(' '),
         '`' => out.push('\''),
+        other if is_hidden_char(other) => out.push(' '),
         other => out.push(other),
     }
 }

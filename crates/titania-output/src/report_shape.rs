@@ -109,6 +109,17 @@ pub fn check_report_shape(value: &Value) -> Result<(), ReportShapeError> {
     fields_for(kind).iter().try_for_each(|rule| check_field(value, kind, *rule))
 }
 
+#[must_use]
+pub fn shape_defect(value: &Value) -> Option<ReportShapeError> {
+    match report_kind_of(value) {
+        Err(error) => Some(error),
+        Ok(kind) => fields_for(kind)
+            .iter()
+            .filter(|rule| value.get(rule.name).is_some())
+            .find_map(|rule| check_field(value, kind, *rule).err()),
+    }
+}
+
 pub fn report_kind_of(value: &Value) -> Result<ReportKind, ReportShapeError> {
     let Some(object) = value.as_object() else {
         return Err(ReportShapeError::NotAnObject { found: json_kind(value) });
@@ -209,7 +220,7 @@ mod tests {
 
     use super::{
         REPORT_VARIANTS, ReportInputError, ReportShapeError, check_report_shape, parse_report_json,
-        report_kind_from_name, report_kind_name, report_kind_severity,
+        report_kind_from_name, report_kind_name, report_kind_severity, shape_defect,
     };
 
     fn minimal(variant: &str) -> serde_json::Value {
@@ -230,6 +241,20 @@ mod tests {
         let results: Vec<_> =
             REPORT_VARIANTS.iter().map(|variant| check_report_shape(&minimal(variant))).collect();
         assert_eq!(results, vec![Ok(()), Ok(()), Ok(()), Ok(())]);
+    }
+
+    #[test]
+    fn a_shape_defect_is_a_wrong_field_and_not_a_missing_one() {
+        assert_eq!(shape_defect(&json!({ "variant": "Reject", "code_findings": [] })), None);
+        assert_eq!(
+            shape_defect(&json!({ "variant": "Reject", "per_lane": {} })),
+            Some(ReportShapeError::WrongFieldType {
+                field: "per_lane",
+                expected: "an array of objects",
+                found: "an object"
+            })
+        );
+        assert_eq!(shape_defect(&json!({})), Some(ReportShapeError::MissingVariant));
     }
 
     #[test]

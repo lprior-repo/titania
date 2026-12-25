@@ -1,5 +1,5 @@
 use titania_output::verify_receipt::{
-    ReceiptExpectations, render_verification_human, verify_receipt_value,
+    ReceiptExpectations, render_verification_human, verify_pass_report,
 };
 
 use crate::{
@@ -18,7 +18,7 @@ pub(crate) fn run(options: &VerifyReceiptOptions) -> CliDisposition {
         source: options.expect_source_digest.clone(),
         toolchain: options.expect_toolchain_digest.clone(),
     };
-    let verification = verify_receipt_value(&report, &expectations);
+    let verification = verify_pass_report(&report, &expectations);
     let exit_code = if verification.valid { EXIT_PASS } else { EXIT_REJECT };
     match options.emit() {
         EmitFormat::Human => {

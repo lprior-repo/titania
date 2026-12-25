@@ -5,7 +5,12 @@ use serde_json::{Map, Value};
 use thiserror::Error;
 use titania_core::{Digest, ReportKind};
 
-use crate::report_shape::{ReportInputError, parse_report_json, report_kind_of};
+use crate::{
+    place::{place_of, subject_of},
+    report_items::{is_rejecting, list},
+    report_shape::{ReportInputError, check_report_shape, parse_report_json, report_kind_of},
+    verify_receipt::is_valid_blake3_hex,
+};
 
 pub const BASELINE_SCHEMA_VERSION: &str = "titania-baseline-v1";
 
@@ -19,6 +24,8 @@ pub enum BaselineError {
     UnsupportedSchema(String),
     #[error("baseline integrity digest mismatch: expected `{expected}`, found `{actual}`")]
     DigestMismatch { expected: String, actual: String },
+    #[error("malformed baseline: {0}")]
+    Malformed(&'static str),
     #[error("failed to serialize baseline JSON: {0}")]
     Serialize(serde_json::Error),
 }
@@ -148,7 +155,22 @@ pub fn parse_and_verify_baseline(raw: &str) -> Result<BaselineFile, BaselineErro
     if parsed.digest != expected {
         return Err(BaselineError::DigestMismatch { expected, actual: parsed.digest });
     }
+    if parsed.total != parsed.entries.len() {
+        return Err(BaselineError::Malformed("`total` differs from the number of entries"));
+    }
+    if !parsed.entries.is_sorted_by(|left, right| left.fingerprint < right.fingerprint) {
+        return Err(BaselineError::Malformed("fingerprints are repeated or out of order"));
+    }
+    if !parsed.entries.iter().all(is_unambiguous) {
+        return Err(BaselineError::Malformed("an entry field breaks the digest framing"));
+    }
     Ok(parsed)
+}
+
+fn is_unambiguous(entry: &BaselineEntry) -> bool {
+    is_valid_blake3_hex(&entry.fingerprint)
+        && ![&entry.rule_id, &entry.lane].iter().any(|field| field.contains(['|', '\n']))
+        && !entry.file.contains('\n')
 }
 
 pub fn render_baseline_json(baseline: &BaselineFile) -> Result<String, BaselineError> {
@@ -197,7 +219,7 @@ pub fn check_value_against_baseline(
         stale_count: stale_fingerprints.len(),
         stale_fingerprints,
     };
-    let filtered_report = build_filtered_report(report, new_findings, &summary);
+    let filtered_report = build_filtered_report(report, &known, new_findings, &summary);
     BaselineCheckResult { summary, filtered_report }
 }
 
@@ -231,6 +253,7 @@ fn classify_finding(
 
 fn build_filtered_report(
     report: &Value,
+    known: &BTreeSet<&str>,
     new_findings: Vec<Value>,
     summary: &BaselineCheckSummary,
 ) -> Value {
@@ -238,16 +261,39 @@ fn build_filtered_report(
         return report.clone();
     };
     let mut cloned: Map<String, Value> = obj.clone();
-    let no_new = new_findings.is_empty();
-    let no_gates = cloned.get("gate_failures").and_then(Value::as_array).is_none_or(Vec::is_empty);
+    let lanes: Vec<Value> =
+        list(report, "per_lane").iter().map(|entry| drop_known_findings(entry, known)).collect();
+    let cleared = new_findings.is_empty()
+        && list(report, "gate_failures").is_empty()
+        && !lanes.iter().any(lane_still_fails)
+        && check_report_shape(report).is_ok();
     drop(cloned.insert(String::from("code_findings"), Value::Array(new_findings)));
-    if no_new && no_gates && cloned.get("variant").and_then(Value::as_str) == Some("Reject") {
+    if cleared && cloned.get("variant").and_then(Value::as_str) == Some("Reject") {
         drop(cloned.insert(String::from("variant"), Value::String(String::from("Pass"))));
+        drop(cloned.remove("receipt"));
+    }
+    if let Some(slot @ Value::Array(_)) = cloned.get_mut("per_lane") {
+        *slot = Value::Array(lanes);
     }
     if let Ok(summary_val) = serde_json::to_value(summary) {
         drop(cloned.insert(String::from("baseline_summary"), summary_val));
     }
     Value::Object(cloned)
+}
+
+fn drop_known_findings(entry: &Value, known: &BTreeSet<&str>) -> Value {
+    let mut kept = entry.clone();
+    if let Some(Value::Array(findings)) = kept.pointer_mut("/outcome/Findings") {
+        findings.retain(|finding| !known.contains(finding_fingerprint(finding).as_str()));
+    }
+    kept
+}
+
+fn lane_still_fails(entry: &Value) -> bool {
+    entry.pointer("/outcome/Failed").is_some()
+        || entry
+            .get("outcome")
+            .is_some_and(|outcome| list(outcome, "Findings").iter().any(is_rejecting))
 }
 
 pub fn ratchet_baseline_from_json(
@@ -285,29 +331,8 @@ fn collect_report_fingerprints(report: &Value) -> BTreeSet<String> {
 }
 
 fn extract_file_and_line(location: Option<&Value>) -> (String, u64) {
-    let Some(loc) = location else {
-        return (String::from("workspace"), 1);
-    };
-    if let Some(span) = loc.get("Span") {
-        let file = span
-            .get("file")
-            .or_else(|| span.get("path"))
-            .and_then(Value::as_str)
-            .map_or("workspace", |v| v)
-            .to_owned();
-        let line = span.get("line_start").and_then(Value::as_u64).map_or(1, |v| v.max(1));
-        return (file, line);
-    }
-    if let Some(manifest) = loc.get("Manifest") {
-        let file = manifest
-            .get("file")
-            .or_else(|| manifest.get("path"))
-            .and_then(Value::as_str)
-            .map_or("Cargo.toml", |v| v)
-            .to_owned();
-        return (file, 1);
-    }
-    (String::from("workspace"), 1)
+    let place = place_of(location, &subject_of(location));
+    (place.file, place.line)
 }
 
 #[cfg(test)]

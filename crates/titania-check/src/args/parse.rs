@@ -230,7 +230,7 @@ fn take_path<'a>(
     tail: &'a [String],
     slot: &mut Option<PathBuf>,
 ) -> Result<&'a [String], CliError> {
-    let (value, next) = take_value(flag, tail)?;
+    let (value, next) = take_operand(flag, tail)?;
     *slot = Some(PathBuf::from(value));
     Ok(next)
 }
@@ -329,6 +329,15 @@ fn take_value<'a>(flag: &'static str, args: &'a [String]) -> Result<ValueTail<'a
     args.split_first()
         .map(|(value, rest)| (value.as_str(), rest))
         .ok_or(CliError::MissingValue(flag))
+}
+
+fn take_operand<'a>(flag: &'static str, args: &'a [String]) -> Result<ValueTail<'a>, CliError> {
+    match take_value(flag, args) {
+        Ok((value, _)) if value.is_empty() || value.starts_with("--") => {
+            Err(CliError::MissingValue(flag))
+        }
+        taken => taken,
+    }
 }
 
 fn fold_tokens<'a, D, F>(args: &'a [String], draft: D, apply: F) -> Result<D, CliError>
@@ -533,11 +542,11 @@ fn apply_init_exception_flag<'a>(
 ) -> Result<&'a [String], CliError> {
     match head {
         flag if is_help_flag(flag) => Err(help_request_error()),
-        "--rule" => take_into("--rule", tail, &mut draft.rule_id),
-        "--path" => take_into("--path", tail, &mut draft.path),
-        "--owner" => take_into("--owner", tail, &mut draft.owner),
-        "--reason" => take_into("--reason", tail, &mut draft.reason),
-        "--review" => take_into("--review", tail, &mut draft.review),
+        "--rule" => take_once("init-exception", "--rule", tail, &mut draft.rule_id),
+        "--path" => take_once("init-exception", "--path", tail, &mut draft.path),
+        "--owner" => take_once("init-exception", "--owner", tail, &mut draft.owner),
+        "--reason" => take_once("init-exception", "--reason", tail, &mut draft.reason),
+        "--review" => take_once("init-exception", "--review", tail, &mut draft.review),
         "--days" => take_days(tail, draft),
         "--write" => {
             draft.write = true;
@@ -550,13 +559,16 @@ fn apply_init_exception_flag<'a>(
     }
 }
 
-fn take_into<'a>(
+fn take_once<'a>(
+    command: &'static str,
     flag: &'static str,
     tail: &'a [String],
     slot: &mut Option<String>,
 ) -> Result<&'a [String], CliError> {
-    let (val, next) = take_value(flag, tail)?;
-    *slot = Some(val.to_owned());
+    let (value, next) = take_operand(flag, tail)?;
+    if slot.replace(value.to_owned()).is_some() {
+        return Err(CliError::ExtraArgument { command, value: flag.to_owned() });
+    }
     Ok(next)
 }
 
@@ -632,12 +644,12 @@ fn apply_filter_token<'a>(
 ) -> Result<&'a [String], CliError> {
     match head {
         flag if is_help_flag(flag) => Err(help_request_error()),
-        "--rule" => take_into("--rule", tail, &mut draft.rule),
-        "--lane" => take_into("--lane", tail, &mut draft.lane),
-        "--file" => take_into("--file", tail, &mut draft.file_prefix),
-        "--effect" => take_into("--effect", tail, &mut draft.effect),
+        "--rule" => take_once("filter", "--rule", tail, &mut draft.rule),
+        "--lane" => take_once("filter", "--lane", tail, &mut draft.lane),
+        "--file" => take_once("filter", "--file", tail, &mut draft.file_prefix),
+        "--effect" => take_once("filter", "--effect", tail, &mut draft.effect),
         "--emit" => apply_filter_emit(tail, draft),
-        "--out" => apply_filter_out(tail, draft),
+        "--out" => take_path("--out", tail, &mut draft.out),
         flag if flag.starts_with('-') => Err(CliError::UnknownFlag(flag.to_owned())),
         value => apply_filter_report(value, tail, draft),
     }
@@ -649,15 +661,6 @@ fn apply_filter_emit<'a>(
 ) -> Result<&'a [String], CliError> {
     let (val, next) = take_value("--emit", tail)?;
     draft.emit = parse_primary_emit(val)?;
-    Ok(next)
-}
-
-fn apply_filter_out<'a>(
-    tail: &'a [String],
-    draft: &mut FilterDraft,
-) -> Result<&'a [String], CliError> {
-    let (val, next) = take_value("--out", tail)?;
-    draft.out = Some(PathBuf::from(val));
     Ok(next)
 }
 
@@ -702,7 +705,7 @@ fn apply_merge_token<'a>(
     match head {
         flag if is_help_flag(flag) => Err(help_request_error()),
         "--emit" => apply_merge_emit(tail, draft),
-        "--out" => apply_merge_out(tail, draft),
+        "--out" => take_path("--out", tail, &mut draft.out),
         flag if flag.starts_with('-') => Err(CliError::UnknownFlag(flag.to_owned())),
         value => {
             draft.reports.push(PathBuf::from(value));
@@ -717,15 +720,6 @@ fn apply_merge_emit<'a>(
 ) -> Result<&'a [String], CliError> {
     let (val, next) = take_value("--emit", tail)?;
     draft.emit = parse_primary_emit(val)?;
-    Ok(next)
-}
-
-fn apply_merge_out<'a>(
-    tail: &'a [String],
-    draft: &mut MergeDraft,
-) -> Result<&'a [String], CliError> {
-    let (val, next) = take_value("--out", tail)?;
-    draft.out = Some(PathBuf::from(val));
     Ok(next)
 }
 
@@ -803,11 +797,7 @@ fn apply_baseline_create_token<'a>(
 ) -> Result<&'a [String], CliError> {
     match head {
         flag if is_help_flag(flag) => Err(help_request_error()),
-        "--out" => {
-            let (val, next) = take_value("--out", tail)?;
-            draft.out = Some(PathBuf::from(val));
-            Ok(next)
-        }
+        "--out" => take_path("--out", tail, &mut draft.out),
         flag if flag.starts_with('-') => Err(CliError::UnknownFlag(flag.to_owned())),
         value => apply_single_path(&mut draft.report, "baseline create", value, tail),
     }
@@ -873,7 +863,7 @@ fn apply_baseline_check_token<'a>(
     match head {
         flag if is_help_flag(flag) => Err(help_request_error()),
         "--emit" => apply_baseline_check_emit(tail, draft),
-        "--out" => apply_baseline_check_out(tail, draft),
+        "--out" => take_path("--out", tail, &mut draft.out),
         "--fail-on-new" => {
             draft.fail_on_new = true;
             Ok(tail)
@@ -889,15 +879,6 @@ fn apply_baseline_check_emit<'a>(
 ) -> Result<&'a [String], CliError> {
     let (val, next) = take_value("--emit", tail)?;
     draft.emit = parse_primary_emit(val)?;
-    Ok(next)
-}
-
-fn apply_baseline_check_out<'a>(
-    tail: &'a [String],
-    draft: &mut BaselineCheckDraft,
-) -> Result<&'a [String], CliError> {
-    let (val, next) = take_value("--out", tail)?;
-    draft.out = Some(PathBuf::from(val));
     Ok(next)
 }
 
@@ -938,11 +919,7 @@ fn apply_baseline_ratchet_token<'a>(
 ) -> Result<&'a [String], CliError> {
     match head {
         flag if is_help_flag(flag) => Err(help_request_error()),
-        "--out" => {
-            let (val, next) = take_value("--out", tail)?;
-            draft.out = Some(PathBuf::from(val));
-            Ok(next)
-        }
+        "--out" => take_path("--out", tail, &mut draft.out),
         flag if flag.starts_with('-') => Err(CliError::UnknownFlag(flag.to_owned())),
         value => apply_two_paths(&mut draft.positionals, "baseline ratchet", value, tail),
     }
@@ -1000,15 +977,24 @@ fn apply_verify_receipt_token<'a>(
     match head {
         flag if is_help_flag(flag) => Err(help_request_error()),
         "--emit" => apply_verify_emit(tail, draft),
-        "--expect-policy-digest" => {
-            apply_opt_string("--expect-policy-digest", tail, &mut draft.expect_policy_digest)
-        }
-        "--expect-source-digest" => {
-            apply_opt_string("--expect-source-digest", tail, &mut draft.expect_source_digest)
-        }
-        "--expect-toolchain-digest" => {
-            apply_opt_string("--expect-toolchain-digest", tail, &mut draft.expect_toolchain_digest)
-        }
+        "--expect-policy-digest" => take_once(
+            "verify-receipt",
+            "--expect-policy-digest",
+            tail,
+            &mut draft.expect_policy_digest,
+        ),
+        "--expect-source-digest" => take_once(
+            "verify-receipt",
+            "--expect-source-digest",
+            tail,
+            &mut draft.expect_source_digest,
+        ),
+        "--expect-toolchain-digest" => take_once(
+            "verify-receipt",
+            "--expect-toolchain-digest",
+            tail,
+            &mut draft.expect_toolchain_digest,
+        ),
         flag if flag.starts_with('-') => Err(CliError::UnknownFlag(flag.to_owned())),
         value => apply_single_path(&mut draft.report, "verify-receipt", value, tail),
     }

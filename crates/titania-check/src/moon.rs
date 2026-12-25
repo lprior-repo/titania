@@ -1,6 +1,12 @@
-use std::{env, io, path::PathBuf, process::Stdio};
+use std::{
+    env, io,
+    path::{Path, PathBuf},
+    process::{ExitStatus, Stdio},
+};
 
-use titania_core::GateScope;
+use titania_core::{GateScope, LaneFailure, LaneOutcome, PerLaneEntry};
+
+use crate::{atomic_file, profile_paths};
 
 pub(crate) const MISSING_INSTALL_HINT: &str = concat!(
     "Moon CI/CD is required to run scoped lanes (v1-spec §14). ",
@@ -8,6 +14,8 @@ pub(crate) const MISSING_INSTALL_HINT: &str = concat!(
 );
 
 const MOON_BIN_ENV: &str = "TITANIA_MOON_BIN";
+
+const OUT_DIR: &str = ".titania/out";
 
 const DEFAULT_MOON_BIN: &str = "moon";
 
@@ -119,11 +127,11 @@ pub(crate) enum MoonSpawnError {
     Failed(io::Error),
 }
 
-pub(crate) fn spawn(
+fn spawn(
     binary: &str,
     tasks: &[&str],
     hermetic: &HermeticEnv,
-) -> Result<(), MoonSpawnError> {
+) -> Result<ExitStatus, MoonSpawnError> {
     use wait_timeout::ChildExt;
 
     let mut command = std::process::Command::new(binary);
@@ -137,7 +145,7 @@ pub(crate) fn spawn(
     let mut child = command.spawn().map_err(map_spawn_error)?;
     let seconds = timeout_seconds();
     match child.wait_timeout(std::time::Duration::from_secs(seconds)) {
-        Ok(Some(_status)) => Ok(()),
+        Ok(Some(status)) => Ok(status),
         Ok(None) => {
             drop(child.kill());
             drop(child.wait());
@@ -156,7 +164,36 @@ pub(crate) fn spawn_all(
     tasks: &[&str],
     hermetic: &HermeticEnv,
 ) -> Result<(), MoonSpawnError> {
-    tasks.iter().try_for_each(|task| spawn(binary, &[*task], hermetic))
+    tasks.iter().try_for_each(|task| {
+        let status = spawn(binary, &[*task], hermetic)?;
+        distrust_clean_artifacts(Path::new(OUT_DIR), task, status).map_err(MoonSpawnError::Failed)
+    })
+}
+
+fn distrust_clean_artifacts(out_dir: &Path, task: &str, status: ExitStatus) -> io::Result<()> {
+    if status.success() {
+        return Ok(());
+    }
+    let file = format!("{}.json", task.trim_start_matches(":titania-"));
+    let reason = format!("moon run {task} failed ({status}) although the lane output is clean");
+    [GateScope::Edit, GateScope::Prepush, GateScope::Release]
+        .iter()
+        .try_for_each(|scope| distrust_if_clean(&out_dir.join(scope.name()).join(&file), &reason))
+}
+
+fn distrust_if_clean(path: &Path, reason: &str) -> io::Result<()> {
+    let entry = profile_paths::read_optional(path)?
+        .and_then(|text| serde_json::from_str::<PerLaneEntry>(&text).ok());
+    let Some(entry) = entry.filter(|entry| is_clean_exit(entry.outcome())) else {
+        return Ok(());
+    };
+    let failure = LaneFailure::Infra { tool: String::from("moon"), reason: reason.to_owned() };
+    let failed = PerLaneEntry::new(*entry.lane(), LaneOutcome::Failed { failure });
+    atomic_file::write_atomically(path, &serde_json::to_string(&failed)?)
+}
+
+const fn is_clean_exit(outcome: &LaneOutcome) -> bool {
+    matches!(outcome, LaneOutcome::Clean { .. } | LaneOutcome::Skipped { .. })
 }
 
 fn map_spawn_error(error: io::Error) -> MoonSpawnError {

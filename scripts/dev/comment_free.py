@@ -18,7 +18,7 @@ MARKER_FIXTURE_EXEMPTIONS = frozenset(
     ]
 )
 def is_exempt(path):
-    return os.path.normpath(path) in MARKER_FIXTURE_EXEMPTIONS
+    return os.path.relpath(path) in MARKER_FIXTURE_EXEMPTIONS
 def strip_rust(text):
     chars = list(text)
     total = len(chars)
@@ -229,49 +229,77 @@ def strip_shell_python_block(lines):
         else:
             out.append(line[:pos].rstrip())
     return out
+def read_heredoc_word(line, k):
+    while k < len(line) and line[k] in " \t":
+        k += 1
+    word = ""
+    quote = ""
+    while k < len(line) and (quote != "" or line[k] not in " \t;&|<>()"):
+        c = line[k]
+        if quote == "" and c in "'\"":
+            quote = c
+        elif c == quote:
+            quote = ""
+        elif c == "\\" and quote == "" and k + 1 < len(line):
+            k += 1
+            word += line[k]
+        else:
+            word += c
+        k += 1
+    return word, k
 def find_heredocs(line):
     comment_pos = split_shell_comment(line, 0)
     limit = comment_pos if comment_pos != -1 else len(line)
     found = []
+    nest = [""]
     k = 0
-    quote = ""
     while k < limit:
         c = line[k]
-        if quote != "":
-            if c == "\\" and quote == '"':
-                k += 2
-            elif c == quote:
-                quote = ""
-                k += 1
-            else:
-                k += 1
-            continue
-        if c == "'" or c == '"':
-            quote = c
+        state = nest[-1]
+        if state == "'":
+            if c == "'":
+                nest.pop()
             k += 1
-            continue
-        if line.startswith("<<", k):
+        elif c == "\\":
             k += 2
-            dash = False
-            if k < len(line) and line[k] == "-":
-                dash = True
+        elif line.startswith("$((", k) or (state != '"' and line.startswith("((", k)):
+            k = line.index("((", k) + 2
+            nest.append("((")
+        elif state == "((":
+            if line.startswith("))", k):
+                nest.pop()
                 k += 1
-            quoted = ""
-            if k < len(line) and (line[k] == "'" or line[k] == '"'):
-                quoted = line[k]
-                k += 1
-            name = ""
-            while k < len(line) and (line[k].isalnum() or line[k] == "_"):
-                name += line[k]
-                k += 1
-            if quoted != "" and k < len(line) and line[k] == quoted:
-                k += 1
-            if name != "":
-                tag = ("-" if dash else "") + name
-                if "PYEOF" in name:
-                    found.append((tag, "python"))
-                else:
-                    found.append((tag, "text"))
+            k += 1
+        elif line.startswith("$(", k):
+            nest.append("(")
+            k += 2
+        elif c == '"':
+            if state == '"':
+                nest.pop()
+            else:
+                nest.append('"')
+            k += 1
+        elif state == '"':
+            k += 1
+        elif c == "'":
+            nest.append("'")
+            k += 1
+        elif c == "(":
+            nest.append("(")
+            k += 1
+        elif c == ")":
+            if state == "(":
+                nest.pop()
+            k += 1
+        elif line.startswith("<<<", k):
+            k += 3
+        elif line.startswith("<<", k):
+            k += 2
+            dash = line.startswith("-", k)
+            word, k = read_heredoc_word(line, k + 1 if dash else k)
+            if word != "":
+                kind = "python" if "PYEOF" in word else "text"
+                found.append((("-" if dash else "") + word, kind))
         else:
             k += 1
     return found
