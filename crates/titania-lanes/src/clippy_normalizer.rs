@@ -167,7 +167,7 @@ fn is_compiler_message(value: &Value) -> bool {
 }
 
 fn reportable_level(message: &Value) -> bool {
-    matches!(diagnostic_level(message), Some("warning" | "error"))
+    !matches!(diagnostic_level(message), Some("note" | "help" | "failure-note"))
 }
 
 fn diagnostic_level(message: &Value) -> Option<&str> {
@@ -190,14 +190,15 @@ fn rule_for_diagnostic(code: Option<&str>, message: &Value) -> Option<RuleId> {
 }
 
 fn codeless_error_rule(message: &Value) -> Option<String> {
-    let is_error = diagnostic_level(message) == Some("error");
+    let is_error = diagnostic_level(message) != Some("warning");
     (is_error && !is_summary_message(message)).then(|| RUSTC_ERROR.to_owned())
 }
 
 fn is_summary_message(message: &Value) -> bool {
-    message.get("message").and_then(Value::as_str).is_some_and(|text| {
-        text.starts_with("aborting due to") || text.contains("could not compile")
-    })
+    primary_span(message).is_none()
+        && message.get("message").and_then(Value::as_str).is_some_and(|text| {
+            text.starts_with("aborting due to") || text.starts_with("could not compile `")
+        })
 }
 
 fn rule_for_code(code: &str) -> String {

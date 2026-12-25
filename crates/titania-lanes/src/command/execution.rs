@@ -11,10 +11,7 @@ use super::{CommandIn, CommandOutput, EnvPolicy, LaneError, OutputStream};
 use crate::command::{
     env_filter::ScrubbedEnv,
     process::{configure_process_group, terminate_child_tree},
-    reader::{
-        ReaderHandle, drain_after_termination, duration_millis, remaining_budget, spawn_reader,
-        take_pipe,
-    },
+    reader::{ReaderHandle, duration_millis, remaining_budget, spawn_reader, take_pipe},
 };
 
 impl CommandIn<'_> {
@@ -37,31 +34,21 @@ impl CommandIn<'_> {
             spawn_reader(stdout, self.budget.max_stdout, self.program_name(), OutputStream::Stdout);
         let stderr_reader =
             spawn_reader(stderr, self.budget.max_stderr, self.program_name(), OutputStream::Stderr);
-        capture_to_completion(&mut child, stdout_reader, stderr_reader, started, self)
+        let captured =
+            capture_to_completion(&mut child, stdout_reader, stderr_reader, started, self);
+        terminate_unless_ok(&mut child, captured)
     }
 
     pub fn run_status_raw(&self) -> Result<ExitStatus, LaneError> {
         let mut cmd = self.base_command();
         let _ = cmd.stdin(Stdio::null()).stdout(Stdio::inherit()).stderr(Stdio::inherit());
         let mut child = cmd.spawn().map_err(|source| self.io_error(source))?;
-        wait_status_or_timeout(&mut child, self)
+        let waited = wait_or_timeout(&mut child, self);
+        terminate_unless_ok(&mut child, waited)
     }
 
     fn base_command(&self) -> Command {
         build_base_command(self)
-    }
-
-    fn timeout_child(
-        &self,
-        child: &mut Child,
-        stdout_reader: ReaderHandle,
-        stderr_reader: ReaderHandle,
-    ) -> Result<CommandOutput, LaneError> {
-        terminate_child_tree(child, self.program_name())?;
-        let _ = child.wait().map_err(|source| self.io_error(source))?;
-        drain_after_termination(stdout_reader, self.timeout_error())?;
-        drain_after_termination(stderr_reader, self.timeout_error())?;
-        Err(self.timeout_error())
     }
 
     fn receive_reader(&self, reader: ReaderHandle, started: Instant) -> Result<Vec<u8>, LaneError> {
@@ -85,19 +72,18 @@ impl CommandIn<'_> {
     }
 }
 
-fn wait_status_or_timeout(
-    child: &mut Child,
-    owner: &CommandIn<'_>,
-) -> Result<ExitStatus, LaneError> {
-    if let Some(status) =
-        child.wait_timeout(owner.budget.timeout).map_err(|source| owner.io_error(source))?
-    {
-        Ok(status)
-    } else {
-        terminate_child_tree(child, owner.program_name())?;
-        let _ = child.wait().map_err(|source| owner.io_error(source))?;
-        Err(owner.timeout_error())
+fn wait_or_timeout(child: &mut Child, owner: &CommandIn<'_>) -> Result<ExitStatus, LaneError> {
+    child
+        .wait_timeout(owner.budget.timeout)
+        .map_err(|source| owner.io_error(source))?
+        .ok_or_else(|| owner.timeout_error())
+}
+
+fn terminate_unless_ok<T>(child: &mut Child, result: Result<T, LaneError>) -> Result<T, LaneError> {
+    if result.is_err() {
+        terminate_child_tree(child);
     }
+    result
 }
 
 fn build_base_command(owner: &CommandIn<'_>) -> Command {
@@ -124,11 +110,7 @@ fn capture_to_completion(
     started: Instant,
     owner: &CommandIn<'_>,
 ) -> Result<CommandOutput, LaneError> {
-    let Some(status) =
-        child.wait_timeout(owner.budget.timeout).map_err(|source| owner.io_error(source))?
-    else {
-        return owner.timeout_child(child, stdout_reader, stderr_reader);
-    };
+    let status = wait_or_timeout(child, owner)?;
     let stdout = owner.receive_reader(stdout_reader, started)?;
     let stderr = owner.receive_reader(stderr_reader, started)?;
     Ok(CommandOutput::new(status, stdout, stderr, owner.program_name()))

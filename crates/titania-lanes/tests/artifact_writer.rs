@@ -273,3 +273,28 @@ fn clean_artifact_includes_outcome_variant_in_json() -> TestResult {
 
     Ok(())
 }
+
+#[cfg(unix)]
+#[test]
+fn a_planted_link_at_a_temporary_name_is_never_followed() -> TestResult {
+    let (_tmp, target) = make_target()?;
+    let directory = target.join(".titania/out/edit");
+    std::fs::create_dir_all(&directory)?;
+    let victim = target.join("victim");
+    std::fs::write(&victim, "untouched")?;
+    let pid = std::process::id();
+    for sequence in 0..64 {
+        let name = format!(".titania-out-build-{pid}-{sequence}.tmp");
+        std::os::unix::fs::symlink(&victim, directory.join(name))?;
+    }
+    let outcome = LaneOutcome::Clean { evidence: stub_evidence() };
+    let result = titania_lanes::artifact_writer::write_lane_artifact(
+        &target,
+        GateScope::Edit,
+        Lane::Build,
+        &outcome,
+    );
+    assert!(result.is_err(), "{result:?}");
+    assert_eq!(std::fs::read_to_string(&victim)?, "untouched");
+    Ok(())
+}

@@ -70,19 +70,8 @@ where
     ReaderHandle { thread, rx, program, stream }
 }
 
-pub(super) fn drain_after_termination(
-    reader: ReaderHandle,
-    timeout_error: LaneError,
-) -> Result<(), LaneError> {
-    match reader.recv_timeout(TERMINATION_GRACE) {
-        Ok(_) => Ok(()),
-        Err(LaneError::Timeout { .. }) => Err(timeout_error),
-        Err(e) => Err(e),
-    }
-}
-
 pub(super) fn remaining_budget(started: Instant, budget: Duration) -> Duration {
-    budget.checked_sub(started.elapsed()).map_or(Duration::ZERO, |remaining| remaining)
+    budget.saturating_sub(started.elapsed()).max(TERMINATION_GRACE)
 }
 
 pub(super) fn duration_millis(duration: Duration) -> u64 {

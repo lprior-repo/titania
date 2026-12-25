@@ -54,6 +54,7 @@ fn error_message(error: RunCargoError) -> String {
         | RunCargoError::Rule(message) => message,
         RunCargoError::Target(error) => format!("target discovery failed: {error}"),
         RunCargoError::Command(error) => format!("cargo execution failed: {error}"),
+        RunCargoError::Manifests(message) => format!("cannot read test manifests: {message}"),
         RunCargoError::CurrentDir(error) => format!("cannot read current directory: {error}"),
         RunCargoError::Outcome(error) => format!("lane outcome construction failed: {error}"),
     }
@@ -114,10 +115,15 @@ fn cargo_output(
 ) -> Result<crate::CommandOutput, crate::LaneError> {
     let mut command = crate::CommandIn::new(target, "cargo")?;
     let _ = command.inherit_env();
-    let _ = command.args(args_for_lane(lane));
+    let _ = command
+        .env("CARGO_TERM_COLOR", "never")
+        .env("CARGO_TERM_QUIET", "false")
+        .env("CARGO_TERM_VERBOSE", "false")
+        .args(args_for_lane(lane));
     let _ = command.args_strings(extra_args);
     command.run_capture_raw()
 }
+
 fn normalize_clippy_output(
     target: &TargetProject,
     lane: CargoLane,
@@ -140,7 +146,9 @@ fn normalize_clippy_output(
         crate::clippy_normalizer::ClippyNormalization::SuspiciousFailure(failure) => {
             Ok(LaneOutcome::Failed { failure })
         }
-        crate::clippy_normalizer::ClippyNormalization::Findings(report) if !report.is_clean() => {
+        crate::clippy_normalizer::ClippyNormalization::Findings(report)
+            if !report.is_clean() && output.status().code().is_some() =>
+        {
             Ok(findings_outcome(lane, &report))
         }
         crate::clippy_normalizer::ClippyNormalization::Findings(_) if !output.success() => {
@@ -252,6 +260,27 @@ mod tests {
                 "clippy findings must preserve exact serialized Location::Span line_start values from fixture"
             );
         }
+        Ok(())
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_signal_death_is_a_failure_even_after_a_finding() -> Result<(), Box<dyn Error>> {
+        let (_dir, target) = make_target()?;
+        let script = "printf '%s' '{\"reason\":\"compiler-message\",\"message\":{\"message\":\"m\",\"level\":\"error\",\"spans\":[]}}'; kill -s SEGV $$";
+        let mut command = crate::CommandIn::new(&target, "/bin/sh")?;
+        let output = command.arg("-c").arg(script).run_capture_raw()?;
+        let outcome = normalize_clippy_output(&target, CargoLane::Clippy, &[], &output)
+            .map_err(|e| std::io::Error::other(format!("{e:?}")))?;
+        assert_eq!(
+            outcome,
+            LaneOutcome::Failed {
+                failure: titania_core::LaneFailure::Tool {
+                    tool: "cargo-clippy".to_owned(),
+                    termination: titania_core::ProcessTermination::signaled(11)?,
+                }
+            }
+        );
         Ok(())
     }
 

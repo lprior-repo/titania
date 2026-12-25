@@ -1,5 +1,7 @@
 #[cfg(unix)]
 use std::os::unix::process::ExitStatusExt;
+use std::{collections::BTreeSet, path::Path};
+
 #[cfg(unix)]
 use titania_core::FailureError;
 
@@ -11,9 +13,9 @@ use titania_core::{
 use super::{
     CargoLane, RunCargoError,
     args::{args_for_lane, core_lane, version_args},
-    harness::{HarnessError, verify_programs},
+    harness::{HarnessError, custom_harness_names, verify_programs},
 };
-use crate::{CommandIn, Finding, FindingSpan, LaneReport, RuleId};
+use crate::{CommandIn, Finding, FindingSpan, LaneReport, RuleId, collect_rust_inventory};
 
 const TEST_INCOMPLETE_RULE: &str = "INTEGRITY_TEST_RUN_INCOMPLETE";
 
@@ -41,10 +43,22 @@ pub(super) fn test_outcome(
 ) -> Result<titania_core::LaneOutcome, RunCargoError> {
     let stdout = String::from_utf8_lossy(output.stdout());
     let stderr = String::from_utf8_lossy(output.stderr());
-    match verify_programs(&stdout, &stderr) {
-        Ok(_summary) => clean_outcome(target, lane, extra_args, output),
+    match verify_programs(&stdout, &stderr, &custom_harnesses(target.as_std_path())?) {
+        Ok(()) => clean_outcome(target, lane, extra_args, output),
         Err(error) => incomplete_outcome(lane, &error),
     }
+}
+
+fn custom_harnesses(root: &Path) -> Result<BTreeSet<String>, RunCargoError> {
+    let inventory = collect_rust_inventory(root)
+        .map_err(|error| RunCargoError::Manifests(error.to_string()))?;
+    inventory.crate_roots.iter().try_fold(BTreeSet::new(), |mut names, crate_root| {
+        let path = root.join(crate_root).join("Cargo.toml");
+        let manifest = std::fs::read_to_string(&path)
+            .map_err(|error| RunCargoError::Manifests(format!("{}: {error}", path.display())))?;
+        names.extend(custom_harness_names(&manifest));
+        Ok(names)
+    })
 }
 
 fn incomplete_outcome(
@@ -54,9 +68,7 @@ fn incomplete_outcome(
     let rule = RuleId::new(TEST_INCOMPLETE_RULE).map_err(|rule_error| {
         RunCargoError::Rule(format!("invalid rule id {TEST_INCOMPLETE_RULE}: {rule_error}"))
     })?;
-    let message = format!(
-        "a test program stopped before reporting its results ({error}); let every test program run to its end and print its full summary, and remove any process::exit or harness = false main that skips the test run"
-    );
+    let message = format!("the test run is not proven complete: {error}");
     let mut report = LaneReport::new();
     report.push(Finding::new(rule, "Cargo.toml", 0, message));
     Ok(findings_outcome(lane, &report))
@@ -204,7 +216,7 @@ mod tests {
         );
         assert!(
             finding.message().starts_with(
-                "a test program stopped before reporting its results (3 tests were announced"
+                "the test run is not proven complete: a test program announced 3 tests but never"
             ),
             "{}",
             finding.message()
@@ -216,6 +228,28 @@ mod tests {
         let stdout = b"running 1 test\ntest a ... ok\n\ntest result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s\n";
         let stderr = b"     Running unittests src/lib.rs (target/debug/deps/t-1)\n";
         assert!(matches!(lane_result(stdout, stderr), titania_core::LaneOutcome::Clean { .. }));
+    }
+
+    #[test]
+    fn a_silent_program_passes_only_when_its_member_manifest_sets_harness_false() {
+        let (dir, target) = test_target().expect("target fixture builds");
+        let member = dir.path().join("crates/x");
+        std::fs::create_dir_all(&member).expect("member directory");
+        std::fs::write(dir.path().join("Cargo.toml"), "[workspace]\nmembers = [\"crates/x\"]\n")
+            .expect("workspace manifest");
+        let stderr = b"     Running tests/silent.rs (target/debug/deps/silent-1)\n";
+        let output = crate::command::mock_output(0, b"", stderr).expect("mock output");
+        let clean_with = |harness: &str| {
+            std::fs::write(
+                member.join("Cargo.toml"),
+                format!("[package]\nname = \"x\"\n[[test]]\nname = \"silent\"\n{harness}"),
+            )
+            .expect("member manifest");
+            let outcome = super::test_outcome(&target, super::CargoLane::Test, &[], &output);
+            matches!(outcome, Ok(titania_core::LaneOutcome::Clean { .. }))
+        };
+        assert!(clean_with("harness = false\n"));
+        assert!(!clean_with(""));
     }
 
     #[test]
