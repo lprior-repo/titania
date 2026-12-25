@@ -1,8 +1,13 @@
-use rustc_ast::{Item, ItemKind, MacCall, MetaItemInner};
+use std::collections::HashSet;
+
+use rustc_ast::{Item, MacCall};
 use rustc_errors::DiagDecorator;
-use rustc_lint::{EarlyContext, EarlyLintPass, LintContext, LintStore};
+use rustc_hir::Expr;
+use rustc_lint::{EarlyContext, EarlyLintPass, LateContext, LateLintPass, LintContext, LintStore};
 use rustc_session::{declare_lint, impl_lint_pass};
-use rustc_span::{Span, sym};
+use rustc_span::{ExpnData, Span, def_id::DefId};
+
+use crate::test_scope::{in_test_module, is_cfg_test_module};
 
 declare_lint! {
     pub HOLZMAN_PANIC_PANIC,
@@ -85,6 +90,48 @@ impl EarlyLintPass for PanicSurface {
     }
 }
 
+#[derive(Default)]
+struct ExpandedPanicSurface {
+    reported: HashSet<Span>,
+}
+
+impl_lint_pass!(ExpandedPanicSurface => [
+    HOLZMAN_PANIC_PANIC,
+    HOLZMAN_PANIC_ASSERT,
+    HOLZMAN_PANIC_ASSERT_EQ,
+    HOLZMAN_PANIC_ASSERT_NE,
+    HOLZMAN_PANIC_TODO,
+    HOLZMAN_PANIC_UNIMPLEMENTED,
+    HOLZMAN_PANIC_UNREACHABLE,
+    HOLZMAN_PANIC_DBG,
+]);
+
+impl<'tcx> LateLintPass<'tcx> for ExpandedPanicSurface {
+    fn check_expr(&mut self, cx: &LateContext<'tcx>, expr: &'tcx Expr<'tcx>) {
+        emit_expanded_policy(cx, expr, &mut self.reported);
+    }
+}
+
+fn emit_expanded_policy(cx: &LateContext<'_>, expr: &Expr<'_>, reported: &mut HashSet<Span>) {
+    if !expr.span.from_expansion() || in_test_module(cx, expr.hir_id) {
+        return;
+    }
+    let written = expr.span.macro_backtrace().filter_map(|expansion| {
+        locally_written_std_macro(cx, &expansion).map(|name| (name, expansion.call_site))
+    });
+    for (name, site) in written.filter(|(_, site)| reported.insert(*site)) {
+        emit_named(cx, &name, site);
+    }
+}
+
+fn locally_written_std_macro(cx: &LateContext<'_>, expansion: &ExpnData) -> Option<String> {
+    let site = expansion.call_site.ctxt();
+    let local = site.is_root() || site.outer_expn_data().macro_def_id.is_some_and(DefId::is_local);
+    let definition = expansion.macro_def_id.filter(|_| local)?;
+    matches!(cx.tcx.crate_name(definition.krate).as_str(), "core" | "std")
+        .then(|| cx.tcx.item_name(definition).to_string())
+}
+
 pub(crate) fn register(lint_store: &mut LintStore) {
     lint_store.register_lints(&[
         HOLZMAN_PANIC_PANIC,
@@ -99,26 +146,7 @@ pub(crate) fn register(lint_store: &mut LintStore) {
     lint_store.register_pre_expansion_pass(|| -> Box<dyn EarlyLintPass> {
         Box::new(PanicSurface::default())
     });
-}
-
-fn is_cfg_test_module(item: &Item) -> bool {
-    matches!(item.kind, ItemKind::Mod(_, _, _)) && item.attrs.iter().any(is_cfg_test_attr)
-}
-
-fn is_cfg_test_attr(attr: &rustc_ast::Attribute) -> bool {
-    attr.has_name(sym::cfg) && attr.meta_item_list().into_iter().flatten().any(matches_cfg_test)
-}
-
-fn matches_cfg_test(inner: MetaItemInner) -> bool {
-    match inner {
-        MetaItemInner::MetaItem(meta) => meta
-            .path
-            .segments
-            .iter()
-            .next_back()
-            .is_some_and(|segment| segment.ident.name == sym::test),
-        MetaItemInner::Lit(_) => false,
-    }
+    lint_store.register_late_pass(|_| Box::new(ExpandedPanicSurface::default()));
 }
 
 const fn outside_test_module(test_module_depth: usize) -> bool {
@@ -126,16 +154,20 @@ const fn outside_test_module(test_module_depth: usize) -> bool {
 }
 
 fn emit_macro_policy(cx: &EarlyContext<'_>, mac: &MacCall) {
-    match macro_name(mac).as_deref() {
-        Some("panic") => emit_panic(cx, mac.span()),
-        Some("assert") => emit_assert(cx, mac.span()),
-        Some("assert_eq") => emit_assert_eq(cx, mac.span()),
-        Some("assert_ne") => emit_assert_ne(cx, mac.span()),
-        Some("todo") => emit_todo(cx, mac.span()),
-        Some("unimplemented") => emit_unimplemented(cx, mac.span()),
-        Some("unreachable") => emit_unreachable(cx, mac.span()),
-        Some("dbg") => emit_dbg(cx, mac.span()),
-        Some(_) | None => (),
+    let _emitted = macro_name(mac).map(|name| emit_named(cx, &name, mac.span()));
+}
+
+fn emit_named(cx: &impl LintContext, name: &str, span: Span) {
+    match name {
+        "panic" => emit_panic(cx, span),
+        "assert" => emit_assert(cx, span),
+        "assert_eq" => emit_assert_eq(cx, span),
+        "assert_ne" => emit_assert_ne(cx, span),
+        "todo" => emit_todo(cx, span),
+        "unimplemented" => emit_unimplemented(cx, span),
+        "unreachable" => emit_unreachable(cx, span),
+        "dbg" => emit_dbg(cx, span),
+        _ => (),
     }
 }
 
@@ -143,7 +175,7 @@ fn macro_name(mac: &MacCall) -> Option<String> {
     mac.path.segments.iter().next_back().map(|segment| segment.ident.as_str().to_string())
 }
 
-fn emit_panic(cx: &EarlyContext<'_>, span: Span) {
+fn emit_panic(cx: &impl LintContext, span: Span) {
     cx.emit_span_lint(
         HOLZMAN_PANIC_PANIC,
         span,
@@ -157,7 +189,7 @@ fn emit_panic(cx: &EarlyContext<'_>, span: Span) {
     );
 }
 
-fn emit_assert(cx: &EarlyContext<'_>, span: Span) {
+fn emit_assert(cx: &impl LintContext, span: Span) {
     cx.emit_span_lint(
         HOLZMAN_PANIC_ASSERT,
         span,
@@ -169,7 +201,7 @@ fn emit_assert(cx: &EarlyContext<'_>, span: Span) {
     );
 }
 
-fn emit_assert_eq(cx: &EarlyContext<'_>, span: Span) {
+fn emit_assert_eq(cx: &impl LintContext, span: Span) {
     cx.emit_span_lint(
         HOLZMAN_PANIC_ASSERT_EQ,
         span,
@@ -183,7 +215,7 @@ fn emit_assert_eq(cx: &EarlyContext<'_>, span: Span) {
     );
 }
 
-fn emit_assert_ne(cx: &EarlyContext<'_>, span: Span) {
+fn emit_assert_ne(cx: &impl LintContext, span: Span) {
     cx.emit_span_lint(
         HOLZMAN_PANIC_ASSERT_NE,
         span,
@@ -197,7 +229,7 @@ fn emit_assert_ne(cx: &EarlyContext<'_>, span: Span) {
     );
 }
 
-fn emit_todo(cx: &EarlyContext<'_>, span: Span) {
+fn emit_todo(cx: &impl LintContext, span: Span) {
     cx.emit_span_lint(
         HOLZMAN_PANIC_TODO,
         span,
@@ -209,7 +241,7 @@ fn emit_todo(cx: &EarlyContext<'_>, span: Span) {
     );
 }
 
-fn emit_unimplemented(cx: &EarlyContext<'_>, span: Span) {
+fn emit_unimplemented(cx: &impl LintContext, span: Span) {
     cx.emit_span_lint(
         HOLZMAN_PANIC_UNIMPLEMENTED,
         span,
@@ -223,7 +255,7 @@ fn emit_unimplemented(cx: &EarlyContext<'_>, span: Span) {
     );
 }
 
-fn emit_unreachable(cx: &EarlyContext<'_>, span: Span) {
+fn emit_unreachable(cx: &impl LintContext, span: Span) {
     cx.emit_span_lint(
         HOLZMAN_PANIC_UNREACHABLE,
         span,
@@ -235,7 +267,7 @@ fn emit_unreachable(cx: &EarlyContext<'_>, span: Span) {
     );
 }
 
-fn emit_dbg(cx: &EarlyContext<'_>, span: Span) {
+fn emit_dbg(cx: &impl LintContext, span: Span) {
     cx.emit_span_lint(
         HOLZMAN_PANIC_DBG,
         span,
