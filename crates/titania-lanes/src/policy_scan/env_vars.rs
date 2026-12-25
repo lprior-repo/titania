@@ -9,6 +9,9 @@ const RULE_RUSTC_WORKSPACE_WRAPPER: &str = "BYPASS_ENV_RUSTC_WORKSPACE_WRAPPER";
 const RULE_RUSTC_BOOTSTRAP: &str = "BYPASS_ENV_RUSTC_BOOTSTRAP";
 const RULE_CARGO_HOME: &str = "BYPASS_ENV_CARGO_HOME";
 const RULE_RUSTUP_HOME: &str = "BYPASS_ENV_RUSTUP_HOME";
+const RULE_REDIRECT: &str = "BYPASS_ENV_REDIRECT";
+const REDIRECT_MESSAGE: &str =
+    "redirects build output or the program cargo runs and bypasses lane checks";
 const FLAGS_MESSAGE: &str = "overrides cargo flags and bypasses lane discipline";
 const WRAPPER_MESSAGE: &str =
     "must be sccache or absent; other wrappers replace rustc and bypass lane checks";
@@ -37,6 +40,12 @@ struct EnvRule {
 }
 
 #[derive(Debug, Clone, Copy)]
+struct PrefixedPolicy {
+    rule: &'static str,
+    message: &'static str,
+}
+
+#[derive(Debug, Clone, Copy)]
 struct EnvRuleSpec {
     name: &'static str,
     rule: &'static str,
@@ -62,6 +71,48 @@ pub fn scan_env_vars(report: &mut LaneReport) -> Result<(), RuleIdError> {
 pub fn scan_env_vars_with(report: &mut LaneReport, env: &EnvReader) -> Result<(), RuleIdError> {
     env_rules()?.iter().for_each(|rule| check_env_var(rule, report, env));
     Ok(())
+}
+
+pub fn scan_env_pairs<'a>(
+    report: &mut LaneReport,
+    pairs: impl IntoIterator<Item = (&'a str, &'a str)>,
+) -> Result<(), RuleIdError> {
+    pairs.into_iter().try_for_each(|(name, value)| scan_env_pair(report, name, value))
+}
+
+fn scan_env_pair(report: &mut LaneReport, name: &str, value: &str) -> Result<(), RuleIdError> {
+    let Some(policy) = prefixed_policy(name) else {
+        return Ok(());
+    };
+    if !value.is_empty() {
+        report.push(Finding::new(
+            RuleId::new(policy.rule)?,
+            "env",
+            0,
+            format!("{name} is set - {}", policy.message),
+        ));
+    }
+    Ok(())
+}
+
+fn prefixed_policy(name: &str) -> Option<PrefixedPolicy> {
+    if name.starts_with("CARGO_PROFILE_") || name.starts_with("CARGO_UNSTABLE_") {
+        return Some(PrefixedPolicy { rule: RULE_RUSTFLAGS, message: FLAGS_MESSAGE });
+    }
+    if name.starts_with("CARGO_ALIAS_") {
+        return Some(PrefixedPolicy { rule: RULE_REDIRECT, message: REDIRECT_MESSAGE });
+    }
+    name.strip_prefix("CARGO_TARGET_").and_then(target_triple_policy)
+}
+
+fn target_triple_policy(rest: &str) -> Option<PrefixedPolicy> {
+    if rest.ends_with("_RUSTFLAGS") {
+        return Some(PrefixedPolicy { rule: RULE_RUSTFLAGS, message: FLAGS_MESSAGE });
+    }
+    if rest.ends_with("_RUNNER") || rest.ends_with("_LINKER") {
+        return Some(PrefixedPolicy { rule: RULE_REDIRECT, message: REDIRECT_MESSAGE });
+    }
+    None
 }
 
 pub fn scan_env_vars_with_target(
@@ -153,26 +204,34 @@ fn check_controlled_home(
     Ok(())
 }
 
-fn env_rules() -> Result<[EnvRule; 11], RuleIdError> {
-    Ok([
-        rustflags_rule().into_rule()?,
-        encoded_rustflags_rule().into_rule()?,
-        rustc_wrapper_rule().into_rule()?,
-        workspace_wrapper_rule().into_rule()?,
-        bootstrap_rule().into_rule()?,
-        forbid_rule("CARGO_BUILD_RUSTFLAGS", RULE_RUSTFLAGS, FLAGS_MESSAGE).into_rule()?,
-        forbid_rule("RUSTDOCFLAGS", RULE_RUSTFLAGS, FLAGS_MESSAGE).into_rule()?,
-        forbid_rule("CARGO_BUILD_RUSTDOCFLAGS", RULE_RUSTFLAGS, FLAGS_MESSAGE).into_rule()?,
-        forbid_rule("CARGO_BUILD_RUSTC", RULE_RUSTC_WRAPPER, RUSTC_OVERRIDE_MESSAGE).into_rule()?,
-        wrapper_rule("CARGO_BUILD_RUSTC_WRAPPER", RULE_RUSTC_WRAPPER, WRAPPER_MESSAGE)
-            .into_rule()?,
+fn env_rules() -> Result<Vec<EnvRule>, RuleIdError> {
+    [
+        rustflags_rule(),
+        encoded_rustflags_rule(),
+        rustc_wrapper_rule(),
+        workspace_wrapper_rule(),
+        bootstrap_rule(),
+        forbid_rule("CARGO_BUILD_RUSTFLAGS", RULE_RUSTFLAGS, FLAGS_MESSAGE),
+        forbid_rule("RUSTDOCFLAGS", RULE_RUSTFLAGS, FLAGS_MESSAGE),
+        forbid_rule("CARGO_BUILD_RUSTDOCFLAGS", RULE_RUSTFLAGS, FLAGS_MESSAGE),
+        forbid_rule("CARGO_BUILD_RUSTC", RULE_RUSTC_WRAPPER, RUSTC_OVERRIDE_MESSAGE),
+        wrapper_rule("CARGO_BUILD_RUSTC_WRAPPER", RULE_RUSTC_WRAPPER, WRAPPER_MESSAGE),
         wrapper_rule(
             "CARGO_BUILD_RUSTC_WORKSPACE_WRAPPER",
             RULE_RUSTC_WORKSPACE_WRAPPER,
             WORKSPACE_WRAPPER_MESSAGE,
-        )
-        .into_rule()?,
-    ])
+        ),
+        forbid_rule("RUSTC", RULE_RUSTC_WRAPPER, RUSTC_OVERRIDE_MESSAGE),
+        forbid_rule("RUSTDOC", RULE_RUSTC_WRAPPER, RUSTC_OVERRIDE_MESSAGE),
+        forbid_rule("CARGO_BUILD_RUSTDOC", RULE_RUSTC_WRAPPER, RUSTC_OVERRIDE_MESSAGE),
+        forbid_rule("CARGO_ENCODED_RUSTDOCFLAGS", RULE_CARGO_ENCODED_RUSTFLAGS, FLAGS_MESSAGE),
+        forbid_rule("CARGO_BUILD_TARGET", RULE_REDIRECT, REDIRECT_MESSAGE),
+        forbid_rule("CLIPPY_ARGS", RULE_RUSTFLAGS, FLAGS_MESSAGE),
+        forbid_rule("CLIPPY_CONF_DIR", RULE_REDIRECT, REDIRECT_MESSAGE),
+    ]
+    .into_iter()
+    .map(EnvRuleSpec::into_rule)
+    .collect()
 }
 
 const fn rustflags_rule() -> EnvRuleSpec {

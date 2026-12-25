@@ -217,10 +217,14 @@ fn scan_manifest_content(
     } else {
         Vec::new()
     };
-    let has_findings = !inheritance_findings.is_empty() || !weakening_findings.is_empty();
+    let dylint_findings = emptied_dylint_findings(manifest_path, content, &document, &rule);
+    let has_findings = !inheritance_findings.is_empty()
+        || !weakening_findings.is_empty()
+        || !dylint_findings.is_empty();
     if has_findings {
         report.extend_finding(inheritance_findings);
         report.extend_finding(weakening_findings);
+        report.extend_finding(dylint_findings);
     } else if has_lint_tables {
         report.record_pass();
     }
@@ -253,7 +257,7 @@ fn root_lint_pins_required(document: &DocumentMut, expected: &ExpectedLint) -> b
 fn has_member_inheritance(document: &DocumentMut) -> bool {
     document
         .get("lints")
-        .and_then(Item::as_table)
+        .and_then(Item::as_table_like)
         .and_then(|table| table.get("workspace"))
         .and_then(Item::as_value)
         .and_then(Value::as_bool)
@@ -381,6 +385,46 @@ fn inheritance_finding(
             manifest_path.display(),
         ),
     )
+}
+
+const DYLINT_OWNERS: &[&str] = &["workspace", "package"];
+
+fn emptied_dylint_findings(
+    manifest_path: &Path,
+    content: &str,
+    document: &DocumentMut,
+    rule: &RuleId,
+) -> Vec<Finding> {
+    DYLINT_OWNERS
+        .iter()
+        .filter(|owner| dylint_libraries(document, owner).is_some_and(is_empty_array))
+        .map(|owner| {
+            Finding::new(
+                rule.clone(),
+                manifest_path.display().to_string(),
+                line_lookup::find_lint_line(content, &format!("{owner}.metadata"), "dylint", "libraries"),
+                format!(
+                    "[{owner}.metadata.dylint] libraries is empty in {} - dylint lint libraries must not be removed; lint policy weakened",
+                    manifest_path.display(),
+                ),
+            )
+        })
+        .collect()
+}
+
+fn dylint_libraries<'a>(document: &'a DocumentMut, owner: &str) -> Option<&'a Item> {
+    document
+        .get(owner)
+        .and_then(Item::as_table_like)
+        .and_then(|table| table.get("metadata"))
+        .and_then(Item::as_table_like)
+        .and_then(|metadata| metadata.get("dylint"))
+        .and_then(Item::as_table_like)
+        .and_then(|dylint| dylint.get("libraries"))
+}
+
+fn is_empty_array(item: &Item) -> bool {
+    item.as_value().and_then(Value::as_array).is_some_and(toml_edit::Array::is_empty)
 }
 
 fn scan_document_lints(
