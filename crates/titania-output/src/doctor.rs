@@ -522,15 +522,23 @@ fn has_dylint_markers(bytes: &[u8]) -> bool {
     MARKERS.iter().all(|marker| bytes.windows(marker.len()).any(|window| window == *marker))
 }
 
+const MAX_STAMP_BYTES: usize = 128;
+
 fn embedded_rustc_version(bytes: &[u8]) -> Option<String> {
     const MARKER: &[u8] = b"rustc version ";
 
-    let start = bytes
+    let mut stamps = bytes
         .windows(MARKER.len())
-        .position(|window| window == MARKER)?
-        .checked_add(MARKER.len())?;
+        .enumerate()
+        .filter(|(_, window)| *window == MARKER)
+        .filter_map(|(start, _)| stamp_at(bytes, start.checked_add(MARKER.len())?));
+    let first = stamps.next()?;
+    stamps.all(|stamp| stamp == first).then_some(first)
+}
+
+fn stamp_at(bytes: &[u8], start: usize) -> Option<String> {
     let rest = bytes.get(start..)?;
-    let end = rest.iter().position(|byte| *byte == b')')?.checked_add(1)?;
+    let end = rest.iter().take(MAX_STAMP_BYTES).position(|byte| *byte == b')')?.checked_add(1)?;
     let text = match std::str::from_utf8(rest.get(..end)?) {
         Ok(text) => text,
         Err(_invalid_utf8) => return None,
@@ -974,5 +982,19 @@ libraries = [[{ pattern = ["other", { path = "crates/titania_dylint" }] }]]
 libraries = [[{ pattern = ["other", { path = "crates/titania-dylint-extra" }] }], 7, true]
 "#;
         assert!(!manifest_names_titania_dylint(manifest));
+    }
+
+    #[test]
+    fn a_library_must_name_the_same_compiler_everywhere() {
+        let active = active();
+        let cases = [
+            (format!("unknown ) rustc version {active}"), AbiVerdict::Verified),
+            (format!("{active} rustc version {active}"), AbiVerdict::Verified),
+            (format!("{active} rustc version 0.0.1 (000 2000-01-01)"), AbiVerdict::Unverified),
+        ];
+        for (index, (stamp, expected)) in cases.into_iter().enumerate() {
+            let bytes = library_bytes(b"\x7fELF", true, Some(&stamp));
+            assert_eq!(verdict_for(&format!("stamps-{index}"), &bytes), expected, "{stamp}");
+        }
     }
 }
