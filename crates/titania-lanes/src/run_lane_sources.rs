@@ -204,7 +204,7 @@ fn enter_if_wanted(
     kind: std::fs::FileType,
     limits: WalkLimits,
 ) -> Result<(), SourceWalkError> {
-    if !kind.is_dir() || skip_dir(path) || walk.is_foreign_project(root, path) {
+    if !kind.is_dir() || skip_dir(root, path) || walk.is_foreign_project(root, path) {
         return Ok(());
     }
     walk.enter_directory(path, limits)?;
@@ -356,10 +356,18 @@ fn slash_joined(path: &Path) -> Option<String> {
         .map(|parts| parts.join("/"))
 }
 
-fn skip_dir(path: &Path) -> bool {
-    path.file_name()
-        .and_then(|name| name.to_str())
-        .is_some_and(|name| name.starts_with('.') || SKIP_DIRS.contains(&name))
+fn skip_dir(root: &Path, path: &Path) -> bool {
+    let name = path.file_name().and_then(|name| name.to_str());
+    name.is_some_and(|name| name.starts_with('.'))
+        || (name.is_some_and(|name| SKIP_DIRS.contains(&name)) && !is_below_src(root, path))
+}
+
+fn is_below_src(root: &Path, path: &Path) -> bool {
+    path.strip_prefix(root).is_ok_and(|relative| {
+        relative
+            .parent()
+            .is_some_and(|parent| parent.components().any(|part| part.as_os_str() == "src"))
+    })
 }
 
 #[cfg(test)]

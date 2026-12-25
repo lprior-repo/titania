@@ -300,3 +300,40 @@ fn symlinked_file_is_not_collected() -> TestResult {
     assert_eq!(collect_with_limits(root.path(), SOURCE_WALK_LIMITS)?, Vec::<PathBuf>::new());
     Ok(())
 }
+
+#[test]
+fn target_folder_under_src_is_production_source() -> TestResult {
+    let root = tempfile::tempdir()?;
+    std::fs::create_dir_all(root.path().join("src/target"))?;
+    std::fs::write(root.path().join("src/target/mod.rs"), "")?;
+    assert_eq!(
+        collect_with_limits(root.path(), SOURCE_WALK_LIMITS)?,
+        vec![PathBuf::from("src/target/mod.rs")]
+    );
+    Ok(())
+}
+
+#[test]
+fn nested_crate_target_folder_is_still_skipped_and_nested_src_target_is_scanned() -> TestResult {
+    let root = tempfile::tempdir()?;
+    std::fs::create_dir_all(root.path().join("crates/a/target"))?;
+    std::fs::write(root.path().join("crates/a/target/build.rs"), "")?;
+    std::fs::create_dir_all(root.path().join("crates/a/src/target"))?;
+    std::fs::write(root.path().join("crates/a/src/target/mod.rs"), "")?;
+    assert_eq!(
+        collect_with_limits(root.path(), SOURCE_WALK_LIMITS)?,
+        vec![PathBuf::from("crates/a/src/target/mod.rs")]
+    );
+    Ok(())
+}
+
+#[test]
+fn target_skip_is_judged_relative_to_the_scan_root() -> TestResult {
+    let outer = tempfile::tempdir()?;
+    let root = outer.path().join("src").join("project");
+    std::fs::create_dir_all(root.join("target"))?;
+    std::fs::write(root.join("target/excluded.rs"), "")?;
+    std::fs::write(root.join("lib.rs"), "")?;
+    assert_eq!(collect_with_limits(&root, SOURCE_WALK_LIMITS)?, vec![PathBuf::from("lib.rs")]);
+    Ok(())
+}
