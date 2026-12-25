@@ -8,7 +8,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use rustix::fs::{Dir, DirEntry};
+use rustix::fs::{Dir, DirEntry, FileType};
 
 use crate::proof_registry::{self, PROOF_OBLIGATIONS_PATH, PROOF_SOURCE_ROOT};
 
@@ -84,7 +84,7 @@ fn collect_candidate(
     }
     let entry = entry?;
     let name = Path::new(std::ffi::OsStr::from_bytes(entry.file_name().to_bytes()));
-    if proof_extension(name) {
+    if proof_extension(name) || is_irregular(name, entry.file_type()) {
         let _new_entry = paths.insert(name.into());
     }
     Ok(paths)
@@ -190,6 +190,11 @@ fn pins(
         return Err(ProofError::Pin(LOCK_PATH.into()));
     }
     Ok(pins)
+}
+
+fn is_irregular(name: &Path, kind: FileType) -> bool {
+    !matches!(kind, FileType::RegularFile | FileType::Unknown)
+        && ![Path::new("."), Path::new("..")].contains(&name)
 }
 
 fn valid_digest(hash: &str) -> bool {
@@ -366,5 +371,28 @@ mod tests {
         assert!(valid_digest(&"a".repeat(64)));
         assert!(!valid_digest(&"g".repeat(64)));
         assert!(!valid_digest(&"a".repeat(63)));
+    }
+
+    #[test]
+    fn folders_and_links_in_the_proof_folder_are_refused() {
+        for link in [false, true] {
+            let dir = scratch(if link { "listing-link" } else { "listing-folder" });
+            let proofs = dir.join(super::PROOF_SOURCE_ROOT);
+            fs::create_dir_all(&proofs).expect("proof folder");
+            fs::write(proofs.join("notes.txt"), b"").expect("notes");
+            let root = files::open_absolute(&dir).expect("open");
+            assert!(super::capture_proofs(&root, None, super::Manifest::new()).is_ok());
+            if link {
+                std::os::unix::fs::symlink("/", proofs.join("nested")).expect("link");
+            } else {
+                fs::create_dir(proofs.join("nested")).expect("folder");
+            }
+            let refused = super::capture_proofs(&root, None, super::Manifest::new());
+            assert!(matches!(
+                refused,
+                Err(ProofError::NotRegular(_) | ProofError::Confined { .. })
+            ));
+            drop(fs::remove_dir_all(&dir));
+        }
     }
 }

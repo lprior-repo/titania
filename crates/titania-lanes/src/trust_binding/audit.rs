@@ -145,7 +145,7 @@ impl Waiver {
 
     #[must_use]
     pub fn is_explicit(&self) -> bool {
-        !self.approver.is_empty() && !self.reason.is_empty()
+        !self.approver.trim().is_empty() && !self.reason.trim().is_empty()
     }
 }
 
@@ -198,7 +198,8 @@ fn audit_single(
     report: &mut LaneReport,
 ) -> Result<AuditResult, RuleIdError> {
     let file: Option<&ScannedFile> = find_file(inputs.files, obligation.proof_file());
-    let evidence: Option<&VerifierEvidence> = find_evidence(inputs.evidences, obligation.id());
+    let evidence: Option<&VerifierEvidence> =
+        find_evidence(inputs.evidences, obligation.id(), inputs.current_revision);
     let verdict: BindingVerdict =
         audit_one(obligation, file, evidence, inputs.waivers, inputs.current_revision);
     if let BindingVerdict::Blocked { reason } = &verdict {
