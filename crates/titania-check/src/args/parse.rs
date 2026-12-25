@@ -5,8 +5,8 @@ use titania_core::{GateScope, Lane};
 use super::{
     AggregateOptions, AggregateState, BaselineAction, BaselineOptions, CheckOptions, Cli, CliError,
     Command, DiffOptions, DoctorOptions, EmitFormat, FilterOptions, InitExceptionOptions,
-    ListRulesOptions, MergeOptions, PolicyAuditOptions, PruneExceptionsOptions, StatsOptions,
-    TrendOptions, USAGE, ValueTail, VerifyReceiptOptions,
+    JudgeOptions, JudgeWorkerOptions, ListRulesOptions, MergeOptions, PolicyAuditOptions,
+    PruneExceptionsOptions, StatsOptions, TrendOptions, USAGE, ValueTail, VerifyReceiptOptions,
 };
 
 pub(super) fn parse_from_os<I>(args: I) -> Result<Cli, CliError>
@@ -42,6 +42,8 @@ fn parse_subcommand(head: &str, tail: &[String], full_args: &[String]) -> Result
         "check" => parse_check(tail),
         "run-lane" => parse_run_lane(tail),
         "aggregate" => parse_aggregate(tail),
+        "judge" => parse_judge(tail),
+        "judge-worker" => parse_judge_worker(tail),
         "doctor" => parse_doctor(tail),
         "explain" => parse_explain(tail),
         "list-rules" => parse_list_rules(tail),
@@ -138,6 +140,56 @@ fn apply_aggregate_token<'a>(
         "--out" => take_path("--out", tail, &mut state.out),
         flag if flag.starts_with('-') => Err(CliError::UnknownFlag(flag.to_owned())),
         value => Err(CliError::ExtraArgument { command: "aggregate", value: value.to_owned() }),
+    }
+}
+
+fn parse_judge(args: &[String]) -> Result<Cli, CliError> {
+    let options = fold_tokens(args, JudgeOptions::default(), apply_judge_token)?;
+    if options.base.is_empty() {
+        return Err(CliError::MissingValue("--base"));
+    }
+    Ok(Cli { command: Command::Judge(options) })
+}
+
+fn apply_judge_token<'a>(
+    head: &str,
+    tail: &'a [String],
+    options: &mut JudgeOptions,
+) -> Result<&'a [String], CliError> {
+    match head {
+        flag if is_help_flag(flag) => Err(help_request_error()),
+        "--base" => take_parsed("--base", tail, parse_text, &mut options.base),
+        "--head" => take_parsed("--head", tail, parse_text, &mut options.head),
+        "--approve" => {
+            let (value, next) = take_value("--approve", tail)?;
+            options.approvals.push(value.to_owned());
+            Ok(next)
+        }
+        "--scope" => take_parsed("--scope", tail, parse_scope, &mut options.scope),
+        "--emit" => take_parsed("--emit", tail, parse_primary_emit, &mut options.emit),
+        "--out" => take_path("--out", tail, &mut options.out),
+        flag if flag.starts_with('-') => Err(CliError::UnknownFlag(flag.to_owned())),
+        value => Err(CliError::ExtraArgument { command: "judge", value: value.to_owned() }),
+    }
+}
+
+fn parse_text(value: &str) -> Result<String, CliError> {
+    if value.is_empty() {
+        return Err(CliError::MissingValue("judge"));
+    }
+    Ok(value.to_owned())
+}
+
+fn parse_judge_worker(args: &[String]) -> Result<Cli, CliError> {
+    match args {
+        [scope_flag, scope, root_flag, root]
+            if scope_flag == "--scope" && root_flag == "--base-root" =>
+        {
+            let options =
+                JudgeWorkerOptions { scope: parse_scope(scope)?, base_root: PathBuf::from(root) };
+            Ok(Cli { command: Command::JudgeWorker(options) })
+        }
+        _ => Err(CliError::UnknownSubcommand(String::from("judge-worker"))),
     }
 }
 

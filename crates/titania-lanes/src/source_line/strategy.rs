@@ -21,15 +21,7 @@ impl ParseStrategy {
 }
 
 fn can_borrow(raw: &str) -> bool {
-    !raw.contains('"')
-        && !raw.contains("//")
-        && !raw.contains("/*")
-        && !raw.contains("r\"")
-        && !raw.contains("r#\"")
-        && !raw.contains("r##\"")
-        && !raw.contains("br\"")
-        && !raw.contains("br#\"")
-        && !raw.contains("br##\"")
+    !raw.contains(['"', '\'']) && !raw.contains("//") && !raw.contains("/*")
 }
 
 #[cfg(test)]

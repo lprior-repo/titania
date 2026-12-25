@@ -14,6 +14,7 @@
 use titania_core::{RepairHint, TargetProject};
 pub mod artifact_writer;
 pub mod ast_grep_lane;
+pub mod change_scan;
 pub mod clippy_normalizer;
 pub mod command;
 pub mod deny_normalizer;

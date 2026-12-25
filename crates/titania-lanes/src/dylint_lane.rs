@@ -1,4 +1,7 @@
-use std::path::{Path, PathBuf};
+use std::{
+    io::Read,
+    path::{Path, PathBuf},
+};
 
 use titania_core::{LaneFailure, TargetProject};
 use toml_edit::{Item, Value};
@@ -121,10 +124,14 @@ fn probe_libtitania_dylint(target: &TargetProject) -> Result<LibraryProbe, LaneF
 fn rustc_version_mismatch(path: &Path, target: &TargetProject) -> Option<String> {
     let bytes = match std::fs::read(path) {
         Ok(bytes) => bytes,
-        Err(_read_error) => return None,
+        Err(error) => return Some(format!("cannot read the library: {error}")),
     };
-    let embedded = embedded_rustc_version(&bytes)?;
-    let active = active_rustc_version(target)?;
+    let Some(embedded) = embedded_rustc_version(&bytes) else {
+        return Some(String::from("library does not name one rustc version it was built with"));
+    };
+    let Some(active) = active_rustc_version(target) else {
+        return Some(String::from("rustc --version does not name the active toolchain"));
+    };
     (embedded != active).then(|| {
         format!(
             "library was built with rustc version {embedded} but the active toolchain is rustc {active}"
@@ -132,15 +139,23 @@ fn rustc_version_mismatch(path: &Path, target: &TargetProject) -> Option<String>
     })
 }
 
+const MAX_STAMP_BYTES: usize = 128;
+
 fn embedded_rustc_version(bytes: &[u8]) -> Option<String> {
     const MARKER: &[u8] = b"rustc version ";
 
-    let start = bytes
+    let mut stamps = bytes
         .windows(MARKER.len())
-        .position(|window| window == MARKER)?
-        .checked_add(MARKER.len())?;
+        .enumerate()
+        .filter(|(_, window)| *window == MARKER)
+        .filter_map(|(start, _)| stamp_at(bytes, start.checked_add(MARKER.len())?));
+    let first = stamps.next()?;
+    stamps.all(|stamp| stamp == first).then_some(first)
+}
+
+fn stamp_at(bytes: &[u8], start: usize) -> Option<String> {
     let rest = bytes.get(start..)?;
-    let end = rest.iter().position(|byte| *byte == b')')?.checked_add(1)?;
+    let end = rest.iter().take(MAX_STAMP_BYTES).position(|byte| *byte == b')')?.checked_add(1)?;
     let text = match std::str::from_utf8(rest.get(..end)?) {
         Ok(text) => text,
         Err(_invalid_utf8) => return None,
@@ -325,25 +340,17 @@ fn dylint_library_names() -> [String; 3] {
 }
 
 fn abi_check(path: &Path) -> Option<String> {
-    let bytes = match std::fs::read(path) {
-        Ok(bytes) => bytes,
-        Err(e) => return Some(format!("cannot read library at {}: {e}", path.display())),
-    };
-    let Some(head) = bytes.first_chunk::<4>().copied() else {
-        return Some(format!(
-            "library at {} is too short ({} bytes) to be a dynamic library",
-            path.display(),
-            bytes.len()
-        ));
-    };
-    if !is_dynamic_library_magic(head) {
-        return Some(format!(
-            "library at {} is not a dynamic library (missing ELF/Mach-O/PE magic; got bytes {:02x?})",
-            path.display(),
-            head
-        ));
+    let mut head = [0_u8; 4];
+    let read = std::fs::File::open(path).and_then(|mut file| file.read_exact(&mut head));
+    if let Err(error) = read {
+        return Some(format!("cannot read library header at {}: {error}", path.display()));
     }
-    None
+    (!is_dynamic_library_magic(head)).then(|| {
+        format!(
+            "library at {} is not a dynamic library (missing ELF/Mach-O/PE magic; got bytes {head:02x?})",
+            path.display(),
+        )
+    })
 }
 
 const fn is_dynamic_library_magic(head: [u8; 4]) -> bool {
@@ -394,11 +401,17 @@ fn active_toolchain_string(target: &TargetProject) -> Result<String, LaneFailure
             "rustup show active-toolchain output is not UTF-8 for dylint library staging: {error}"
         ),
     })?;
-    stdout.split_ascii_whitespace().next().map(str::to_owned).ok_or_else(|| LaneFailure::Infra {
+    toolchain_name(stdout).map(str::to_owned).ok_or_else(|| LaneFailure::Infra {
         tool: String::from(LIB_TITANIA_DYLINT),
         reason: String::from(
-            "rustup show active-toolchain produced empty output for dylint library staging",
+            "rustup show active-toolchain did not print a plain toolchain name for dylint library staging",
         ),
+    })
+}
+
+fn toolchain_name(stdout: &str) -> Option<&str> {
+    stdout.split_ascii_whitespace().next().filter(|name| {
+        name.chars().all(|ch| ch.is_ascii_alphanumeric() || matches!(ch, '.' | '-' | '_' | '+'))
     })
 }
 
@@ -413,14 +426,24 @@ fn toolchain_library_filename(toolchain: &str) -> String {
 fn create_staging_dir() -> Option<PathBuf> {
     let base = std::env::temp_dir();
     let pid = std::process::id();
-    let primary = base.join(format!("titania-dylint-{pid}"));
-    if std::fs::create_dir(&primary).is_ok() {
-        return Some(primary);
-    }
-    (1u32..=100).find_map(|suffix| {
+    (0_u32..=100).find_map(|suffix| {
         let path = base.join(format!("titania-dylint-{pid}-{suffix}"));
-        std::fs::create_dir(&path).is_ok().then_some(path)
+        private_dir_builder().create(&path).is_ok().then_some(path)
     })
+}
+
+#[cfg(unix)]
+fn private_dir_builder() -> std::fs::DirBuilder {
+    use std::os::unix::fs::DirBuilderExt;
+
+    let mut builder = std::fs::DirBuilder::new();
+    let _ = builder.mode(0o700);
+    builder
+}
+
+#[cfg(windows)]
+fn private_dir_builder() -> std::fs::DirBuilder {
+    std::fs::DirBuilder::new()
 }
 
 pub(crate) struct DylintLibStaging {
@@ -441,11 +464,16 @@ impl DylintLibStaging {
             reason: String::from("cannot create temp directory for dylint library staging"),
         })?;
         let lib_path = dir.join(toolchain_library_filename(&toolchain));
-        let _copied = std::fs::copy(source, &lib_path).map_err(|err| LaneFailure::Infra {
-            tool: String::from(LIB_TITANIA_DYLINT),
-            reason: format!("cannot stage dylint library to {}: {err}", lib_path.display()),
-        })?;
-        Ok(Self { dir, lib_path })
+        let staging = Self { dir, lib_path };
+        let _copied =
+            std::fs::copy(source, &staging.lib_path).map_err(|err| LaneFailure::Infra {
+                tool: String::from(LIB_TITANIA_DYLINT),
+                reason: format!(
+                    "cannot stage dylint library to {}: {err}",
+                    staging.lib_path.display()
+                ),
+            })?;
+        Ok(staging)
     }
 }
 
@@ -705,5 +733,59 @@ libraries = [{ path = "crates/titania-dylint" }]
         fs::write(&other, "\x7fELF rustc version 0.0.1-nightly (0000000 2000-01-01) tail")
             .expect("write other");
         assert!(rustc_version_mismatch(&other, &target).is_some());
+    }
+
+    #[test]
+    fn a_library_without_one_readable_stamp_is_incompatible() {
+        let target = crate_target();
+        let dir = tempfile::tempdir().expect("tempdir");
+        let active = active_rustc_version(&target).expect("rustc on PATH during tests");
+        let stamps = [
+            (String::new(), false),
+            (format!("rustc version {active}"), true),
+            (format!("rustc version unknown ) rustc version {active}"), true),
+            (format!("rustc version {active} rustc version {active}"), true),
+            (format!("rustc version {active} rustc version 0.0.1 (000 2000-01-01)"), false),
+            (format!("rustc version {}{active}", "x".repeat(200)), false),
+        ];
+        for (stamp, compatible) in stamps {
+            let path = dir.path().join("lib.so");
+            fs::write(&path, format!("\x7fELF {stamp} tail")).expect("write library");
+            assert_eq!(rustc_version_mismatch(&path, &target).is_none(), compatible, "{stamp}");
+        }
+        assert!(rustc_version_mismatch(&dir.path().join("missing.so"), &target).is_some());
+    }
+
+    #[test]
+    fn a_file_shorter_than_the_magic_is_not_a_library() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let short = dir.path().join("short.so");
+        fs::write(&short, b"\x7fEL").expect("write short file");
+        assert!(super::abi_check(&short).is_some());
+        assert_eq!(super::abi_check(&write_fake_library(dir.path(), "full.so")), None);
+    }
+
+    #[test]
+    fn only_a_plain_toolchain_name_is_used_in_the_staged_file_name() {
+        let plain = "nightly-2026-04-27-x86_64-unknown-linux-gnu";
+        assert_eq!(super::toolchain_name(&format!("{plain} (default)\n")), Some(plain));
+        for printed in ["", "/tmp/evil (overridden)", "../evil", "a\\b", "a@b"] {
+            assert_eq!(super::toolchain_name(printed), None, "{printed}");
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn the_staging_folder_is_private_and_removed_when_the_copy_fails() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let dir = super::create_staging_dir().expect("staging dir must be created");
+        let mode = fs::metadata(&dir).expect("metadata").permissions().mode();
+        fs::remove_dir(&dir).expect("staging dir must be removable");
+        assert_eq!(mode & 0o777, 0o700);
+
+        let missing = Path::new("/nonexistent/libtitania_dylint.so");
+        assert!(super::DylintLibStaging::stage(missing, &crate_target()).is_err());
+        assert!(!dir.exists(), "{} must be removed", dir.display());
     }
 }

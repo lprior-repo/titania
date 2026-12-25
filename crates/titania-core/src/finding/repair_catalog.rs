@@ -135,8 +135,8 @@ mod tests {
     fn catalog_parses_to_expected_row_count() {
         assert_eq!(
             catalog_rows().len(),
-            95,
-            "catalog row count drifted from 95; update catalog_parses_to_expected_row_count"
+            121,
+            "catalog row count drifted from 121; update catalog_parses_to_expected_row_count"
         );
     }
 

@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **`judge` command and `INTEGRITY_*` rules**: check a commit in a private
+  copy against a trusted commit, and reject changes that cheat the gate
+  (README "Judging Code You Do Not Trust", v1-spec §12 "Judge").
 - **Report output formats**: `check` and `aggregate` accept
   `--emit sarif|github|junit|markdown|codeclimate|checkstyle|csv|html`
   besides `json`; `filter`, `merge` and `baseline check` accept the same

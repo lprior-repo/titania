@@ -1,9 +1,11 @@
 use std::process::{Child, Command, Stdio};
 
-use super::LaneError;
-
 #[cfg(unix)]
 use std::os::unix::process::CommandExt;
+
+use wait_timeout::ChildExt;
+
+use super::TERMINATION_GRACE;
 
 #[cfg(unix)]
 pub(super) fn configure_process_group(cmd: &mut Command) {
@@ -13,26 +15,23 @@ pub(super) fn configure_process_group(cmd: &mut Command) {
 #[cfg(not(unix))]
 pub(super) fn configure_process_group(_cmd: &mut Command) {}
 
-pub(super) fn terminate_child_tree(child: &mut Child, program: String) -> Result<(), LaneError> {
-    terminate_process_group(child.id());
-    child.kill().map_err(|source| LaneError::Io { program, source })
+pub(super) fn terminate_child_tree(child: &mut Child) {
+    signal_process_group(child.id(), "TERM");
+    let _exited = child.wait_timeout(TERMINATION_GRACE).is_ok();
+    signal_process_group(child.id(), "KILL");
+    let _reaped = child.kill().and_then(|()| child.wait_timeout(TERMINATION_GRACE)).is_ok();
 }
 
 #[cfg(unix)]
-fn terminate_process_group(child_id: u32) {
+fn signal_process_group(child_id: u32, signal: &str) {
     let group = format!("-{child_id}");
-    let status = Command::new("/bin/kill")
-        .arg("-s")
-        .arg("TERM")
-        .arg("--")
-        .arg(group)
+    let _sent = Command::new("/bin/kill")
+        .args(["-s", signal, "--", &group])
         .stdout(Stdio::null())
         .stderr(Stdio::null())
-        .status();
-    match status {
-        Ok(_) | Err(_) => (),
-    }
+        .status()
+        .is_ok();
 }
 
 #[cfg(not(unix))]
-fn terminate_process_group(_child_id: u32) {}
+fn signal_process_group(_child_id: u32, _signal: &str) {}

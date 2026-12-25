@@ -24,7 +24,7 @@ pub enum SourceLineState {
     Code,
     BlockComment,
     NestedBlockComment {
-        depth: u8,
+        depth: u16,
     },
     String,
     RawString {
@@ -275,5 +275,41 @@ mod tests {
         );
         let code2 = lines[2].code();
         assert!(code2.contains("real_call()"), "code after raw string close must survive: {code2}");
+    }
+
+    #[test]
+    fn char_literals_are_blanked_and_do_not_open_a_string() {
+        for literal in ["'\"'", "b'\"'", "'\\''", "'\\\\'", "'{'", "'\\u{22}'"] {
+            let input = format!("let q = {literal}; unwrap();\nafter();");
+            let lines = parse_lines(&input);
+            assert!(lines[0].code().ends_with("; unwrap();"), "{literal}: {}", lines[0].code());
+            assert!(!lines[0].code().contains(['{', '"', '\'']), "{literal}: {}", lines[0].code());
+            assert_eq!(lines[1].code(), "after();");
+        }
+    }
+
+    #[test]
+    fn lifetimes_are_kept_as_code() {
+        let lines = parse_lines("fn f<'a>(x: &'a str) -> &'a str { g(\"'\", 'b') }");
+        assert_eq!(lines[0].code(), "fn f<'a>(x: &'a str) -> &'a str { g( ,  ) }");
+    }
+
+    #[test]
+    fn c_raw_strings_are_blanked_like_other_raw_strings() {
+        let lines = parse_lines("let s = cr#\"a\"b\"#; unwrap();");
+        assert!(lines[0].code().ends_with("; unwrap();"), "{}", lines[0].code());
+        assert!(!lines[0].code().contains('b'), "{}", lines[0].code());
+    }
+
+    #[test]
+    fn a_word_that_ends_in_r_does_not_open_a_raw_string() {
+        let lines = parse_lines("m!(for\"a\\\"\"); unwrap();");
+        assert_eq!(lines[0].code(), "m!(for ); unwrap();");
+    }
+
+    #[test]
+    fn very_deep_block_comments_close_where_the_compiler_closes_them() {
+        let input = format!("{}{} unwrap();", "/*".repeat(300), "*/".repeat(300));
+        assert_eq!(parse_lines(&input)[0].code(), " unwrap();");
     }
 }

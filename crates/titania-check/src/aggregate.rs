@@ -34,7 +34,33 @@ pub(crate) struct ReportJson {
     status: ReportStatus,
 }
 
+fn document(json: &str) -> Option<serde_json::Value> {
+    let Ok(parsed) = serde_json::from_str(json) else {
+        return None;
+    };
+    Some(parsed)
+}
+
+fn covers_scope(entries: &[serde_json::Value], scope: GateScope) -> bool {
+    let ran = entries.iter().map(|entry| entry.get("lane").and_then(serde_json::Value::as_str));
+    ran.eq(scope.lanes().iter().map(|lane| Some(lane.name())))
+}
+
 impl ReportJson {
+    #[must_use]
+    pub(crate) fn from_worker(
+        json: String,
+        status: ReportStatus,
+        scope: GateScope,
+    ) -> Option<Self> {
+        let parsed = document(&json)?;
+        let variant = parsed.get("variant")?.as_str()?;
+        let ran = parsed.get("per_lane").and_then(serde_json::Value::as_array);
+        let complete = ran.is_some_and(|entries| covers_scope(entries, scope));
+        let trusted = complete || status == ReportStatus::PolicyError;
+        (trusted && variant == format!("{status:?}")).then_some(Self { json, status })
+    }
+
     #[must_use]
     pub(crate) fn json(&self) -> &str {
         &self.json
@@ -140,10 +166,15 @@ fn gate_failure_lines(parsed: &serde_json::Value) -> Vec<String> {
 }
 
 fn gate_failure_reason((i, gate): (usize, &serde_json::Value)) -> Option<String> {
-    gate.get("InfraFailure")
-        .and_then(|f| f.get("reason"))
-        .and_then(|r| r.as_str())
-        .map(|reason_str| format!("  gate failure {i}: {}", reason_str.trim()))
+    let (kind, details) = gate.as_object()?.iter().next()?;
+    let text = ["reason", "evidence", "tool"]
+        .iter()
+        .find_map(|field| details.get(field).and_then(serde_json::Value::as_str));
+    match (kind.as_str(), text) {
+        ("InfraFailure", Some(reason)) => Some(format!("  gate failure {i}: {}", reason.trim())),
+        (kind, Some(text)) => Some(format!("  gate failure {i}: {kind}: {}", text.trim())),
+        (kind, None) => Some(format!("  gate failure {i}: {kind}")),
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -170,6 +201,23 @@ pub(crate) fn report_json(
     target_root: &Path,
     scope: GateScope,
 ) -> Result<ReportJson, AggregateError> {
+    let outcomes = || read_lane_artifacts(target_root, scope).map_err(AggregateError::Read);
+    build_report(target_root, scope, outcomes)
+}
+
+pub(crate) fn report_from_outcomes(
+    target_root: &Path,
+    scope: GateScope,
+    outcomes: Vec<(Lane, LaneOutcome)>,
+) -> Result<ReportJson, AggregateError> {
+    build_report(target_root, scope, || Ok(outcomes))
+}
+
+fn build_report(
+    target_root: &Path,
+    scope: GateScope,
+    outcomes: impl FnOnce() -> Result<Vec<(Lane, LaneOutcome)>, AggregateError>,
+) -> Result<ReportJson, AggregateError> {
     let diagnostics = policy_diagnostics(target_root)?;
     if !diagnostics.is_empty() {
         let report = Report::policy_error(diagnostics);
@@ -178,7 +226,7 @@ pub(crate) fn report_json(
             .map(|json| ReportJson { json, status })
             .map_err(AggregateError::Serialize);
     }
-    let lane_artifacts = read_lane_artifacts(target_root, scope).map_err(AggregateError::Read)?;
+    let lane_artifacts = outcomes()?;
     let receipt = quality_receipt(target_root, scope, &lane_artifacts)?;
     let entries: Box<[_]> = lane_artifacts
         .into_iter()
@@ -392,7 +440,7 @@ fn collect_source_digest_entry(
         return Ok(());
     }
     let path = entry.path();
-    if file_type.is_dir() && !skip_source_digest_dir(&path) {
+    if file_type.is_dir() && !skip_source_digest_dir(target_root, &path) {
         return collect_source_digest_files(target_root, &path, files);
     }
     if file_type.is_file() && include_source_digest_file(&path) {
@@ -401,9 +449,12 @@ fn collect_source_digest_entry(
     Ok(())
 }
 
-fn skip_source_digest_dir(path: &Path) -> bool {
+fn skip_source_digest_dir(target_root: &Path, path: &Path) -> bool {
+    let inner = path.strip_prefix(target_root).map_or(path, |inner| inner);
+    let below_source = inner.components().any(|part| part.as_os_str() == "src");
     path.file_name().and_then(|name| name.to_str()).is_some_and(|name| {
-        matches!(name, ".beads" | ".git" | ".moon" | ".titania" | ".worktrees" | "target")
+        matches!(name, ".beads" | ".git" | ".moon" | ".titania" | ".worktrees")
+            || (name == "target" && !below_source)
     })
 }
 

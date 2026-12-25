@@ -33,6 +33,7 @@ DYLINT_INFRA_FAILURE	dylint	Reject	RequiresHumanReview	dylint infrastructure fai
 BYPASS_CARGO_LINTS_WEAKENING	policy-scan	Reject	RequiresHumanReview	Cargo.toml [lints] weakening	Rejects Cargo lint policy weakening.
 BYPASS_CARGO_CONFIG_FLAGS	policy-scan	Reject	RequiresHumanReview	.cargo/config rustflags	Rejects unexpected Cargo rustflags.
 BYPASS_CARGO_CONFIG_WRAPPER	policy-scan	Reject	RequiresHumanReview	.cargo/config rustc-wrapper	Rejects unexpected rustc wrapper configuration.
+BYPASS_CARGO_CONFIG_REDIRECT	policy-scan	Reject	RequiresHumanReview	.cargo/config redirect	Rejects Cargo config that redirects sources, registries, aliases, targets, or runners.
 BYPASS_CARGO_CONFIG_PARENT	policy-scan	Reject	RequiresHumanReview	parent .cargo/config	Rejects inherited parent Cargo configuration.
 BYPASS_CARGO_CONFIG_PARSE_ERROR	policy-scan	Reject	RequiresHumanReview	.cargo/config parse error	Reports malformed Cargo configuration files.
 BYPASS_CARGO_CONFIG_READ_ERROR	policy-scan	Reject	RequiresHumanReview	.cargo/config read error	Reports unreadable Cargo configuration files.
@@ -43,6 +44,7 @@ BYPASS_ENV_RUSTC_WORKSPACE_WRAPPER	policy-scan	Reject	RequiresHumanReview	RUSTC_
 BYPASS_ENV_RUSTC_BOOTSTRAP	policy-scan	Reject	RequiresHumanReview	RUSTC_BOOTSTRAP	Rejects RUSTC_BOOTSTRAP bypasses.
 BYPASS_ENV_CARGO_HOME	policy-scan	Reject	RequiresHumanReview	CARGO_HOME	Rejects runtime CARGO_HOME bypasses.
 BYPASS_ENV_RUSTUP_HOME	policy-scan	Reject	RequiresHumanReview	RUSTUP_HOME	Rejects runtime RUSTUP_HOME bypasses.
+BYPASS_ENV_REDIRECT	policy-scan	Reject	RequiresHumanReview	CARGO_BUILD_TARGET and CARGO_TARGET_<TRIPLE>_RUNNER/_LINKER	Rejects runtime environment redirects of build output or the program cargo runs.
 POLICY_EXCEPTION_READ_ERROR	policy-scan	Reject	RequiresHumanReview	exceptions.toml read error	Reports unreadable policy exception ledgers.
 POLICY_EXCEPTION_EXPIRED	policy-scan	Reject	RequiresHumanReview	expired exception	Rejects expired policy exceptions.
 POLICY_EXCEPTION_INVALID_FIELD	policy-scan	Reject	RequiresHumanReview	invalid exception field	Rejects malformed policy exception fields.
@@ -67,6 +69,7 @@ DENY_UNKNOWN	deny	Reject	RequiresHumanReview	unmapped cargo-deny code	Reports un
 DENY_WILDCARD_DEPENDENCY	deny	Reject	RequiresHumanReview	wildcard dependency version	Rejects dependencies declared with wildcard versions.
 DENY_MALFORMED_OUTPUT	deny	Reject	RequiresHumanReview	malformed cargo-deny JSON output	Reports malformed cargo-deny JSON output lines.
 DENY_INFRA_FAILURE	deny	Reject	RequiresHumanReview	cargo-deny infrastructure failure	Reports cargo-deny infrastructure failures.
+INTEGRITY_TEST_RUN_INCOMPLETE	cargo-test	Reject	RequiresHumanReview	test program stopped before reporting its results	Rejects a test run in which a test program ended without reporting a complete summary.
 FORBIDDEN_001	forbidden-scan	Reject	RequiresHumanReview	panic/unwrap/expect/todo/unimplemented/dbg	Rejects configured forbidden source tokens.
 CLIPPY_UNKNOWN	clippy	Reject	RequiresHumanReview	unknown clippy diagnostic	Fallback for unknown clippy diagnostics.
 COMPILE_SPLIT	source-length	Reject	RequiresHumanReview	legacy compile split layout	Reports missing legacy compile-split source layout when applicable.
@@ -93,3 +96,26 @@ AI_LAZY_BOX_DYN_ERROR	dylint	Reject	RequiresHumanReview	Box<dyn Error>	Rejects t
 AI_SILENT_RESULT_DROP	dylint	Reject	RequiresHumanReview	let _ = <Result>	Rejects silently discarding Result values with let _; handle or propagate the error.
 OWNERSHIP_TYPE_TOO_LARGE	dylint	Reject	RequiresHumanReview	type whose ownership walk exceeds 4096 type nodes	Rejects types too large for the bounded ownership walk to analyse completely; split them into smaller named types.
 CLIPPY_MALFORMED_OUTPUT	clippy	Reject	RequiresHumanReview	malformed cargo JSON line	Clippy output contained malformed JSON lines; findings may be incomplete, rerun the lane.
+INTEGRITY_PROTECTED_FILE	policy-scan	Reject	RequiresHumanReview	policy, lint, Moon or toolchain file edited	Rejects changes to files that decide how a change is judged.
+INTEGRITY_MANIFEST_WEAKENED	policy-scan	Reject	RequiresHumanReview	Cargo.toml key that weakens checks	Rejects manifest edits that switch off tests, lints or profiles.
+INTEGRITY_BUILD_CODE	policy-scan	Reject	RequiresHumanReview	build.rs or proc-macro change	Rejects new code that runs during the build.
+INTEGRITY_SPECIAL_FILE	policy-scan	Reject	RequiresHumanReview	symlink or submodule	Rejects links and submodules in a change.
+INTEGRITY_EXISTING_TEST_CHANGED	policy-scan	Reject	RequiresHumanReview	existing test edited or removed	Rejects edits to tests and proofs that already existed.
+INTEGRITY_TEST_DATA_CHANGED	policy-scan	Reject	RequiresHumanReview	existing fixture or snapshot edited	Rejects edits to expected test data that already existed.
+INTEGRITY_TEST_IGNORED	policy-scan	Reject	RequiresHumanReview	new #[ignore] test	Rejects new tests that never run.
+INTEGRITY_TEST_EMPTY	policy-scan	Reject	RequiresHumanReview	test without a check	Rejects new tests that cannot fail.
+INTEGRITY_TEST_TAUTOLOGY	policy-scan	Reject	RequiresHumanReview	assert!(true)	Rejects assertions that are always true.
+INTEGRITY_TEST_EXIT	policy-scan	Reject	RequiresHumanReview	process::exit in a test	Rejects test code that can end or hide a test run.
+INTEGRITY_ASSERT_SHADOWED	policy-scan	Reject	RequiresHumanReview	macro_rules! assert_eq	Rejects replacements of the standard assertion macros.
+INTEGRITY_PROOF_ESCAPE	policy-scan	Reject	RequiresHumanReview	assume, admit, external_body, trusted	Rejects new proof escape hatches.
+INTEGRITY_CONTRACT_CHANGED	policy-scan	Reject	RequiresHumanReview	requires or ensures edited	Rejects edits to contracts and proofs that already existed.
+INTEGRITY_HARDCODED_ANSWER	policy-scan	Reject	RequiresHumanReview	test input and answer in production code	Rejects production code that repeats the answers its tests expect.
+INTEGRITY_HIDDEN_CFG	policy-scan	Reject	RequiresHumanReview	cfg(not(clippy)), cfg(not(test))	Rejects code that ships but is hidden from the checks.
+INTEGRITY_UNCHECKED_TARGET	policy-scan	Informational	—	cfg(windows)	Reports code for a platform that no check compiled.
+INTEGRITY_HIDDEN_SOURCE	policy-scan	Reject	RequiresHumanReview	include! or #[path] outside checked .rs files	Rejects source that scanners cannot see.
+INTEGRITY_HIDDEN_TEXT	policy-scan	Reject	RequiresHumanReview	bidi or zero-width characters	Rejects characters that a reviewer cannot see.
+INTEGRITY_TEST_DETECTION	policy-scan	Reject	RequiresHumanReview	RUST_TEST_THREADS, NEXTEST	Rejects production code that asks whether it is being tested.
+INTEGRITY_SUPPRESSION	policy-scan	Reject	RequiresHumanReview	cfg_attr(.., expect(..)), #[warn(..)]	Rejects lint suppression that other rules miss.
+INTEGRITY_TEST_VANISHED	judge	Reject	RequiresHumanReview	test ran before, does not run now	Rejects changes after which a trusted test no longer runs.
+INTEGRITY_SOURCE_MUTATED	judge	Reject	RequiresHumanReview	source changed while checks ran	Rejects builds or tests that rewrite the checked source.
+INTEGRITY_BASE_UNUSABLE	policy-scan	Reject	RequiresHumanReview	trusted commit missing	Rejects reviews that cannot compare against the trusted commit.

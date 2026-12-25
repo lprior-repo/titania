@@ -1,5 +1,6 @@
 use super::run_cargo::{
     CargoLane, RunCargoError, args_for_lane, clean_outcome, findings_outcome, process_termination,
+    test_outcome,
 };
 use crate::{LaneExit, discover::discover_target};
 use titania_core::{Lane, LaneFailure, LaneOutcome, TargetProject};
@@ -49,9 +50,11 @@ fn error_message(error: RunCargoError) -> String {
     match error {
         RunCargoError::Usage(message)
         | RunCargoError::ToolVersion(message)
-        | RunCargoError::Policy(message) => message,
+        | RunCargoError::Policy(message)
+        | RunCargoError::Rule(message) => message,
         RunCargoError::Target(error) => format!("target discovery failed: {error}"),
         RunCargoError::Command(error) => format!("cargo execution failed: {error}"),
+        RunCargoError::Manifests(message) => format!("cannot read test manifests: {message}"),
         RunCargoError::CurrentDir(error) => format!("cannot read current directory: {error}"),
         RunCargoError::Outcome(error) => format!("lane outcome construction failed: {error}"),
     }
@@ -89,10 +92,13 @@ fn lane_outcome(
     extra_args: &[String],
     output: &crate::CommandOutput,
 ) -> Result<LaneOutcome, RunCargoError> {
-    if output.success() {
-        return clean_outcome(target, lane, extra_args, output);
+    if !output.success() {
+        return Ok(LaneOutcome::Failed { failure: tool_failure(lane, output) });
     }
-    Ok(LaneOutcome::Failed { failure: tool_failure(lane, output) })
+    if lane == CargoLane::Test {
+        return test_outcome(target, lane, extra_args, output);
+    }
+    clean_outcome(target, lane, extra_args, output)
 }
 
 fn tool_failure(lane: CargoLane, output: &crate::CommandOutput) -> LaneFailure {
@@ -109,10 +115,15 @@ fn cargo_output(
 ) -> Result<crate::CommandOutput, crate::LaneError> {
     let mut command = crate::CommandIn::new(target, "cargo")?;
     let _ = command.inherit_env();
-    let _ = command.args(args_for_lane(lane));
+    let _ = command
+        .env("CARGO_TERM_COLOR", "never")
+        .env("CARGO_TERM_QUIET", "false")
+        .env("CARGO_TERM_VERBOSE", "false")
+        .args(args_for_lane(lane));
     let _ = command.args_strings(extra_args);
     command.run_capture_raw()
 }
+
 fn normalize_clippy_output(
     target: &TargetProject,
     lane: CargoLane,
@@ -135,7 +146,9 @@ fn normalize_clippy_output(
         crate::clippy_normalizer::ClippyNormalization::SuspiciousFailure(failure) => {
             Ok(LaneOutcome::Failed { failure })
         }
-        crate::clippy_normalizer::ClippyNormalization::Findings(report) if !report.is_clean() => {
+        crate::clippy_normalizer::ClippyNormalization::Findings(report)
+            if !report.is_clean() && output.status().code().is_some() =>
+        {
             Ok(findings_outcome(lane, &report))
         }
         crate::clippy_normalizer::ClippyNormalization::Findings(_) if !output.success() => {
@@ -247,6 +260,27 @@ mod tests {
                 "clippy findings must preserve exact serialized Location::Span line_start values from fixture"
             );
         }
+        Ok(())
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_signal_death_is_a_failure_even_after_a_finding() -> Result<(), Box<dyn Error>> {
+        let (_dir, target) = make_target()?;
+        let script = "printf '%s' '{\"reason\":\"compiler-message\",\"message\":{\"message\":\"m\",\"level\":\"error\",\"spans\":[]}}'; kill -s SEGV $$";
+        let mut command = crate::CommandIn::new(&target, "/bin/sh")?;
+        let output = command.arg("-c").arg(script).run_capture_raw()?;
+        let outcome = normalize_clippy_output(&target, CargoLane::Clippy, &[], &output)
+            .map_err(|e| std::io::Error::other(format!("{e:?}")))?;
+        assert_eq!(
+            outcome,
+            LaneOutcome::Failed {
+                failure: titania_core::LaneFailure::Tool {
+                    tool: "cargo-clippy".to_owned(),
+                    termination: titania_core::ProcessTermination::signaled(11)?,
+                }
+            }
+        );
         Ok(())
     }
 

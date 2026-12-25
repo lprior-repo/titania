@@ -10,9 +10,10 @@ use crate::{
 };
 
 const CARGO_DYLINT_TOOL: &str = "cargo-dylint";
-const DYLINT_LOAD_FAILURE_MARKER: &str = "could not find `dylint_version` in `";
+const DYLINT_LOAD_FAILURE_MARKER: &str = "error: could not find `dylint_version` in `";
+const NOTHING_RAN_MARKERS: &[&str] = &["No libraries were found", "Nothing to do."];
 const CAPTURED_OUTPUT_INDENT: &str = "  ";
-const CAPTURED_OUTPUT_MARKERS: &[&str] = &["--- stdout", "--- stderr"];
+const CAPTURED_OUTPUT_MARKERS: &[&str] = &["  --- stdout", "  --- stderr"];
 const DYLINT_LOCATION_LOOKAHEAD: usize = 6;
 const DYLINT_BASE_ARGS: &[&str] =
     &["dylint", "--workspace", "--all", "--", "--lib", "--bins", "--examples"];
@@ -36,6 +37,13 @@ const DYLINT_RULE_IDS: &[&str] = &[
     "BYPASS_REQUIRED_LINT_WEAKENING",
     "BYPASS_INTERNAL_UNSTABLE",
     "BYPASS_INTERNAL_UNSAFE",
+    "OWNERSHIP_ARC_MUTEX",
+    "OWNERSHIP_RC_REFCELL",
+    "OWNERSHIP_CLONE_IN_LOOP",
+    "OWNERSHIP_CLONE_ON_COPY",
+    "OWNERSHIP_TYPE_TOO_LARGE",
+    "AI_LAZY_BOX_DYN_ERROR",
+    "AI_SILENT_RESULT_DROP",
 ];
 
 pub(super) fn outcome(target: &TargetProject) -> LaneOutcome {
@@ -52,7 +60,7 @@ pub(super) fn outcome(target: &TargetProject) -> LaneOutcome {
     };
 
     let args = match cargo_dylint_args(effective_path.as_deref()) {
-        Ok(args) => args,
+        Ok(args) => without_other_libraries(args),
         Err(failure) => return LaneOutcome::Failed { failure },
     };
 
@@ -72,13 +80,43 @@ fn success_outcome(target: &TargetProject, output: &CommandOutput) -> LaneOutcom
         Ok(report) if !report.is_clean() => {
             super::run_lane_outcome::findings_outcome(Lane::Dylint, &report)
         }
-        Ok(_) => super::run_lane_outcome::clean_outcome_unchecked(
-            Lane::Dylint,
-            CARGO_DYLINT_TOOL,
-            output.stdout(),
-        ),
+        Ok(_) => clean_or_unproven_outcome(output),
         Err(failure) => LaneOutcome::Failed { failure },
     }
+}
+
+fn clean_or_unproven_outcome(output: &CommandOutput) -> LaneOutcome {
+    let text = match combined_output(output) {
+        Ok(text) => text,
+        Err(failure) => return LaneOutcome::Failed { failure },
+    };
+    let unproven =
+        text.lines().find(|line| shows_nothing_ran(line) || is_unknown_rule_header(line));
+    if let Some(line) = unproven {
+        let reason = format!("cargo-dylint did not prove the code clean: {}", line.trim());
+        return LaneOutcome::Failed {
+            failure: LaneFailure::Infra { tool: String::from(CARGO_DYLINT_TOOL), reason },
+        };
+    }
+    super::run_lane_outcome::clean_outcome_unchecked(
+        Lane::Dylint,
+        CARGO_DYLINT_TOOL,
+        output.stdout(),
+    )
+}
+
+fn shows_nothing_ran(line: &str) -> bool {
+    NOTHING_RAN_MARKERS.iter().any(|marker| line.contains(marker))
+}
+
+fn is_unknown_rule_header(line: &str) -> bool {
+    diagnostic_header_message(line).and_then(|message| message.split_once(": ")).is_some_and(
+        |(name, _)| {
+            name.contains('_')
+                && name.chars().all(is_rule_id_char)
+                && !DYLINT_RULE_IDS.contains(&name)
+        },
+    )
 }
 
 type StagedLibPath = (Option<PathBuf>, Option<DylintLibStaging>);
@@ -119,6 +157,13 @@ fn args_with_library_path(mut args: Vec<String>, path: &Path) -> Result<Vec<Stri
     args.insert(separator_index, path_text.to_owned());
     args.insert(separator_index, String::from("--lib-path"));
     Ok(args)
+}
+
+fn without_other_libraries(mut args: Vec<String>) -> Vec<String> {
+    if let Some(index) = args.iter().position(|arg| arg == "--lib-path") {
+        args.insert(index, String::from("--no-metadata"));
+    }
+    args
 }
 
 fn library_path_text(path: &Path) -> Result<&str, LaneFailure> {
@@ -162,7 +207,10 @@ fn load_failure(output: &CommandOutput, expected_lib_path: Option<&Path>) -> Opt
         Ok(text) => text,
         Err(_output_error) => return None,
     };
-    let line = text.lines().find(|line| is_driver_load_failure(line, expected_lib_path))?;
+    let captured = text.lines().collect::<Vec<_>>();
+    let line = diagnostic_stream_lines(&captured)
+        .into_iter()
+        .find(|line| is_driver_load_failure(line, expected_lib_path))?;
     Some(LaneFailure::Infra {
         tool: String::from(CARGO_DYLINT_TOOL),
         reason: format!("cargo-dylint could not load the dylint library: {}", line.trim()),
@@ -173,7 +221,7 @@ fn is_driver_load_failure(line: &str, expected_lib_path: Option<&Path>) -> bool 
     let Some(expected) = expected_lib_path else {
         return false;
     };
-    let Some((_, rest)) = line.split_once(DYLINT_LOAD_FAILURE_MARKER) else {
+    let Some(rest) = line.strip_prefix(DYLINT_LOAD_FAILURE_MARKER) else {
         return false;
     };
     let Some((quoted_path, _)) = rest.split_once('`') else {
@@ -233,7 +281,7 @@ fn section_membership(in_section: &mut bool, line: &str) -> bool {
 }
 
 fn is_captured_output_marker(line: &str) -> bool {
-    CAPTURED_OUTPUT_MARKERS.contains(&line.trim())
+    CAPTURED_OUTPUT_MARKERS.contains(&line)
 }
 
 fn is_captured_output_line(line: &str) -> bool {
@@ -351,11 +399,7 @@ fn location_search(location: Option<DiagnosticLocation>) -> LocationSearch {
 }
 
 fn parse_diagnostic_location(target: &TargetProject, line: &str) -> Option<DiagnosticLocation> {
-    let trimmed = line.trim_start();
-    if let Some(rest) = trimmed.strip_prefix("-->") {
-        return parse_colon_location(target, rest.trim_start());
-    }
-    parse_colon_location(target, trimmed)
+    parse_colon_location(target, line.trim_start().strip_prefix("-->")?)
 }
 
 fn parse_colon_location(target: &TargetProject, text: &str) -> Option<DiagnosticLocation> {
@@ -922,5 +966,109 @@ mod tests {
         assert!(parse_colon_location(&target, " :4:2").is_none());
         assert!(parse_colon_location(&target, "src/lib.rs:0:2").is_none());
         assert!(parse_colon_location(&target, "src/lib.rs:4:0").is_none());
+    }
+
+    fn lane_failure(outcome: LaneOutcome) -> titania_core::LaneFailure {
+        match outcome {
+            LaneOutcome::Failed { failure } => failure,
+            other => panic!("expected a lane failure, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn a_successful_run_that_checked_nothing_is_not_clean() {
+        let target = current_target_project().expect("test target project must resolve");
+        for text in [
+            "Warning: No libraries were found.\n",
+            "Warning: Nothing to do. Did you forget `--all`?\n",
+            "warning: BYPASS_BRAND_NEW: a rule this version does not know\n  --> src/lib.rs:1:1\n",
+        ] {
+            let output = mock_output(0, b"", text.as_bytes()).expect("mock output must build");
+            assert!(lane_failure(success_outcome(&target, &output)).is_infra(), "{text}");
+        }
+    }
+
+    #[test]
+    fn ordinary_warnings_keep_a_successful_run_clean() {
+        let target = current_target_project().expect("test target project must resolve");
+        let text = concat!(
+            "    Checking fixture v0.1.0 (/tmp/fixture)\n",
+            "warning: unused variable: `value`\n",
+            "warning: fixture@0.1.0: BYPASS_SOMETHING: printed by a build script\n",
+            "warning: `fixture` (lib) generated 1 warning\n",
+        );
+        let output = mock_output(0, b"", text.as_bytes()).expect("mock output must build");
+        let outcome = success_outcome(&target, &output);
+        assert!(matches!(outcome, LaneOutcome::Clean { .. }), "got {outcome:?}");
+    }
+
+    #[test]
+    fn ownership_and_ai_rules_become_findings() {
+        let target = current_target_project().expect("test target project must resolve");
+        for rule in ["OWNERSHIP_ARC_MUTEX", "OWNERSHIP_TYPE_TOO_LARGE", "AI_SILENT_RESULT_DROP"] {
+            let text = format!("error: {rule}: message\n  --> src/lib.rs:7:1\n");
+            let output = mock_output(1, b"", text.as_bytes()).expect("mock output must build");
+            let outcome = nonzero_outcome(&target, &output, None);
+            let LaneOutcome::Findings { findings } = outcome else {
+                panic!("{rule} must become a finding, got {outcome:?}");
+            };
+            assert_eq!(findings.len(), 1);
+            assert_eq!(findings.first().map(|finding| finding.rule_id().as_str()), Some(rule));
+        }
+    }
+
+    #[test]
+    fn a_build_script_cannot_fake_a_library_load_failure() {
+        let target = current_target_project().expect("test target project must resolve");
+        let expected = staged_lib_path();
+        let fake = format!("could not find `dylint_version` in `{}`", expected.display());
+        for printed in [
+            format!("  --- stderr\n  error: {fake}\n"),
+            format!("  --- stderr\n  a line\n\n  error: {fake}\n"),
+            format!("warning: fixture@0.1.0: error: {fake}\n"),
+            format!("error: failed to run: {fake}\n"),
+        ] {
+            let output = mock_output(1, b"", printed.as_bytes()).expect("mock output must build");
+            let failure = lane_failure(nonzero_outcome(&target, &output, Some(&expected)));
+            assert!(!failure.is_infra(), "{printed}");
+        }
+    }
+
+    #[test]
+    fn a_printed_section_marker_never_hides_a_finding_or_its_place() {
+        let target = current_target_project().expect("test target project must resolve");
+        for marker in ["--- stdout", "  --- stdout", "  --- stderr\n  text\n"] {
+            let text = format!("{marker}\nerror: FUNC_RESULT_OK: real\n  --> src/real.rs:9:1\n");
+            let output = mock_output(1, b"", text.as_bytes()).expect("mock output must build");
+            let LaneOutcome::Findings { findings } = nonzero_outcome(&target, &output, None) else {
+                panic!("{marker} must not hide the finding");
+            };
+            let first = findings.first().expect("one finding must exist");
+            let place = first.location().span_file().map(|path| path.as_str().to_owned());
+            assert_eq!(place.as_deref(), Some("src/real.rs"), "{marker}");
+        }
+    }
+
+    #[test]
+    fn a_trusted_library_runs_without_the_libraries_the_project_names() {
+        let path = staged_lib_path();
+        let args = cargo_dylint_args(Some(&path)).expect("valid UTF-8 path must produce args");
+        assert_eq!(
+            super::without_other_libraries(args),
+            [
+                "dylint",
+                "--workspace",
+                "--all",
+                "--no-metadata",
+                "--lib-path",
+                path.to_str().expect("UTF-8 path"),
+                "--",
+                "--lib",
+                "--bins",
+                "--examples",
+            ]
+        );
+        let metadata = cargo_dylint_args(None).expect("metadata load must produce base args");
+        assert_eq!(super::without_other_libraries(metadata.clone()), metadata);
     }
 }

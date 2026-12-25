@@ -99,6 +99,7 @@ higher for internal errors. The exact contract for each command is in
 | Command | What it does |
 |---|---|
 | `titania-check [check] [--scope edit\|prepush\|release]` | Run the scope's lanes via Moon, then aggregate. |
+| `titania-check judge --base <commit>` | Check a commit in a private copy against a trusted commit. Use this for the final verdict on code an AI wrote. |
 | `titania-check run-lane <lane>` | Run one lane and write its findings artifact under `.titania/out/`. |
 | `titania-check aggregate --scope <scope>` | Build the Report (and the receipt on Pass) from existing lane artifacts. |
 | `titania-check doctor [--scope <scope>]` | Show required tools, installed versions and paths. |
@@ -195,6 +196,56 @@ The boring, high-leverage things LLMs get wrong in Rust:
 
 Every finding is a typed `Report → Finding → { file, line, rule, severity }`
 record, not a stdout line. Aggregable, diffable, gateable.
+
+## Judging Code You Do Not Trust
+
+`check` is for fast local feedback: whoever wrote the code can also edit the
+policy files and the results it reads. `judge` is for the final verdict:
+
+```bash
+titania-check judge --base 2806157d399e9e09f8e0d04cbfe084d69fdf0431
+```
+
+It copies the commit into a private folder, runs every lane there itself, and
+compares the change with `--base`. It takes no result from a file. Run it
+from a trusted place (a protected CI job, or a verifier the author cannot
+reach), with a `titania-check` binary built from trusted source.
+
+| The change | Verdict |
+|---|---|
+| edits, removes, ignores or loosens a test, proof, contract or expected data that already existed | rejected |
+| adds a test that checks nothing, is always true, or can end the run early | rejected |
+| makes a test that ran before stop running, for any reason | rejected |
+| repeats the answers its tests expect in production code | rejected |
+| hides code from Clippy, the tests or a reviewer | rejected |
+| edits lint, dependency, toolchain, Moon or exception policy, or weakens `Cargo.toml` | rejected |
+| adds a build script, a link or a proof escape hatch | rejected |
+| rewrites the source while the checks run | rejected |
+
+A person can approve one finding at a time. Approved findings stay in the
+report, marked `approved:`.
+
+```bash
+titania-check judge --base <commit> --approve INTEGRITY_PROTECTED_FILE:clippy.toml
+```
+
+`exceptions.toml` cannot silence `INTEGRITY_*` rules. Problems that were
+already in the base commit are not reported again.
+
+What `judge` does not do:
+
+- **It is not a sandbox.** Builds and tests run as your user. A test that
+  attacks the judge's own process, or reads your credentials, is not stopped.
+  Run the judge in a throwaway container without secrets or network.
+- **It cannot tell that a contract or a test is wrong**, only that it did not
+  change. Someone still has to read new contracts.
+- **It cannot prove that a new test is good.** Use the `mutants` lane for that.
+- **Its source checks recognise patterns, so a new trick can get past them.**
+  Gaps we know of: a program's own `main.rs` can add an exit that its own tests
+  call; exits that already existed or sit in a dependency are trusted; answers
+  hardcoded by length, hash or range look like honest code; and `test` and
+  `build` run with default features only, so code behind other features is
+  linted but not tested.
 
 ## The Doctrine: `strict-ai`
 

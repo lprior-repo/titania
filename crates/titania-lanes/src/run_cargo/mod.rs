@@ -1,6 +1,7 @@
 use titania_core::{OutcomeError, TargetProjectError};
 
 mod args;
+pub mod harness;
 mod outcome;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -50,6 +51,8 @@ pub(super) enum RunCargoError {
     Outcome(OutcomeError),
     ToolVersion(String),
     Policy(String),
+    Rule(String),
+    Manifests(String),
 }
 
 pub(super) const fn args_for_lane(lane: CargoLane) -> &'static [&'static str] {
@@ -63,6 +66,15 @@ pub(super) fn clean_outcome(
     output: &crate::CommandOutput,
 ) -> Result<titania_core::LaneOutcome, RunCargoError> {
     outcome::clean_outcome(target, lane, extra_args, output)
+}
+
+pub(super) fn test_outcome(
+    target: &titania_core::TargetProject,
+    lane: CargoLane,
+    extra_args: &[String],
+    output: &crate::CommandOutput,
+) -> Result<titania_core::LaneOutcome, RunCargoError> {
+    outcome::test_outcome(target, lane, extra_args, output)
 }
 
 pub(super) fn findings_outcome(

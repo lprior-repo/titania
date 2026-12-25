@@ -879,6 +879,7 @@ dependencies = [
  "tempfile",
  "titania-aggregate",
  "titania-core",
+ "titania-integrity",
  "titania-lanes",
  "titania-output",
  "titania-policy",
@@ -910,6 +911,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "titania-integrity"
+version = "1.0.0"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn",
+ "toml_edit",
+]
+
+[[package]]
 name = "titania-lanes"
 version = "1.0.0"
 dependencies = [
@@ -926,6 +937,7 @@ dependencies = [
  "tempfile",
  "thiserror",
  "titania-core",
+ "titania-integrity",
  "titania-policy",
  "toml_edit",
  "wait-timeout",

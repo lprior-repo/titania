@@ -5,6 +5,7 @@ mod deny_outcome_tests;
 mod policy_run_lane;
 #[path = "run_cargo/mod.rs"]
 mod run_cargo;
+pub use run_cargo::harness;
 #[path = "run_cargo_lane.rs"]
 mod run_cargo_lane;
 #[path = "run_lane_dylint.rs"]
@@ -92,6 +93,24 @@ pub fn execute_lane(lane: Lane) -> LaneExecution {
     match execute_lane_checked(lane) {
         Ok(execution) => execution,
         Err(error) => LaneExecution::new(LaneExit::Failure, format!("{error}\n")),
+    }
+}
+
+#[must_use]
+pub fn lane_outcome(lane: Lane) -> LaneOutcome {
+    let result = match run_cargo_lane::run(lane) {
+        run_cargo_lane::CargoRun::Complete(outcome) => Ok(outcome),
+        run_cargo_lane::CargoRun::Error { message, .. } => Err(message),
+        run_cargo_lane::CargoRun::Unsupported => current_target_project()
+            .map_err(RunLaneError::from)
+            .and_then(|target| non_cargo_outcome(&target, lane))
+            .map_err(|error| error.to_string()),
+    };
+    match result {
+        Ok(outcome) => outcome,
+        Err(reason) => LaneOutcome::Failed {
+            failure: LaneFailure::Infra { tool: String::from("titania-check"), reason },
+        },
     }
 }
 

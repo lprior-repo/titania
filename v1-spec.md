@@ -1574,6 +1574,36 @@ XML, CSV with the header `kind,lane,rule_id,effect,file,line,col,message`,
 and a self-contained HTML page. `filter`, `merge`, and `baseline check`
 accept the same nine formats.
 
+#### Judge
+
+`titania-check judge --base <commit> [--head <rev>] [--scope <scope>]
+[--approve <rule>:<subject>]... [--emit <format>] [--out <path>]` checks a
+commit against a trusted commit. `--base` must be a full commit id and an
+ancestor of `--head` (default `HEAD`); the scope defaults to `release`.
+Uncommitted files are not part of the verdict.
+
+The judge copies both commits into a private directory, refuses a commit that
+contains `target`, `.titania/out` or `.titania/hermetic`, and runs every lane
+of the scope there itself. Lanes that only read files run before lanes that
+build or run the change. Lane outcomes are kept in memory; no artifact is
+read. After each lane the tracked files and every `.rs`, `.toml`, `config`
+and `rust-toolchain` file must be unchanged, otherwise the lane fails with
+`INTEGRITY_SOURCE_MUTATED`. In scopes with the test lane, every test that
+runs on `--base` must still run, in the same test program, on `--head`
+(`INTEGRITY_TEST_VANISHED`).
+
+The `policy-scan` lane reviews the change with the `INTEGRITY_*` rules
+(`list-rules --prefix INTEGRITY_`). Outside the judge the trusted commit is
+`TITANIA_BASE`, or the merge base with `origin/HEAD`, `origin/main` or
+`origin/master`; without any of them only the rules that need no comparison
+run. Exceptions do not apply to `INTEGRITY_*` rules. `--approve` turns the
+findings of one rule on one path (or, for `INTEGRITY_TEST_VANISHED`, one
+test) into informational findings whose message starts with `approved:`.
+
+The judge does not use Moon, because Moon may answer from its cache. Exit
+codes are those of `check`; an unusable `--base`, `--head` or `--approve`
+and a refused commit are InputErrors (exit 3).
+
 #### Report inputs
 
 `diff`, `stats`, `filter`, `merge`, `trend`, and `baseline

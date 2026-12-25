@@ -371,3 +371,35 @@ fn clean_input_has_no_failure() {
     assert!(result.is_clean());
     assert_eq!(result.failure(), None);
 }
+
+#[test]
+fn unknown_or_missing_severity_is_a_rejecting_finding() {
+    for severity in [r#","severity":"bug""#, r#","severity":"fatal""#, ""] {
+        let line = format!(
+            r#"{{"type":"diagnostic","fields":{{"code":"banned","labels":[],"message":"m"{severity}}}}}"#
+        );
+        let result = titania_lanes::deny_normalizer::normalize_deny_json(&line);
+        assert_eq!(result.finding_count(), 1, "{line}");
+        assert_eq!(result.findings()[0].rule().as_str(), "DENY_BANNED_CRATE");
+        assert!(!result.findings()[0].is_informational());
+    }
+}
+
+#[test]
+fn notes_and_log_records_stay_quiet() {
+    let lines = "{\"type\":\"diagnostic\",\"fields\":{\"severity\":\"note\"}}\n{\"type\":\"diagnostic\",\"fields\":{\"severity\":\"help\"}}\n{\"type\":\"log\",\"fields\":{\"level\":\"WARN\"}}\n";
+    assert!(titania_lanes::deny_normalizer::normalize_deny_json(lines).is_clean());
+}
+
+#[test]
+fn json_objects_of_an_unknown_shape_are_malformed_output() {
+    let lines = "{\"type\":\"surprise\"}\n{}\n{\"type\":\"diagnostic\"}\n";
+    let result = titania_lanes::deny_normalizer::normalize_deny_json(lines);
+    assert_eq!(
+        result.failure(),
+        Some(&titania_core::LaneFailure::Suspicious {
+            tool: String::from("cargo-deny"),
+            evidence: String::from("malformed cargo-deny JSON lines: 3"),
+        })
+    );
+}

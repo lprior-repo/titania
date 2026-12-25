@@ -1,10 +1,11 @@
 use std::{collections::BTreeMap, path::Path};
 
 mod line_lookup;
-use toml_edit::{DocumentMut, Item, Value};
+use toml_edit::{DocumentMut, Item, TableLike, Value};
 
 use crate::{Finding, LaneReport, RuleId, RuleIdError};
 
+use super::cargo_config::{RULE_PARSE_ERROR, RULE_READ_ERROR};
 use line_lookup::find_lint_line;
 
 const RULE_WEAKENING: &str = "BYPASS_CARGO_LINTS_WEAKENING";
@@ -81,6 +82,24 @@ const EXPECTED_LEVELS: &[ExpectedLint] = &[
     ExpectedLint::deny("clippy", "let_underscore_must_use"),
 ];
 
+const LINT_GROUPS: &[ExpectedLint] = &[
+    ExpectedLint::warn("rust", "nonstandard_style"),
+    ExpectedLint::warn("rust", "unused"),
+    ExpectedLint::warn("clippy", "complexity"),
+    ExpectedLint::warn("clippy", "correctness"),
+    ExpectedLint::warn("clippy", "perf"),
+    ExpectedLint::warn("clippy", "style"),
+    ExpectedLint::warn("clippy", "suspicious"),
+];
+const OPTIONAL_LINT_GROUPS: &[ExpectedLint] = &[
+    ExpectedLint::warn("rust", "keyword_idents"),
+    ExpectedLint::warn("rust", "let_underscore"),
+    ExpectedLint::warn("rust", "rust_2024_compatibility"),
+    ExpectedLint::warn("clippy", "restriction"),
+];
+const REQUIRED_GROUPS: &[&str] =
+    &["all", "cargo", "future_incompatible", "nursery", "pedantic", "rust_2018_idioms", "warnings"];
+
 const LINT_TABLES: &[LintTableRef] = &[
     LintTableRef { prefix: "lints", include_prefix_in_message: false },
     LintTableRef { prefix: "workspace.lints", include_prefix_in_message: true },
@@ -100,6 +119,10 @@ struct ExpectedLint {
 }
 
 impl ExpectedLint {
+    const fn warn(category: &'static str, key: &'static str) -> Self {
+        Self { category, key, required: LintLevel::Warn }
+    }
+
     const fn deny(category: &'static str, key: &'static str) -> Self {
         Self { category, key, required: LintLevel::Deny }
     }
@@ -176,6 +199,22 @@ struct FindingContext<'a> {
     lint_overrides: Option<&'a BTreeMap<String, String>>,
 }
 
+pub fn scan_broken_manifest(
+    root: &Path,
+    manifest_path: &Path,
+    report: &mut LaneReport,
+) -> Result<(), RuleIdError> {
+    let (rule, problem) = match std::fs::read_to_string(root.join(manifest_path)) {
+        Ok(content) if parse_manifest(&content).is_some() => return Ok(()),
+        Ok(_) => (RULE_PARSE_ERROR, String::from("it is not valid TOML")),
+        Err(error) => (RULE_READ_ERROR, error.to_string()),
+    };
+    let path = manifest_path.display().to_string();
+    let message = format!("cannot check the lint policy in {path}: {problem}");
+    report.push(Finding::new(RuleId::new(rule)?, path, 0, message));
+    Ok(())
+}
+
 pub fn scan_cargo_lints_weakening(
     root: &Path,
     manifest_path: &Path,
@@ -217,10 +256,14 @@ fn scan_manifest_content(
     } else {
         Vec::new()
     };
-    let has_findings = !inheritance_findings.is_empty() || !weakening_findings.is_empty();
+    let dylint_findings = emptied_dylint_findings(manifest_path, content, &document, &rule);
+    let has_findings = !inheritance_findings.is_empty()
+        || !weakening_findings.is_empty()
+        || !dylint_findings.is_empty();
     if has_findings {
         report.extend_finding(inheritance_findings);
         report.extend_finding(weakening_findings);
+        report.extend_finding(dylint_findings);
     } else if has_lint_tables {
         report.record_pass();
     }
@@ -245,15 +288,14 @@ fn is_root_manifest(manifest_path: &Path) -> bool {
 }
 
 fn root_lint_pins_required(document: &DocumentMut, expected: &ExpectedLint) -> bool {
-    lint_item(document, "workspace.lints", expected.category, expected.key)
-        .and_then(lint_level_from_item)
+    lint_level(document, "workspace.lints", expected)
         .is_some_and(|actual| !actual.is_weaker_than(expected.required))
 }
 
 fn has_member_inheritance(document: &DocumentMut) -> bool {
     document
         .get("lints")
-        .and_then(Item::as_table)
+        .and_then(Item::as_table_like)
         .and_then(|table| table.get("workspace"))
         .and_then(Item::as_value)
         .and_then(Value::as_bool)
@@ -281,7 +323,7 @@ fn root_inheritance_finding(
     document: &DocumentMut,
     rule: &RuleId,
 ) -> Vec<Finding> {
-    if document.get("workspace").and_then(Item::as_table).is_none() {
+    if document.get("workspace").and_then(Item::as_table_like).is_none() {
         return Vec::new();
     }
     let self_hosted_member = root_package_member_branch(document);
@@ -292,8 +334,8 @@ fn root_inheritance_finding(
 }
 
 fn root_package_member_branch(document: &DocumentMut) -> bool {
-    document.get("workspace").and_then(Item::as_table).is_some()
-        && document.get("package").and_then(Item::as_table).is_some()
+    document.get("workspace").and_then(Item::as_table_like).is_some()
+        && document.get("package").and_then(Item::as_table_like).is_some()
 }
 
 fn missing_root_inheritance_finding(
@@ -332,8 +374,7 @@ fn missing_root_entry_finding(
     if root_lint_pins_required(document, expected) {
         return None;
     }
-    let actual = lint_item(document, "workspace.lints", expected.category, expected.key)
-        .and_then(lint_level_from_item);
+    let actual = lint_level(document, "workspace.lints", expected);
     let category_section = format!("workspace.lints.{}", expected.category);
     let line = find_lint_line(content, "workspace.lints", expected.category, expected.key);
     Some(Finding::new(
@@ -383,6 +424,46 @@ fn inheritance_finding(
     )
 }
 
+const DYLINT_OWNERS: &[&str] = &["workspace", "package"];
+
+fn emptied_dylint_findings(
+    manifest_path: &Path,
+    content: &str,
+    document: &DocumentMut,
+    rule: &RuleId,
+) -> Vec<Finding> {
+    DYLINT_OWNERS
+        .iter()
+        .filter(|owner| dylint_libraries(document, owner).is_some_and(is_empty_array))
+        .map(|owner| {
+            Finding::new(
+                rule.clone(),
+                manifest_path.display().to_string(),
+                line_lookup::find_lint_line(content, &format!("{owner}.metadata"), "dylint", "libraries"),
+                format!(
+                    "[{owner}.metadata.dylint] libraries is empty in {} - dylint lint libraries must not be removed; lint policy weakened",
+                    manifest_path.display(),
+                ),
+            )
+        })
+        .collect()
+}
+
+fn dylint_libraries<'a>(document: &'a DocumentMut, owner: &str) -> Option<&'a Item> {
+    document
+        .get(owner)
+        .and_then(Item::as_table_like)
+        .and_then(|table| table.get("metadata"))
+        .and_then(Item::as_table_like)
+        .and_then(|metadata| metadata.get("dylint"))
+        .and_then(Item::as_table_like)
+        .and_then(|dylint| dylint.get("libraries"))
+}
+
+fn is_empty_array(item: &Item) -> bool {
+    item.as_value().and_then(Value::as_array).is_some_and(toml_edit::Array::is_empty)
+}
+
 fn scan_document_lints(
     manifest_path: &Path,
     content: &str,
@@ -395,10 +476,25 @@ fn scan_document_lints(
 }
 
 fn table_findings(context: &FindingContext<'_>, table_ref: &LintTableRef) -> Vec<Finding> {
+    let overriding = OPTIONAL_LINT_GROUPS
+        .iter()
+        .filter(|group| overrides_a_required_lint(context.document, table_ref.prefix, group));
     EXPECTED_LEVELS
         .iter()
+        .chain(LINT_GROUPS)
+        .chain(overriding)
         .filter_map(|expected| weakening_finding(context, table_ref, expected))
         .collect()
+}
+
+fn overrides_a_required_lint(document: &DocumentMut, prefix: &str, group: &ExpectedLint) -> bool {
+    let priorities = |lint| lint_items(document, prefix, lint).into_iter().map(lint_priority);
+    let highest = priorities(group).max();
+    EXPECTED_LEVELS
+        .iter()
+        .filter(|lint| lint.category == group.category && !REQUIRED_GROUPS.contains(&lint.key))
+        .flat_map(priorities)
+        .any(|priority| highest >= Some(priority))
 }
 
 fn weakening_finding(
@@ -406,8 +502,7 @@ fn weakening_finding(
     table_ref: &LintTableRef,
     expected: &ExpectedLint,
 ) -> Option<Finding> {
-    let actual = lint_item(context.document, table_ref.prefix, expected.category, expected.key)
-        .and_then(lint_level_from_item)?;
+    let actual = lint_level(context.document, table_ref.prefix, expected)?;
     let required = effective_required_level(context.lint_overrides, expected);
     if !actual.is_weaker_than(required) {
         return None;
@@ -448,10 +543,7 @@ fn effective_required_level(
     if parsed.is_weaker_than(expected.required) { parsed } else { expected.required }
 }
 
-fn lint_root_table<'a>(
-    document: &'a DocumentMut,
-    prefix: &str,
-) -> Option<&'a dyn toml_edit::TableLike> {
+fn lint_root_table<'a>(document: &'a DocumentMut, prefix: &str) -> Option<&'a dyn TableLike> {
     match prefix {
         "workspace.lints" => document
             .get("workspace")
@@ -462,35 +554,32 @@ fn lint_root_table<'a>(
     }
 }
 
-fn lint_item<'a>(
-    document: &'a DocumentMut,
-    table_prefix: &str,
-    category: &str,
-    key: &str,
-) -> Option<&'a Item> {
-    let category_table = lint_root_table(document, table_prefix)
-        .and_then(|lints| lints.get(category))
-        .and_then(Item::as_table_like)?;
-    category_table.get(key).or_else(|| {
-        let hyphenated = key.replace('_', "-");
-        category_table.get(&hyphenated)
-    })
+fn lint_items<'a>(document: &'a DocumentMut, prefix: &str, lint: &ExpectedLint) -> Vec<&'a Item> {
+    lint_root_table(document, prefix)
+        .and_then(|lints| lints.get(lint.category))
+        .and_then(Item::as_table_like)
+        .into_iter()
+        .flat_map(TableLike::iter)
+        .filter(|(name, _)| name.replace('-', "_") == lint.key)
+        .map(|(_, item)| item)
+        .collect()
 }
 
-fn lint_level_from_item(item: &Item) -> Option<LintLevel> {
-    item.as_value().and_then(lint_level_from_value).or_else(|| table_level(item))
+fn lint_level(document: &DocumentMut, prefix: &str, lint: &ExpectedLint) -> Option<LintLevel> {
+    let levels = lint_items(document, prefix, lint).into_iter().filter_map(item_level);
+    levels.min_by_key(|level| level.rank())
 }
 
-fn table_level(item: &Item) -> Option<LintLevel> {
-    item.as_table().and_then(|table| table.get("level")).and_then(lint_level_from_item)
+fn item_level(item: &Item) -> Option<LintLevel> {
+    item.as_str().or_else(|| lint_field(item, "level")?.as_str()).and_then(LintLevel::parse)
 }
 
-fn lint_level_from_value(value: &Value) -> Option<LintLevel> {
-    value.as_str().or_else(|| inline_level(value)).and_then(LintLevel::parse)
+fn lint_priority(item: &Item) -> i64 {
+    lint_field(item, "priority").and_then(Item::as_integer).map_or(0, |priority| priority)
 }
 
-fn inline_level(value: &Value) -> Option<&str> {
-    value.as_inline_table().and_then(|table| table.get("level")).and_then(Value::as_str)
+fn lint_field<'a>(item: &'a Item, name: &str) -> Option<&'a Item> {
+    item.as_table_like().and_then(|table| table.get(name))
 }
 
 fn lint_name(table_ref: &LintTableRef, expected: &ExpectedLint) -> String {

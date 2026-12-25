@@ -236,3 +236,45 @@ fn command_public_api_run_status_raw_preserves_exit_code() -> TestResult {
     assert_eq!(status.code(), Some(4_i32));
     Ok(())
 }
+
+fn still_running(marker: &std::path::Path) -> Result<bool, Box<dyn Error>> {
+    let pid = std::fs::read_to_string(marker)?;
+    let status = std::process::Command::new("/bin/kill").args(["-0", pid.trim()]).output()?.status;
+    let state = std::fs::read_to_string(format!("/proc/{}/stat", pid.trim()));
+    Ok(status.success() && !state.is_ok_and(|text| text.contains(") Z ")))
+}
+
+fn run_with_grandchild(script: &str) -> Result<(LaneError, Duration, bool), Box<dyn Error>> {
+    let (tmp, target) = fixture_target()?;
+    let mut command = CommandIn::new(&target, "/bin/sh")?;
+    let _ = command.arg("-c").arg(script).env("PATH", "/usr/bin:/bin").budget(CommandBudget {
+        timeout: Duration::from_millis(300),
+        max_stdout: 1024,
+        max_stderr: 1024,
+    });
+    let started = std::time::Instant::now();
+    let error = expect_run_error(command.run())?;
+    let elapsed = started.elapsed();
+    std::thread::sleep(Duration::from_millis(100));
+    Ok((error, elapsed, still_running(&tmp.path().join("pid"))?))
+}
+
+#[test]
+fn a_process_tree_that_ignores_term_is_killed_after_the_timeout() -> TestResult {
+    let script = "trap '' TERM; (trap '' TERM; exec sleep 30) & echo $! > pid; wait; sleep 30";
+    let (error, elapsed, alive) = run_with_grandchild(script)?;
+    assert!(matches!(error, LaneError::Timeout { timeout_ms: 300, .. }), "{error:?}");
+    assert!(elapsed < Duration::from_secs(10), "{elapsed:?}");
+    assert!(!alive);
+    Ok(())
+}
+
+#[test]
+fn a_grandchild_that_keeps_the_pipes_open_is_killed_after_the_timeout() -> TestResult {
+    let script = "(trap '' TERM; exec sleep 30) & echo $! > pid; exit 0";
+    let (error, elapsed, alive) = run_with_grandchild(script)?;
+    assert!(matches!(error, LaneError::Timeout { timeout_ms: 300, .. }), "{error:?}");
+    assert!(elapsed < Duration::from_secs(10), "{elapsed:?}");
+    assert!(!alive);
+    Ok(())
+}

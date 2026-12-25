@@ -9,8 +9,10 @@ use thiserror::Error;
 use titania_core::{ManifestStatus, TargetProject, classify_manifest};
 
 use crate::{
-    LaneReport, RuleIdError,
+    LaneReport, RuleIdError, SourceWalkError,
+    change_scan::{self, ChangeScanError, Trust},
     policy_scan::{exceptions::load_exceptions, scan_policy_inputs_with_exceptions},
+    run_lane::run_lane_sources::collect_rust_inventory,
 };
 
 const MANIFEST_NAME: &str = "Cargo.toml";
@@ -19,7 +21,8 @@ const SKIP_DIRS: &[&str] = &[".beads", ".git", ".moon", ".titania", ".worktrees"
 pub(super) fn run(target: &TargetProject) -> Result<LaneReport, PolicyRunError> {
     let root = target.as_std_path();
     let today = policy_date(target)?;
-    let manifests = collect_manifest_paths(root)?;
+    let inventory = collect_rust_inventory(root)?;
+    let manifests = all_manifests(root, &inventory.crate_roots)?;
     let mut report = LaneReport::new();
     let exceptions = load_exceptions(root, &today, &mut report)?;
     scan_policy_inputs_with_exceptions(
@@ -29,11 +32,34 @@ pub(super) fn run(target: &TargetProject) -> Result<LaneReport, PolicyRunError> 
         &crate::policy_scan::env_vars::real_env,
         &mut report,
     )?;
+    let process_env = process_env_pairs();
+    crate::policy_scan::env_vars::scan_env_pairs(
+        &mut report,
+        process_env.iter().map(|(name, value)| (name.as_str(), value.as_str())),
+    )?;
+    let files = [inventory.files, manifests].concat();
+    change_scan::scan(target, &files, &Trust::from_env(), &mut report)?;
     Ok(report)
+}
+
+fn process_env_pairs() -> Vec<(String, String)> {
+    std::env::vars_os()
+        .map(|(name, value)| {
+            (name.to_string_lossy().into_owned(), value.to_string_lossy().into_owned())
+        })
+        .collect()
 }
 
 pub(super) fn policy_date(_target: &TargetProject) -> Result<String, PolicyRunError> {
     crate::time_util::utc_today().map_err(PolicyRunError::Date)
+}
+
+fn all_manifests(root: &Path, crate_roots: &[PathBuf]) -> Result<Vec<PathBuf>, PolicyRunError> {
+    let mut manifests = collect_manifest_paths(root)?;
+    manifests.extend(crate_roots.iter().map(|dir| dir.join(MANIFEST_NAME)));
+    manifests.sort();
+    manifests.dedup();
+    Ok(manifests)
 }
 
 fn collect_manifest_paths(root: &Path) -> Result<Vec<PathBuf>, PolicyRunError> {
@@ -68,7 +94,7 @@ fn visit_dir_entry(
     let file_type = entry
         .file_type()
         .map_err(|source| PolicyRunError::ManifestWalk { path: path.clone(), source })?;
-    if file_type.is_dir() && !is_skipped_dir(&path) {
+    if file_type.is_dir() && !is_skipped_dir(root, parent, &path) {
         return collect_manifest_paths_into(root, &path, manifests);
     }
     if file_type.is_file()
@@ -92,8 +118,10 @@ fn push_manifest_path(
     Ok(())
 }
 
-fn is_skipped_dir(path: &Path) -> bool {
-    path.file_name().and_then(OsStr::to_str).is_some_and(|name| SKIP_DIRS.contains(&name))
+fn is_skipped_dir(root: &Path, parent: &Path, path: &Path) -> bool {
+    path.file_name()
+        .and_then(OsStr::to_str)
+        .is_some_and(|name| name == ".git" || (parent == root && SKIP_DIRS.contains(&name)))
 }
 
 fn is_workspace_boundary(manifest_path: &Path) -> bool {
@@ -119,6 +147,10 @@ pub(super) enum PolicyRunError {
     },
     #[error("rule id configuration error: {0}")]
     RuleId(#[from] RuleIdError),
+    #[error("change review failed: {0}")]
+    Change(#[from] ChangeScanError),
+    #[error(transparent)]
+    Sources(#[from] SourceWalkError),
 }
 
 fn belongs_to_target_workspace(parent: &Path, root: &Path, path: &Path) -> bool {
@@ -160,6 +192,32 @@ mod tests {
         assert_eq!(
             manifests,
             vec![PathBuf::from("Cargo.toml"), PathBuf::from("crates/a/Cargo.toml")]
+        );
+    }
+
+    #[test]
+    fn manifest_walk_does_not_skip_build_named_member_dirs_below_root() {
+        let root = std::env::temp_dir().join(format!(
+            "titania-policy-walk-nested-{}-{}",
+            std::process::id(),
+            line!()
+        ));
+        drop(std::fs::remove_dir_all(&root));
+        write(&root, "Cargo.toml", "[workspace]\nmembers = [\"crates/target\"]\n");
+        write(&root, "crates/target/Cargo.toml", "[package]\nname = \"target\"\n");
+        write(&root, "crates/a/src/.moon/Cargo.toml", "[package]\nname = \"hidden\"\n");
+        write(&root, "target/debug/Cargo.toml", "[package]\nname = \"skipped\"\n");
+
+        let manifests = collect_manifest_paths(&root).expect("walk succeeds");
+        drop(std::fs::remove_dir_all(&root));
+
+        assert_eq!(
+            manifests,
+            vec![
+                PathBuf::from("Cargo.toml"),
+                PathBuf::from("crates/a/src/.moon/Cargo.toml"),
+                PathBuf::from("crates/target/Cargo.toml"),
+            ]
         );
     }
 }

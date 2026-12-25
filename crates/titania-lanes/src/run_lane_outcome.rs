@@ -1,8 +1,3 @@
-#[cfg(unix)]
-use std::os::unix::process::ExitStatusExt;
-#[cfg(unix)]
-use titania_core::FailureError;
-
 use thiserror::Error;
 use titania_core::{
     CatalogRow, CommandEvidence, Digest, Finding as CoreFinding, FindingEffect, GateScope, Lane,
@@ -69,32 +64,15 @@ pub(super) fn write_artifacts(
 }
 
 pub(super) fn process_termination(output: &CommandOutput) -> ProcessTermination {
-    let status = output.status();
-    status
-        .code()
-        .map_or_else(|| termination_from_signal(status), |code| ProcessTermination::Exited { code })
-}
-
-#[cfg(unix)]
-fn termination_from_signal(status: std::process::ExitStatus) -> ProcessTermination {
-    let Some(signal) = status.signal() else {
-        return ProcessTermination::SpawnFailed;
-    };
-    match ProcessTermination::signaled(signal) {
-        Ok(termination) => termination,
-        Err(FailureError::InvalidSignal(_)) => ProcessTermination::SpawnFailed,
-    }
-}
-
-#[cfg(not(unix))]
-fn termination_from_signal(_status: std::process::ExitStatus) -> ProcessTermination {
-    ProcessTermination::SpawnFailed
+    super::run_cargo::process_termination(output.status())
 }
 
 fn core_finding(lane: Lane, finding: &Finding) -> CoreFinding {
-    let informational = finding.is_informational()
-        || catalog_effect(finding.rule().as_str()) == Some(FindingEffect::Informational);
-    let build = if informational { CoreFinding::informational } else { CoreFinding::reject };
+    let build = if is_informational(lane, finding) {
+        CoreFinding::informational
+    } else {
+        CoreFinding::reject
+    };
     build(
         lane,
         finding.rule().clone(),
@@ -102,6 +80,20 @@ fn core_finding(lane: Lane, finding: &Finding) -> CoreFinding {
         finding.message().to_owned(),
         finding.repair().clone(),
     )
+}
+
+fn is_informational(lane: Lane, finding: &Finding) -> bool {
+    match catalog_effect(finding.rule().as_str()) {
+        Some(FindingEffect::Informational) => true,
+        Some(FindingEffect::Reject) => {
+            finding.is_informational() && (lane == Lane::Deny || is_approved_change(finding))
+        }
+        None => finding.is_informational(),
+    }
+}
+
+fn is_approved_change(finding: &Finding) -> bool {
+    finding.rule().as_str().starts_with("INTEGRITY_") && finding.message().starts_with("approved: ")
 }
 
 fn catalog_effect(rule_id: &str) -> Option<FindingEffect> {
@@ -232,6 +224,28 @@ mod tests {
         let core = core_finding(Lane::Deny, &finding);
         assert!(core.is_informational());
         assert!(!core.is_reject());
+    }
+
+    fn effect_of(lane: Lane, rule: &str, message: &str) -> bool {
+        let finding = Finding::new(RuleId::new(rule).unwrap(), "src/lib.rs", 3, message)
+            .with_informational(true);
+        core_finding(lane, &finding).is_informational()
+    }
+
+    #[test]
+    fn a_producer_cannot_downgrade_a_catalog_reject_rule() {
+        assert!(!effect_of(Lane::AstGrep, "BYPASS_ALLOW_ATTR", "approved: m"));
+        assert!(!effect_of(Lane::PolicyScan, "INTEGRITY_PROTECTED_FILE", "clippy.toml: m"));
+    }
+
+    #[test]
+    fn an_approved_change_and_an_informational_rule_stay_informational() {
+        assert!(effect_of(
+            Lane::PolicyScan,
+            "INTEGRITY_PROTECTED_FILE",
+            "approved: clippy.toml: m"
+        ));
+        assert!(effect_of(Lane::PolicyScan, "INTEGRITY_UNCHECKED_TARGET", "src/lib.rs: m"));
     }
 
     #[test]

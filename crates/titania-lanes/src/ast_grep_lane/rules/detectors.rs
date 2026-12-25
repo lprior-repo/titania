@@ -32,7 +32,7 @@ pub(super) fn detect_core_fs_import_in_code(code: &str) -> Vec<MatchSite> {
         direct_import_sites(code, "std::", &["fs", "env", "net"])
             .into_iter()
             .chain(grouped_import_sites(code, "use std::", &["fs", "env", "net"]))
-            .chain(fully_qualified_sites(code, &["std::fs::", "std::env::", "std::net::"]))
+            .chain(path_effect_sites(code, &["std::fs::", "std::env::", "std::net::"]))
             .collect(),
     )
 }
@@ -48,8 +48,7 @@ pub(super) fn detect_core_time_import_in_code(code: &str) -> Vec<MatchSite> {
             .into_iter()
             .chain(grouped_import_sites(code, "use std::time::", &["SystemTime", "Instant"]))
             .chain(grouped_import_sites(code, "use std::", &["time::SystemTime", "time::Instant"]))
-            .chain(fully_qualified_sites(code, &["std::time::SystemTime", "std::time::Instant"]))
-            .chain(module_binding_sites(code, "time", &["SystemTime", "Instant"]))
+            .chain(path_effect_sites(code, &["std::time::SystemTime", "std::time::Instant"]))
             .collect(),
     )
 }
@@ -64,7 +63,7 @@ pub(super) fn detect_core_random_import_in_code(code: &str) -> Vec<MatchSite> {
         direct_import_sites(code, "rand::", &["thread_rng"])
             .into_iter()
             .chain(grouped_import_sites(code, "use rand::", &["thread_rng"]))
-            .chain(fully_qualified_sites(code, &["rand::thread_rng"]))
+            .chain(path_effect_sites(code, &["rand::thread_rng"]))
             .collect(),
     )
 }
@@ -79,7 +78,7 @@ pub(super) fn detect_core_process_import_in_code(code: &str) -> Vec<MatchSite> {
         direct_import_sites(code, "std::", &["process"])
             .into_iter()
             .chain(grouped_import_sites(code, "use std::", &["process"]))
-            .chain(fully_qualified_sites(
+            .chain(path_effect_sites(
                 code,
                 &[
                     "std::process::",
@@ -106,7 +105,7 @@ pub(super) fn detect_core_async_effect_in_code(code: &str) -> Vec<MatchSite> {
             .chain(fully_qualified_sites(code, &["tokio::spawn", "tokio::time"]))
             .chain(grouped_import_sites(code, "use tokio::", &["task::spawn"]))
             .chain(tokio_task_sites(code))
-            .chain(tokio_alias_effect_sites(code))
+            .chain(imported_sites(code, &["tokio::spawn", "tokio::task", "tokio::time"]))
             .collect(),
     )
 }
@@ -120,12 +119,13 @@ pub(super) fn detect_core_state_effect_in_code(code: &str) -> Vec<MatchSite> {
     merge_sites(
         keyword_sequence_sites(code, &["static", "mut"])
             .into_iter()
-            .chain(fully_qualified_sites(
+            .chain(path_effect_sites(
                 code,
                 &[
                     "std::sync::Mutex",
                     "std::sync::RwLock",
                     "std::cell::RefCell",
+                    "core::cell::RefCell",
                     "std::thread::spawn",
                 ],
             ))
@@ -138,9 +138,6 @@ pub(super) fn detect_core_state_effect_in_code(code: &str) -> Vec<MatchSite> {
             .chain(direct_import_sites(code, "std::thread::", &["spawn"]))
             .chain(grouped_import_sites(code, "use std::thread::", &["spawn"]))
             .chain(grouped_import_sites(code, "use std::", &["thread::spawn"]))
-            .chain(module_binding_sites(code, "sync", &["Mutex", "RwLock"]))
-            .chain(module_binding_sites(code, "cell", &["RefCell"]))
-            .chain(module_binding_sites(code, "thread", &["spawn"]))
             .collect(),
     )
 }
@@ -296,7 +293,7 @@ fn path_head_boundary_ok(code: &str, start: usize) -> bool {
     if before.chars().next_back().is_some_and(is_ident_char) {
         return false;
     }
-    before.chars().rev().find(|ch| !ch.is_whitespace()).is_none_or(|prev| prev != ':')
+    !before.trim_end().ends_with("::")
 }
 
 fn leading_boundary_ok(code: &str, start: usize) -> bool {
@@ -440,28 +437,40 @@ fn use_statements(code: &str) -> Vec<UseStatement> {
         .enumerate()
         .filter(|(_, tok)| tok.kind == TokKind::Ident && tok_text(code, **tok) == "use")
         .filter(|(_, tok)| use_item_prefix_allowed(code, tok.start))
-        .filter_map(|(index, _)| {
-            parse_use_statement(code, &tokens, index).map(|tree| UseStatement { tree })
-        })
+        .filter_map(|(index, _)| parse_use_statement(code, &tokens, index))
+        .flat_map(rooted_trees)
+        .map(|tree| UseStatement { tree })
         .collect()
 }
 
+fn rooted_trees(tree: UseTree) -> Vec<UseTree> {
+    match (tree.segments.is_empty(), tree.group) {
+        (true, Some(members)) => members.into_iter().flat_map(rooted_trees).collect(),
+        (_, group) => vec![UseTree { group, ..tree }],
+    }
+}
+
 fn parse_use_statement(code: &str, tokens: &[Tok], use_index: usize) -> Option<UseTree> {
-    let after_use = use_index.checked_add(1)?;
-    let start = match tokens.get(after_use) {
-        Some(tok) if is_path_colons(*tok) => after_use.checked_add(1)?,
-        _ => after_use,
-    };
-    let (tree, next) = parse_use_tree(code, tokens, start)?;
+    let (tree, next) = parse_use_tree(code, tokens, use_index.checked_add(1)?)?;
     let semi = tokens.get(next)?;
     (semi.kind == TokKind::Semi).then_some(tree)
 }
 
 fn parse_use_tree(code: &str, tokens: &[Tok], index: usize) -> Option<(UseTree, usize)> {
-    let first = tokens.get(index)?;
-    (first.kind == TokKind::Ident).then_some(())?;
-    let tree = UseTree { segments: vec![*first], alias: None, group: None, glob: false };
-    parse_use_tree_tail(code, tokens, index.checked_add(1)?, tree)
+    let start = match tokens.get(index) {
+        Some(tok) if is_path_colons(*tok) => index.checked_add(1)?,
+        _ => index,
+    };
+    let first = tokens.get(start)?;
+    let next = start.checked_add(1)?;
+    let empty = UseTree { segments: Vec::new(), alias: None, group: None, glob: false };
+    match first.kind {
+        TokKind::Open => parse_use_group(code, tokens, next, empty),
+        TokKind::Ident => {
+            parse_use_tree_tail(code, tokens, next, UseTree { segments: vec![*first], ..empty })
+        }
+        _ => None,
+    }
 }
 
 fn parse_use_tree_tail(
@@ -657,9 +666,6 @@ fn prefixed_path_segments(prefix: &str) -> Vec<&str> {
 }
 
 fn member_name_sites(code: &str, path: &FlatPath, name_paths: &[Vec<&str>]) -> Vec<MatchSite> {
-    if path.glob {
-        return Vec::new();
-    }
     name_paths
         .iter()
         .filter(|name| segment_prefix_matches(code, &path.segments, name))
@@ -668,48 +674,90 @@ fn member_name_sites(code: &str, path: &FlatPath, name_paths: &[Vec<&str>]) -> V
         .collect()
 }
 
-fn module_binding_sites(code: &str, module: &str, members: &[&str]) -> Vec<MatchSite> {
-    module_bindings(code, module)
+fn path_effect_sites(code: &str, targets: &[&str]) -> Vec<MatchSite> {
+    let mut sites = fully_qualified_sites(code, targets);
+    sites.extend(imported_sites(code, targets));
+    sites
+}
+
+fn imported_sites(code: &str, targets: &[&str]) -> Vec<MatchSite> {
+    let paths = import_paths(code);
+    targets.iter().flat_map(|target| target_sites(code, &paths, target)).collect()
+}
+
+fn import_paths(code: &str) -> Vec<FlatPath> {
+    use_statements(code).iter().flat_map(|statement| flatten_tree(&statement.tree)).collect()
+}
+
+fn target_sites(code: &str, paths: &[FlatPath], target: &str) -> Vec<MatchSite> {
+    let parts = split_path(target);
+    let Some((root, inner)) = parts.split_first() else {
+        return Vec::new();
+    };
+    let aliases = crate_root_aliases(code, root);
+    let through_alias = aliases.iter().flat_map(|alias| member_sites(code, alias, inner));
+    let grouped = paths.iter().filter_map(|path| aliased_import_site(code, path, &aliases, inner));
+    let through_module = paths
         .iter()
-        .flat_map(|binding| binding_member_sites(code, binding.as_str(), members))
-        .collect()
+        .filter_map(|path| Some((path, path_below_root(code, path, root, &aliases)?)))
+        .flat_map(|(path, below)| {
+            import_use_sites(code, path, &below, inner, target.ends_with("::"))
+        });
+    through_alias.chain(grouped).chain(through_module).collect()
 }
 
-fn binding_member_sites(code: &str, binding: &str, members: &[&str]) -> Vec<MatchSite> {
-    members
-        .iter()
-        .flat_map(|member| path_sites(code, &[binding, *member], false, path_head_boundary_ok))
-        .collect()
+fn path_below_root<'c>(
+    code: &'c str,
+    path: &FlatPath,
+    root: &str,
+    aliases: &[String],
+) -> Option<Vec<&'c str>> {
+    let (head, below) = path.segments.split_first()?;
+    let head = tok_text(code, *head);
+    (head == root || aliases.iter().any(|alias| alias == head)).then(|| {
+        below.iter().map(|tok| tok_text(code, *tok)).filter(|name| *name != "self").collect()
+    })
 }
 
-fn module_bindings(code: &str, module: &str) -> Vec<String> {
-    use_statements(code)
-        .iter()
-        .filter(|statement| statement_first_segment_is(code, statement, "std"))
-        .flat_map(|statement| flatten_tree(&statement.tree))
-        .filter_map(|path| module_binding_from_flat(code, &path, module))
-        .collect()
-}
-
-fn statement_first_segment_is(code: &str, statement: &UseStatement, text: &str) -> bool {
-    statement.tree.segments.first().is_some_and(|seg| tok_text(code, *seg) == text)
-}
-
-fn module_binding_from_flat(code: &str, path: &FlatPath, module: &str) -> Option<String> {
-    let rest = path.segments.get(1..)?;
-    let (head, tail) = rest.split_first()?;
-    if tok_text(code, *head) != module {
-        return None;
+fn import_use_sites(
+    code: &str,
+    path: &FlatPath,
+    below: &[&str],
+    inner: &[&str],
+    trailing_colons: bool,
+) -> Vec<MatchSite> {
+    let member = inner.strip_prefix(below).filter(|member| !member.is_empty());
+    match (member, below.last()) {
+        (Some(member), _) if path.glob => {
+            path_sites(code, member, trailing_colons, path_head_boundary_ok)
+        }
+        (Some(member), Some(module)) => {
+            member_sites(code, binding_name(code, path, module), member)
+        }
+        _ => Vec::new(),
     }
-    match tail {
-        [] => Some(binding_name(code, path, module)),
-        [only] if tok_text(code, *only) == "self" => Some(binding_name(code, path, module)),
-        _ => None,
-    }
 }
 
-fn binding_name(code: &str, path: &FlatPath, module: &str) -> String {
-    path.alias.map_or_else(|| module.to_owned(), |alias| tok_text(code, alias).to_owned())
+fn member_sites(code: &str, binding: &str, member: &[&str]) -> Vec<MatchSite> {
+    let segments: Vec<&str> = std::iter::once(binding).chain(member.iter().copied()).collect();
+    path_sites(code, &segments, false, path_head_boundary_ok)
+}
+
+fn aliased_import_site(
+    code: &str,
+    path: &FlatPath,
+    aliases: &[String],
+    inner: &[&str],
+) -> Option<MatchSite> {
+    let (head, below) = path.segments.split_first()?;
+    let renamed = aliases.iter().any(|alias| alias == tok_text(code, *head));
+    (renamed && segment_prefix_matches(code, below, inner)).then_some(())?;
+    let leaf = below.get(inner.len().checked_sub(1)?)?;
+    site_at(leaf.start, leaf.end.checked_sub(leaf.start)?)
+}
+
+fn binding_name<'c>(code: &'c str, path: &FlatPath, module: &'c str) -> &'c str {
+    path.alias.map_or(module, |alias| tok_text(code, alias))
 }
 
 fn crate_alias_sites(code: &str, crates: &[&str]) -> Vec<MatchSite> {
@@ -717,20 +765,6 @@ fn crate_alias_sites(code: &str, crates: &[&str]) -> Vec<MatchSite> {
         .iter()
         .flat_map(|krate| crate_root_aliases(code, krate))
         .flat_map(|alias| path_sites(code, &[alias.as_str()], true, leading_boundary_ok))
-        .collect()
-}
-
-fn tokio_alias_effect_sites(code: &str) -> Vec<MatchSite> {
-    crate_root_aliases(code, "tokio")
-        .iter()
-        .flat_map(|alias| alias_effect_sites(code, alias.as_str()))
-        .collect()
-}
-
-fn alias_effect_sites(code: &str, alias: &str) -> Vec<MatchSite> {
-    ["spawn", "task", "time"]
-        .iter()
-        .flat_map(|member| path_sites(code, &[alias, *member], false, leading_boundary_ok))
         .collect()
 }
 
@@ -811,6 +845,7 @@ fn use_item_prefix_allowed(source: &str, start: usize) -> bool {
         .split_at_checked(start)
         .map(|(before, _)| before)
         .map(current_line_prefix)
+        .map(|prefix| prefix.rsplit_once(']').map_or(prefix, |(_, after)| after.trim_start()))
         .is_some_and(visibility_prefix_allows_use)
 }
 
@@ -828,7 +863,7 @@ fn visibility_prefix_allows_use(prefix: &str) -> bool {
         || prefix.ends_with('}')
 }
 
-pub(super) fn crate_root_aliases(code: &str, krate: &str) -> Vec<String> {
+pub(in crate::ast_grep_lane) fn crate_root_aliases(code: &str, krate: &str) -> Vec<String> {
     let definitions = alias_definitions(code);
     let resolved = (0..definitions.len())
         .fold(vec![krate.to_owned()], |current, _| extend_resolved_aliases(&definitions, &current));
@@ -839,7 +874,20 @@ fn alias_definitions(code: &str) -> Vec<(String, String)> {
     use_statements(code)
         .iter()
         .filter_map(|statement| alias_definition_of(code, &statement.tree))
+        .chain(extern_crate_aliases(code))
         .collect()
+}
+
+fn extern_crate_aliases(code: &str) -> Vec<(String, String)> {
+    lex_tokens(code).windows(5).filter_map(|window| extern_crate_alias(code, window)).collect()
+}
+
+fn extern_crate_alias(code: &str, window: &[Tok]) -> Option<(String, String)> {
+    let words: Vec<&str> = window.iter().map(|tok| tok_text(code, *tok)).collect();
+    match words.as_slice() {
+        ["extern", "crate", krate, "as", alias] => Some(((*krate).to_owned(), (*alias).to_owned())),
+        _ => None,
+    }
 }
 
 fn alias_definition_of(code: &str, tree: &UseTree) -> Option<(String, String)> {

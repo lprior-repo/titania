@@ -322,6 +322,7 @@ tasks:
       RUSTUP_HOME: '$workspaceRoot/.titania/hermetic/rustup-home'
     options:
       runInCI: true
+      cache: false
     inputs:
       - '@globs(sources)'
       - 'Cargo.toml'
