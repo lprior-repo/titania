@@ -75,17 +75,10 @@ fn read_dir_list(dir: &Path) -> Result<Vec<PathBuf>, WalkError> {
         Err(err) if err.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
         Err(source) => return Err(WalkError::new(dir.to_path_buf(), source)),
     };
-    Ok(read_dir.fold(Vec::new(), push_entry_path))
-}
-
-fn push_entry_path(
-    mut acc: Vec<PathBuf>,
-    entry: std::io::Result<std::fs::DirEntry>,
-) -> Vec<PathBuf> {
-    if let Ok(e) = entry {
-        acc.push(e.path());
-    }
-    acc
+    read_dir
+        .map(|entry| entry.map(|entry| entry.path()))
+        .collect::<std::io::Result<Vec<_>>>()
+        .map_err(|source| WalkError::new(dir.to_path_buf(), source))
 }
 
 fn collect_descendant(mut acc: Vec<PathBuf>, path: &Path) -> Result<Vec<PathBuf>, WalkError> {
@@ -94,6 +87,9 @@ fn collect_descendant(mut acc: Vec<PathBuf>, path: &Path) -> Result<Vec<PathBuf>
 }
 
 fn descend_entry(path: &Path, out: &mut Vec<PathBuf>) -> Result<(), WalkError> {
+    if path.is_dir() && path.is_symlink() {
+        return Ok(());
+    }
     if path.is_dir() {
         let nested = walk_rs_files(path)?;
         out.extend(nested);

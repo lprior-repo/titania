@@ -1,6 +1,6 @@
 use std::path::{Path, PathBuf};
 
-use toml_edit::{DocumentMut, Item, Value};
+use toml_edit::{DocumentMut, Item, TableLike, Value};
 
 use crate::{Finding, LaneReport, RuleId, RuleIdError};
 
@@ -9,20 +9,20 @@ const RULE_WRAPPER: &str = "BYPASS_CARGO_CONFIG_WRAPPER";
 const RULE_REDIRECT: &str = "BYPASS_CARGO_CONFIG_REDIRECT";
 const CONFIG_NAMES: &[&str] = &["config", "config.toml"];
 const RULE_PARENT: &str = "BYPASS_CARGO_CONFIG_PARENT";
-const RULE_READ_ERROR: &str = "BYPASS_CARGO_CONFIG_READ_ERROR";
-const RULE_PARSE_ERROR: &str = "BYPASS_CARGO_CONFIG_PARSE_ERROR";
+pub(super) const RULE_READ_ERROR: &str = "BYPASS_CARGO_CONFIG_READ_ERROR";
+pub(super) const RULE_PARSE_ERROR: &str = "BYPASS_CARGO_CONFIG_PARSE_ERROR";
 
 const WRAPPER_KEYS: &[&str] =
     &["rustc-wrapper", "rustc_wrapper", "rustc-workspace-wrapper", "rustc_workspace_wrapper"];
 const FLAG_KEYS: &[&str] = &["rustflags", "rustdocflags"];
-const BUILD_REDIRECT_KEYS: &[&str] = &["target-dir", "target_dir", "target"];
+const BUILD_REDIRECT_KEYS: &[&str] = &["build-dir", "target-dir", "target_dir", "target"];
 const TARGET_REDIRECT_KEYS: &[&str] = &["runner", "linker"];
 const ALLOWED_LINKER: &str = "dylint-link";
-const REDIRECT_TABLES: &[&str] = &["patch", "registries", "source"];
+const REDIRECT_TABLES: &[&str] = &["patch", "paths", "registries", "source"];
 const FLAG_TABLES: &[&str] = &["profile", "unstable"];
 const SHADOWED_COMMANDS: &[&str] = &[
-    "bench", "build", "check", "clippy", "deny", "doc", "dylint", "fetch", "fmt", "metadata",
-    "nextest", "test",
+    "audit", "bench", "build", "check", "clippy", "deny", "doc", "dylint", "fetch", "fmt",
+    "geiger", "kani", "metadata", "mutants", "nextest", "test", "vet",
 ];
 const SKIPPED_ROOT_DIRS: &[&str] = &[".beads", ".moon", ".titania", ".worktrees", "target"];
 const ENV_FLAG_KEYS: &[&str] = &[
@@ -32,7 +32,6 @@ const ENV_FLAG_KEYS: &[&str] = &[
     "CARGO_ENCODED_RUSTDOCFLAGS",
     "CARGO_BUILD_RUSTFLAGS",
     "CARGO_BUILD_RUSTDOCFLAGS",
-    "RUSTUP_TOOLCHAIN",
 ];
 const ENV_RUSTC_KEYS: &[&str] = &["RUSTC", "RUSTDOC", "CARGO_BUILD_RUSTC", "CARGO_BUILD_RUSTDOC"];
 const ENV_WRAPPER_KEYS: &[&str] = &[
@@ -41,7 +40,8 @@ const ENV_WRAPPER_KEYS: &[&str] = &[
     "CARGO_BUILD_RUSTC_WRAPPER",
     "CARGO_BUILD_RUSTC_WORKSPACE_WRAPPER",
 ];
-const POLICY_ENV_PREFIXES: &[&str] = &["CARGO_", "CLIPPY_", "TITANIA_"];
+const POLICY_ENV_PREFIXES: &[&str] =
+    &["CARGO_", "CLIPPY_", "DYLD_", "DYLINT_", "LD_", "RUSTUP_", "TITANIA_"];
 const RUST_TEST_ENV_PREFIX: &str = "RUST_TEST_";
 const ALLOWED_RUST_TEST_ENV: &str = "RUST_TEST_THREADS";
 
@@ -95,17 +95,10 @@ fn config_findings_in_dir(root: &Path, dir: &Path, rules: &CargoConfigRules) -> 
 }
 
 fn parent_config_findings(root: &Path, rules: &CargoConfigRules) -> Vec<Finding> {
-    ancestors_through_git_root(root)
+    root.ancestors()
+        .skip(1)
         .flat_map(|dir| parent_config_findings_in_dir(root, dir, rules))
         .collect()
-}
-
-fn ancestors_through_git_root(root: &Path) -> impl Iterator<Item = &Path> {
-    root.ancestors().skip(1).scan(false, |reached_git_root, dir| {
-        let visible = !*reached_git_root;
-        *reached_git_root = *reached_git_root || dir.join(".git").exists();
-        visible.then_some(dir)
-    })
 }
 
 fn parent_config_findings_in_dir(
@@ -134,26 +127,22 @@ fn nested_config_findings(root: &Path, rules: &CargoConfigRules) -> Vec<Finding>
     let mut pending = vec![root.to_path_buf()];
     let mut findings = Vec::new();
     while let Some(dir) = pending.pop() {
-        let children = child_dirs(root, &dir);
+        let listing = child_dirs(root, &dir);
+        let unreadable = listing.as_ref().err();
+        let display = relative_path(root, &dir);
+        findings.extend(unreadable.map(|error| read_error_finding(error, &display, rules)));
+        let children = listing.into_iter().flatten().collect::<Vec<_>>();
         findings
             .extend(children.iter().flat_map(|child| config_findings_in_dir(root, child, rules)));
-        pending.extend(children);
+        pending.extend(children.into_iter().filter(|child| !child.is_symlink()));
     }
     findings
 }
 
-fn child_dirs(root: &Path, dir: &Path) -> Vec<PathBuf> {
-    std::fs::read_dir(dir).map_or_else(
-        |_| Vec::new(),
-        |entries| {
-            entries
-                .filter_map(Result::ok)
-                .filter(|entry| entry.file_type().is_ok_and(|kind| kind.is_dir()))
-                .map(|entry| entry.path())
-                .filter(|path| !is_skipped_dir(root, dir, path))
-                .collect()
-        },
-    )
+fn child_dirs(root: &Path, dir: &Path) -> std::io::Result<Vec<PathBuf>> {
+    let entries = std::fs::read_dir(dir)?.collect::<std::io::Result<Vec<_>>>()?;
+    let paths = entries.into_iter().map(|entry| entry.path());
+    Ok(paths.filter(|path| path.is_dir() && !is_skipped_dir(root, dir, path)).collect())
 }
 
 fn is_skipped_dir(root: &Path, parent: &Path, path: &Path) -> bool {
@@ -163,10 +152,12 @@ fn is_skipped_dir(root: &Path, parent: &Path, path: &Path) -> bool {
 }
 
 fn scan_config_path(base: &Path, path: &Path, rules: &CargoConfigRules) -> Vec<Finding> {
-    if !path.is_file() {
-        return Vec::new();
-    }
     let display = relative_path(base, path);
+    if !path.is_file() {
+        let error = std::io::Error::other("it is not a regular file");
+        let odd = path.exists().then(|| read_error_finding(&error, &display, rules));
+        return odd.into_iter().collect();
+    }
     match std::fs::read_to_string(path) {
         Ok(content) => document_findings(parse_config(&content), &display, rules),
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => Vec::new(),
@@ -220,6 +211,21 @@ fn collect_target_findings(item: &Item, path: &str, rules: &CargoConfigRules) ->
                 .map(|flag| rustflag_finding(&flag, path, rules)),
         )
         .chain(target_redirect_findings(item, path, rules))
+        .chain(native_library_findings(item, path, rules))
+        .collect()
+}
+
+fn native_library_findings(item: &Item, path: &str, rules: &CargoConfigRules) -> Vec<Finding> {
+    let entries = item.as_table_like().into_iter().flat_map(TableLike::iter);
+    entries
+        .filter(|(_, value)| value.is_table_like())
+        .map(|(links, _)| {
+            redirect_finding(
+                path,
+                rules,
+                format!("[target] {links} table replaces a dependency's build script; remove it"),
+            )
+        })
         .collect()
 }
 
@@ -305,31 +311,23 @@ fn env_entry_finding(
     if key == "RUSTC_BOOTSTRAP" {
         return Some(env_flag_finding(key, value, path, rules));
     }
-    if ENV_FLAG_KEYS.contains(&key) && !value.is_empty() {
-        return Some(env_flag_finding(key, value, path, rules));
-    }
-    if ENV_RUSTC_KEYS.contains(&key) && !value.is_empty() {
-        return Some(env_rustc_finding(key, value, path, rules));
-    }
-    if ENV_WRAPPER_KEYS.contains(&key) && !value.is_empty() && value != "sccache" {
-        return Some(env_rustc_finding(key, value, path, rules));
-    }
-    env_policy_finding(key, value, path, rules)
-}
-
-fn env_policy_finding(
-    key: &str,
-    value: &str,
-    path: &str,
-    rules: &CargoConfigRules,
-) -> Option<Finding> {
-    if value.is_empty() {
+    if value.is_empty() && !env_option(item, "force") {
         return None;
     }
-    if key == "PATH" {
+    let safe_wrapper = value == "sccache" && !env_option(item, "relative");
+    if key == "PATH"
+        || ENV_RUSTC_KEYS.contains(&key)
+        || (ENV_WRAPPER_KEYS.contains(&key) && !safe_wrapper)
+    {
         return Some(env_rustc_finding(key, value, path, rules));
     }
-    is_policy_env_key(key).then(|| env_flag_finding(key, value, path, rules))
+    let is_flag = ENV_FLAG_KEYS.contains(&key) || is_policy_env_key(key);
+    is_flag.then(|| env_flag_finding(key, value, path, rules))
+}
+
+fn env_option(item: &Item, name: &str) -> bool {
+    let option = item.as_table_like().and_then(|table| table.get(name));
+    option.and_then(Item::as_bool) == Some(true)
 }
 
 fn is_policy_env_key(key: &str) -> bool {

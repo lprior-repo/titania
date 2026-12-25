@@ -18,7 +18,7 @@ fn header_line(content: &str, header: &str) -> Option<u32> {
     content
         .lines()
         .enumerate()
-        .find(|(_, line)| line.trim() == header)
+        .find(|(_, line)| without_comment(line) == header)
         .map(|(line_index, _)| line_number(line_index))
 }
 
@@ -28,7 +28,7 @@ fn section_line<'a>(
     line_index: usize,
     line: &'a str,
 ) -> Option<(u32, &'a str)> {
-    let trimmed = line.trim();
+    let trimmed = without_comment(line);
     if is_table_header(trimmed) {
         *in_section = trimmed == section;
         return None;
@@ -41,9 +41,15 @@ fn section_line<'a>(
 
 fn line_matches_key(line: &str, key: &str) -> bool {
     match line.split_once('=') {
-        Some((actual_key, _)) => actual_key.trim() == key,
+        Some((actual_key, _)) => {
+            actual_key.trim().trim_matches(['"', '\'']).replace('-', "_") == key
+        }
         None => false,
     }
+}
+
+fn without_comment(line: &str) -> &str {
+    line.split_once('#').map_or(line, |(code, _)| code).trim()
 }
 
 fn is_table_header(line: &str) -> bool {
@@ -56,7 +62,13 @@ fn line_number(zero_based: usize) -> u32 {
 
 #[cfg(test)]
 mod tests {
-    use super::is_table_header;
+    use super::{find_lint_line, is_table_header};
+
+    #[test]
+    fn comments_quotes_and_hyphens_do_not_hide_the_line() {
+        let content = "[lints.clippy] # policy\n\"unwrap-used\" = \"allow\" # why\n";
+        assert_eq!(find_lint_line(content, "lints", "clippy", "unwrap_used"), 2);
+    }
 
     #[test]
     fn table_headers_need_single_brackets_on_both_ends() {
