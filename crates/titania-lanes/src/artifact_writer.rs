@@ -1,5 +1,6 @@
 use std::{
-    fs, io,
+    fs,
+    io::{self, Write},
     path::{Path, PathBuf},
     sync::atomic::{AtomicU64, Ordering},
 };
@@ -42,16 +43,32 @@ pub fn write_lane_artifact(
     let artifact = LaneArtifact::new(lane, ArtifactOutcome::from(outcome));
     let payload = serde_json::to_vec_pretty(&artifact)?;
 
-    fs::write(&temp_path, payload)
-        .map_err(|source| ArtifactWriterError::WriteTemp { path: temp_path.clone(), source })?;
+    let written = write_then_rename(&temp_path, &final_path, &payload);
+    if written.is_err() {
+        let _removed = fs::remove_file(&temp_path).is_ok();
+    }
+    written.map(|()| final_path)
+}
 
-    fs::rename(&temp_path, &final_path).map_err(|source| ArtifactWriterError::Rename {
-        from: temp_path,
-        to: final_path.clone(),
+fn write_then_rename(
+    temp_path: &Path,
+    final_path: &Path,
+    payload: &[u8],
+) -> Result<(), ArtifactWriterError> {
+    fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(temp_path)
+        .and_then(|mut file| file.write_all(payload))
+        .map_err(|source| ArtifactWriterError::WriteTemp {
+            path: temp_path.to_path_buf(),
+            source,
+        })?;
+    fs::rename(temp_path, final_path).map_err(|source| ArtifactWriterError::Rename {
+        from: temp_path.to_path_buf(),
+        to: final_path.to_path_buf(),
         source,
-    })?;
-
-    Ok(final_path)
+    })
 }
 
 fn validate_target_root(target_root: &Path) -> Result<(), ArtifactWriterError> {

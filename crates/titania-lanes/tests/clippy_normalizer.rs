@@ -228,3 +228,30 @@ fn clippy_normalizer_does_not_repeat_a_code_already_in_the_message() {
     assert_eq!(result.finding_count(), 1);
     assert_eq!(result.findings()[0].message(), "lint unknown_lints fired");
 }
+
+fn one_message(message: &str, level: &str, spans: &str) -> usize {
+    let line = format!(
+        r#"{{"reason":"compiler-message","message":{{"message":"{message}","level":{level},"spans":{spans}}}}}"#
+    );
+    let result = titania_lanes::clippy_normalizer::normalize_clippy_jsonl(&line);
+    result.findings().iter().filter(|finding| finding.rule().as_str() == "RUSTC_ERROR").count()
+}
+
+#[test]
+fn clippy_normalizer_reports_compiler_crashes_and_unknown_levels() {
+    assert_eq!(one_message("no entry found", r#""error: internal compiler error""#, "[]"), 1);
+    assert_eq!(one_message("odd", r#""bug""#, "[]"), 1);
+    assert_eq!(one_message("odd", "null", "[]"), 1);
+    for level in [r#""note""#, r#""help""#, r#""failure-note""#, r#""warning""#] {
+        assert_eq!(one_message("For more information", level, "[]"), 0, "{level}");
+    }
+}
+
+#[test]
+fn clippy_normalizer_keeps_real_errors_that_quote_a_cargo_summary() {
+    let span = r#"[{"is_primary":true,"file_name":"src/lib.rs","line_start":1}]"#;
+    let level = r#""error""#;
+    assert_eq!(one_message("could not compile `x`", level, "[]"), 0);
+    assert_eq!(one_message("could not compile `x`", level, span), 1);
+    assert_eq!(one_message("macro could not compile", level, "[]"), 1);
+}

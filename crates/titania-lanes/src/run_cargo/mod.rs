@@ -52,6 +52,7 @@ pub(super) enum RunCargoError {
     ToolVersion(String),
     Policy(String),
     Rule(String),
+    Manifests(String),
 }
 
 pub(super) const fn args_for_lane(lane: CargoLane) -> &'static [&'static str] {

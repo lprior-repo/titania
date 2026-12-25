@@ -123,8 +123,8 @@ impl NormalizerState {
 
     fn feed_json(mut self, line: &str) -> Self {
         match serde_json::from_str::<Value>(line) {
-            Ok(value) => self.record_value(&value),
-            Err(_) => self.record_unparsed(line),
+            Ok(value) if is_known_record(&value) => self.record_value(&value),
+            Ok(_) | Err(_) => self.record_unparsed(line),
         }
         self
     }
@@ -183,8 +183,16 @@ fn diagnostic_fields(value: &Value) -> Option<&Value> {
         .and_then(|()| value.get("fields"))
 }
 
+fn is_known_record(value: &Value) -> bool {
+    match value.get("type").and_then(Value::as_str) {
+        Some("diagnostic") => value.get("fields").is_some_and(Value::is_object),
+        Some("summary" | "log") => true,
+        _other => false,
+    }
+}
+
 fn reportable_severity(fields: &Value) -> bool {
-    matches!(fields.get("severity").and_then(Value::as_str), Some("warning" | "error"))
+    !matches!(fields.get("severity").and_then(Value::as_str), Some("note" | "help"))
 }
 
 fn is_warning(fields: &Value) -> bool {
