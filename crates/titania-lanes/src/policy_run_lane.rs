@@ -8,9 +8,16 @@ use thiserror::Error;
 
 use titania_core::{ManifestStatus, TargetProject, classify_manifest};
 
+use titania_policy::Exception;
+
 use crate::{
-    LaneReport, RuleIdError,
-    policy_scan::{exceptions::load_exceptions, scan_policy_inputs_with_exceptions},
+    Finding, LaneReport, RuleIdError, SourceWalkError,
+    change_scan::{self, ChangeScanError, Trust},
+    collect_rust_sources,
+    policy_scan::{
+        exceptions::{finding_is_excepted, load_exceptions},
+        scan_policy_inputs_with_exceptions,
+    },
 };
 
 const MANIFEST_NAME: &str = "Cargo.toml";
@@ -29,7 +36,18 @@ pub(super) fn run(target: &TargetProject) -> Result<LaneReport, PolicyRunError> 
         &crate::policy_scan::env_vars::real_env,
         &mut report,
     )?;
+    let mut changes = LaneReport::new();
+    let files = [collect_rust_sources(root)?, manifests].concat();
+    change_scan::scan(target, &files, &Trust::from_env(), &mut changes)?;
+    report.extend_finding(
+        changes.findings().iter().filter(|finding| !excepted(finding, &exceptions)).cloned(),
+    );
     Ok(report)
+}
+
+fn excepted(finding: &Finding, exceptions: &[Exception]) -> bool {
+    finding.rule().as_str() != titania_integrity::Rule::ProtectedFile.id()
+        && finding_is_excepted(finding, exceptions)
 }
 
 pub(super) fn policy_date(_target: &TargetProject) -> Result<String, PolicyRunError> {
@@ -119,6 +137,10 @@ pub(super) enum PolicyRunError {
     },
     #[error("rule id configuration error: {0}")]
     RuleId(#[from] RuleIdError),
+    #[error("change review failed: {0}")]
+    Change(#[from] ChangeScanError),
+    #[error(transparent)]
+    Sources(#[from] SourceWalkError),
 }
 
 fn belongs_to_target_workspace(parent: &Path, root: &Path, path: &Path) -> bool {

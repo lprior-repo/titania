@@ -936,6 +936,7 @@ dependencies = [
  "tempfile",
  "thiserror",
  "titania-core",
+ "titania-integrity",
  "titania-policy",
  "toml_edit",
  "wait-timeout",

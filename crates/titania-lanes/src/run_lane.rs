@@ -95,6 +95,24 @@ pub fn execute_lane(lane: Lane) -> LaneExecution {
     }
 }
 
+#[must_use]
+pub fn lane_outcome(lane: Lane) -> LaneOutcome {
+    let result = match run_cargo_lane::run(lane) {
+        run_cargo_lane::CargoRun::Complete(outcome) => Ok(outcome),
+        run_cargo_lane::CargoRun::Error { message, .. } => Err(message),
+        run_cargo_lane::CargoRun::Unsupported => current_target_project()
+            .map_err(RunLaneError::from)
+            .and_then(|target| non_cargo_outcome(&target, lane))
+            .map_err(|error| error.to_string()),
+    };
+    match result {
+        Ok(outcome) => outcome,
+        Err(reason) => LaneOutcome::Failed {
+            failure: LaneFailure::Infra { tool: String::from("titania-check"), reason },
+        },
+    }
+}
+
 fn execute_lane_checked(lane: Lane) -> Result<LaneExecution, RunLaneError> {
     match run_cargo_lane::run(lane) {
         run_cargo_lane::CargoRun::Complete(outcome) => execute_cargo_lane(lane, &outcome),
