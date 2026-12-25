@@ -34,6 +34,13 @@ pub(crate) struct ReportJson {
     status: ReportStatus,
 }
 
+fn document(json: &str) -> Option<serde_json::Value> {
+    let Ok(parsed) = serde_json::from_str(json) else {
+        return None;
+    };
+    Some(parsed)
+}
+
 fn covers_scope(entries: &[serde_json::Value], scope: GateScope) -> bool {
     let ran = entries.iter().map(|entry| entry.get("lane").and_then(serde_json::Value::as_str));
     ran.eq(scope.lanes().iter().map(|lane| Some(lane.name())))
@@ -46,9 +53,7 @@ impl ReportJson {
         status: ReportStatus,
         scope: GateScope,
     ) -> Option<Self> {
-        let Ok(parsed) = serde_json::from_str::<serde_json::Value>(&json) else {
-            return None;
-        };
+        let parsed = document(&json)?;
         let variant = parsed.get("variant")?.as_str()?;
         let ran = parsed.get("per_lane").and_then(serde_json::Value::as_array);
         let complete = ran.is_some_and(|entries| covers_scope(entries, scope));
