@@ -137,6 +137,7 @@ pub fn add_days_iso(iso: &str, days: u32) -> Option<String> {
 
 #[must_use]
 pub fn parse_iso_days(iso: &str) -> Option<i64> {
+    iso.bytes().all(|byte| byte == b'-' || byte.is_ascii_digit()).then_some(())?;
     let (year_str, rest) = iso.split_once('-')?;
     let (month_str, day_str) = rest.split_once('-')?;
     if year_str.len() != 4 || month_str.len() != 2 || day_str.len() != 2 {

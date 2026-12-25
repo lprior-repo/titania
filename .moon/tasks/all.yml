@@ -18,8 +18,7 @@
 
 fileGroups:
   sources:
-    - 'crates/**/*.rs'
-    - 'crates/**/Cargo.toml'
+    - 'crates/**/*'
     - 'titania/template/**'
     - 'Cargo.toml'
     - 'Cargo.lock'
@@ -27,6 +26,7 @@ fileGroups:
     - 'rust-toolchain.toml'
     - 'rustfmt.toml'
     - '.titania/profiles/**'
+    - '.titania/production-proof.lock'
   tests:
     - 'crates/**/tests/**/*.rs'
     - 'crates/**/*_test.rs'
@@ -105,6 +105,7 @@ tasks:
     deps: ['~:fetch-locked']
     toolchains: [rust]
     options:
+      cache: false
       runInCI: true
     inputs:
       - '@group(sources)'
@@ -276,6 +277,7 @@ tasks:
     command: 'cargo run --frozen --quiet -p titania-check -- run-lane ast-grep'
     deps: ['~:fetch-locked']
     options:
+      cache: false
       runInCI: true
     inputs:
       - '@globs(sources)'
@@ -290,6 +292,7 @@ tasks:
     deps: ['~:fetch-locked']
     toolchains: [rust]
     options:
+      cache: false
       runInCI: true
     inputs:
       - '@globs(sources)'
@@ -342,6 +345,7 @@ tasks:
     deps: ['~:titania-compile']
     toolchains: [rust]
     options:
+      cache: false
       runInCI: true
     inputs:
       - '@globs(sources)'
@@ -382,12 +386,14 @@ tasks:
     command: 'cargo run --frozen --quiet -p titania-check -- aggregate --scope edit'
     deps: ['~:titania-fmt', '~:titania-compile', '~:titania-clippy', '~:titania-ast-grep', '~:titania-dylint', '~:titania-panic-scan', '~:titania-policy-scan']
     options:
+      cache: false
       runInCI: true
 
   gate-prepush:
     command: 'cargo run --frozen --quiet -p titania-check -- aggregate --scope prepush'
     deps: ['~:gate-edit', '~:titania-test', '~:titania-deny']
     options:
+      cache: false
       runInCI: true
 
   gate-release:

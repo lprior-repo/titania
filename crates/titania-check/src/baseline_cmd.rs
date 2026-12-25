@@ -1,4 +1,4 @@
-use std::{fs, path::Path};
+use std::path::Path;
 
 use serde_json::Value;
 use titania_core::ReportKind;
@@ -96,17 +96,7 @@ fn emit_baseline(baseline: &BaselineFile, out: Option<&Path>) -> CliDisposition 
 
 fn emit_or_write(rendered: String, out: Option<&Path>, exit_code: u8) -> CliDisposition {
     if let Some(path) = out {
-        return write_to_path(path, &rendered, exit_code);
+        return filter_cmd::write_output_file(path, &rendered, exit_code);
     }
     CliDisposition::report(rendered, exit_code)
-}
-
-fn write_to_path(path: &Path, content: &str, exit_code: u8) -> CliDisposition {
-    if let Err(error) = fs::write(path, content) {
-        return CliDisposition::internal_error(format!(
-            "InternalError: cannot write output to {}: {error}",
-            path.display()
-        ));
-    }
-    CliDisposition::silent(exit_code)
 }

@@ -36,6 +36,9 @@ pub(crate) fn run(root: &Path, options: &InitExceptionOptions) -> CliDisposition
 
 fn append_exception_file(root: &Path, toml: &str, today: &str) -> CliDisposition {
     let path = profile_paths::exceptions_file(root);
+    if let Err(error) = profile_paths::ensure_inside(root, &path) {
+        return cannot_write(&path, &error);
+    }
     if let Some(parent) = path.parent()
         && let Err(error) = fs::create_dir_all(parent)
     {
@@ -44,8 +47,9 @@ fn append_exception_file(root: &Path, toml: &str, today: &str) -> CliDisposition
             parent.display()
         ));
     }
-    let existing = match read_existing(&path) {
-        Ok(text) => text,
+    let existing = match profile_paths::read_optional(&path) {
+        Ok(Some(text)) => text,
+        Ok(None) => String::new(),
         Err(error) => {
             return CliDisposition::internal_error(format!(
                 "InternalError: cannot read {}: {error}",
@@ -60,18 +64,14 @@ fn append_exception_file(root: &Path, toml: &str, today: &str) -> CliDisposition
         }
     };
     if let Err(error) = atomic_file::write_atomically(&path, &combined) {
-        return CliDisposition::internal_error(format!(
-            "InternalError: cannot write {}: {error}",
-            path.display()
-        ));
+        return cannot_write(&path, &error);
     }
     CliDisposition::report(format!("Appended exception entry to {}", path.display()), EXIT_PASS)
 }
 
-fn read_existing(path: &Path) -> Result<String, io::Error> {
-    match fs::read_to_string(path) {
-        Ok(content) => Ok(content),
-        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(String::new()),
-        Err(error) => Err(error),
-    }
+fn cannot_write(path: &Path, error: &io::Error) -> CliDisposition {
+    CliDisposition::internal_error(format!(
+        "InternalError: cannot write {}: {error}",
+        path.display()
+    ))
 }

@@ -1,12 +1,13 @@
 use std::{
     collections::BTreeMap,
-    io::Read,
+    io,
     path::{Path, PathBuf},
-    process::{Child, Command, ExitStatus, Stdio},
+    process::{Command, Stdio},
     sync::OnceLock,
     time::Duration,
 };
 
+use camino::Utf8Path;
 use serde::Deserialize;
 use thiserror::Error;
 use titania_core::{
@@ -14,7 +15,12 @@ use titania_core::{
     LaneOutcome, Location, OutcomeError, ProcessTermination, RepairHint, RuleId, RuleIdError,
     SkipReason, TargetProject, ToolKind,
 };
-use wait_timeout::ChildExt;
+
+use super::{
+    run_lane_mutants::{self, run_argv},
+    run_lane_sources::collect_rust_inventory,
+};
+use crate::{CommandOutput, LaneError, pipe_capture::read_bounded_utf8};
 
 pub(super) const PER_PACKAGE_TIMEOUT_SECS: u64 = 600;
 
@@ -25,6 +31,8 @@ const KANI_TOOL: &str = "cargo-kani";
 const MIN_KANI_VERSION: (u64, u64, u64) = (0, 50, 0);
 
 const CGROUP_MEMORY_MAX: &str = "24G";
+
+const UNLISTED_CRATE: &str = "titania-dylint";
 
 const FALLBACK_RULE_PASS: &str = "PROOF_KANI_PASS";
 const FALLBACK_RULE_FAIL: &str = "PROOF_KANI_FAIL";
@@ -104,29 +112,6 @@ pub(super) enum KaniRunError {
         #[source]
         source: std::io::Error,
     },
-    #[error("kill failed for timed-out {program}: {source}")]
-    Kill {
-        program: String,
-        #[source]
-        source: std::io::Error,
-    },
-    #[error("wait failed for killed {program}: {source}")]
-    WaitReap {
-        program: String,
-        #[source]
-        source: std::io::Error,
-    },
-    #[error("captured {program} {stream} pipe exceeded byte cap of {limit}")]
-    PipeCapExceeded { program: String, stream: &'static str, limit: usize },
-    #[error("failed to read {program} {stream} pipe: {source}")]
-    PipeRead {
-        program: String,
-        stream: &'static str,
-        #[source]
-        source: std::io::Error,
-    },
-    #[error("captured {program} {stream} pipe was not valid UTF-8")]
-    PipeNonUtf8 { program: String, stream: &'static str },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Error)]
@@ -172,6 +157,10 @@ enum HarnessVerdict {
     Unknown,
 }
 
+const fn worse_verdict(seen: HarnessVerdict, later: HarnessVerdict) -> HarnessVerdict {
+    if matches!(seen, HarnessVerdict::Successful) { later } else { seen }
+}
+
 #[derive(Debug, Default)]
 struct HarnessVerdictMap {
     verdicts: BTreeMap<String, HarnessVerdict>,
@@ -180,6 +169,14 @@ struct HarnessVerdictMap {
 impl HarnessVerdictMap {
     fn from_stdout(stdout: &str) -> Self {
         build_verdict_map(stdout)
+    }
+
+    fn record(&mut self, name: String, verdict: HarnessVerdict) {
+        let _ = self
+            .verdicts
+            .entry(name)
+            .and_modify(|seen| *seen = worse_verdict(*seen, verdict))
+            .or_insert(verdict);
     }
 
     fn verdict_for(&self, full_name: &str) -> HarnessVerdict {
@@ -201,7 +198,7 @@ fn build_verdict_map(stdout: &str) -> HarnessVerdictMap {
 fn absorb_verdict_line(map: &mut HarnessVerdictMap, current: &mut Option<String>, line: &str) {
     let _ = checking_harness_name(line).map(|name| *current = Some(name.to_owned()));
     let _ = verdict_from_line(line)
-        .and_then(|verdict| current.take().map(|name| map.verdicts.insert(name, verdict)));
+        .and_then(|verdict| current.take().map(|name| map.record(name, verdict)));
 }
 
 fn checking_harness_name(line: &str) -> Option<&str> {
@@ -243,27 +240,6 @@ impl PackageRun {
     }
 }
 
-fn drain_pipe<R: Read>(
-    program: &str,
-    stream: &'static str,
-    pipe: Option<R>,
-) -> Result<String, KaniRunError> {
-    let Some(pipe) = pipe else {
-        return Ok(String::new());
-    };
-    crate::pipe_capture::read_bounded_utf8(pipe, PIPE_BYTE_CAP).map_err(|error| match error {
-        crate::pipe_capture::PipeDrainError::Io(source) => {
-            KaniRunError::PipeRead { program: program.to_owned(), stream, source }
-        }
-        crate::pipe_capture::PipeDrainError::LimitExceeded { limit } => {
-            KaniRunError::PipeCapExceeded { program: program.to_owned(), stream, limit }
-        }
-        crate::pipe_capture::PipeDrainError::InvalidUtf8 => {
-            KaniRunError::PipeNonUtf8 { program: program.to_owned(), stream }
-        }
-    })
-}
-
 pub(super) fn outcome(target: &TargetProject) -> Result<LaneOutcome, KaniLaneError> {
     let workspace_root = target.as_std_path();
     let version_probe = cargo_kani_supported()?;
@@ -288,23 +264,39 @@ pub(super) fn outcome(target: &TargetProject) -> Result<LaneOutcome, KaniLaneErr
     let cgroup_available = probe_systemd_run();
     let mut findings: Vec<Finding> = Vec::new();
     let mut worst_run: Option<PackageRun> = None;
+    let mut verified = false;
     groups.iter().try_for_each(|(package, harnesses)| {
-        let run = run_package(workspace_root, package, cgroup_available)
-            .map_err(KaniLaneError::Package)?;
+        let run = run_package(target, package, cgroup_available).map_err(KaniLaneError::Package)?;
         update_worst_exit(&mut state, &run);
         replace_if_worst(&mut worst_run, &run);
         let verdicts = HarnessVerdictMap::from_stdout(&run.stdout);
+        verified = verified || any_verified(harnesses, &verdicts);
         let package_findings = findings_for_package(harnesses, &verdicts, &run)?;
         findings.extend(package_findings);
         Ok::<(), KaniLaneError>(())
     })?;
-    if findings.iter().any(Finding::is_reject) {
+    settle(findings, verified, &state, worst_run)
+}
+
+fn any_verified(harnesses: &[KaniHarness], verdicts: &HarnessVerdictMap) -> bool {
+    harnesses
+        .iter()
+        .any(|harness| verdicts.verdict_for(&harness.full_name) == HarnessVerdict::Successful)
+}
+
+fn settle(
+    findings: Vec<Finding>,
+    verified: bool,
+    state: &LaneRunState,
+    worst_run: Option<PackageRun>,
+) -> Result<LaneOutcome, KaniLaneError> {
+    if !verified || findings.iter().any(Finding::is_reject) {
         return Ok(LaneOutcome::Findings { findings: findings.into_boxed_slice() });
     }
     let Some(worst) = worst_run else {
         return Err(KaniLaneError::Outcome(OutcomeError::NonZeroExit));
     };
-    build_clean_outcome(&state, &worst).map_err(KaniLaneError::Outcome)
+    build_clean_outcome(state, &worst).map_err(KaniLaneError::Outcome)
 }
 
 fn update_worst_exit(state: &mut LaneRunState, run: &PackageRun) {
@@ -364,8 +356,18 @@ fn build_no_harness_outcome(state: &LaneRunState) -> Result<LaneOutcome, Outcome
 }
 
 fn is_subcommand_missing(error: &KaniInventoryError) -> bool {
-    let text = error.to_string();
-    text.contains("no such subcommand") || text.contains("not found")
+    match error {
+        KaniInventoryError::ListCommand { source, .. } => source.kind() == io::ErrorKind::NotFound,
+        KaniInventoryError::ListCommandExit { stderr, .. } => names_missing_subcommand(stderr),
+        _ => false,
+    }
+}
+
+fn names_missing_subcommand(stderr: &str) -> bool {
+    stderr.lines().next().is_some_and(|line| {
+        let message = line.strip_prefix("error: ").map_or(line, |rest| rest);
+        message.starts_with("no such subcommand") || message.starts_with("no such command")
+    })
 }
 
 fn findings_for_package(
@@ -505,7 +507,7 @@ fn build_clean_outcome(
         command,
         state.tool_version.clone(),
         exit_status,
-        Digest::from_bytes(state.tool_version.as_bytes()),
+        Digest::from_bytes(worst.stdout.as_bytes()),
     )?;
     if !worst.is_successful() {
         return Err(OutcomeError::NonZeroExit);
@@ -609,7 +611,7 @@ fn current_kani_version() -> String {
 
 fn probe_systemd_run() -> bool {
     static AVAILABLE: OnceLock<bool> = OnceLock::new();
-    *AVAILABLE.get_or_init(detect_systemd_run)
+    *AVAILABLE.get_or_init(|| detect_systemd_run() && run_lane_mutants::probe_systemd_run())
 }
 
 fn detect_systemd_run() -> bool {
@@ -678,130 +680,38 @@ fn parse_version_part<'a>(
 }
 
 fn run_package(
-    workspace_root: &Path,
+    target: &TargetProject,
     package: &str,
     cgroup_available: bool,
 ) -> Result<PackageRun, KaniRunError> {
-    let cmd = if cgroup_available {
-        build_cgroup_command(workspace_root, package)
-    } else {
-        build_bare_command(workspace_root, package)
-    };
-    let mut spawned = spawn_compiled(&cmd)?;
-    let timeout = Duration::from_secs(PER_PACKAGE_TIMEOUT_SECS);
-    let inner = run_child_with_timeout(&mut spawned, timeout, &cmd.executable)?;
-    Ok(PackageRun {
-        exit_code: inner.exit_code,
-        timed_out: inner.timed_out,
-        stdout: inner.stdout,
-        cmd: PackageCmd { executable: cmd.executable, argv: cmd.argv },
-        teardown_errors: Vec::new(),
-    })
+    let cmd =
+        if cgroup_available { build_cgroup_command(package) } else { build_bare_command(package) };
+    let result = run_argv(target, &cmd.argv, Duration::from_secs(PER_PACKAGE_TIMEOUT_SECS));
+    package_run(cmd, result)
 }
 
-fn spawn_pipe_drainer<R: Read + Send + 'static>(
-    program: String,
-    stream: &'static str,
-    pipe: Option<R>,
-) -> std::thread::JoinHandle<Result<String, KaniRunError>> {
-    std::thread::spawn(move || drain_pipe(&program, stream, pipe))
-}
-
-fn join_pipe_drainer(
-    handle: std::thread::JoinHandle<Result<String, KaniRunError>>,
-    program: &str,
-    stream: &'static str,
-) -> Result<String, KaniRunError> {
-    let Ok(result) = handle.join() else {
-        return Err(KaniRunError::PipeRead {
-            program: program.to_owned(),
-            stream,
-            source: std::io::Error::other("pipe reader thread panicked"),
-        });
-    };
-    result
-}
-
-fn run_child_with_timeout(
-    child: &mut Child,
-    timeout: Duration,
-    program: &str,
+fn package_run(
+    cmd: PackageCmd,
+    result: Result<CommandOutput, LaneError>,
 ) -> Result<PackageRun, KaniRunError> {
-    let stdout_handle = spawn_pipe_drainer(program.to_owned(), "stdout", child.stdout.take());
-    let stderr_handle = spawn_pipe_drainer(program.to_owned(), "stderr", child.stderr.take());
-    match child.wait_timeout(timeout) {
-        Ok(Some(status)) => complete_child(stdout_handle, stderr_handle, status, program),
-        Ok(None) => {
-            let result = terminate_timed_out_child(child, program);
-            drop(stdout_handle.join());
-            drop(stderr_handle.join());
-            result
-        }
-        Err(source) => {
-            drop(child.kill());
-            drop(child.wait());
-            drop(stdout_handle.join());
-            drop(stderr_handle.join());
-            Err(KaniRunError::WaitTimeout { program: program.to_owned(), source })
-        }
+    let captured = result
+        .and_then(|output| Ok((output.status().code(), false, output.stdout_str()?.to_owned())));
+    let (exit_code, timed_out, stdout) = match captured {
+        Ok(captured) => captured,
+        Err(LaneError::Timeout { .. }) => (None, true, String::new()),
+        Err(error) => return Err(run_error(cmd.executable, error)),
+    };
+    Ok(PackageRun { exit_code, timed_out, stdout, cmd, teardown_errors: Vec::new() })
+}
+
+fn run_error(program: String, error: LaneError) -> KaniRunError {
+    match error {
+        LaneError::Io { source, .. } => KaniRunError::Spawn { program, source },
+        other => KaniRunError::WaitTimeout { program, source: io::Error::other(other) },
     }
 }
 
-fn complete_child(
-    stdout_handle: std::thread::JoinHandle<Result<String, KaniRunError>>,
-    stderr_handle: std::thread::JoinHandle<Result<String, KaniRunError>>,
-    status: ExitStatus,
-    program: &str,
-) -> Result<PackageRun, KaniRunError> {
-    let stdout = join_pipe_drainer(stdout_handle, program, "stdout")?;
-    let stderr = join_pipe_drainer(stderr_handle, program, "stderr")?;
-    let mut combined = stdout;
-    combined.push('\n');
-    combined.push_str(&stderr);
-    Ok(PackageRun {
-        exit_code: status.code(),
-        timed_out: false,
-        stdout: combined,
-        cmd: PackageCmd { executable: program.to_owned(), argv: Box::new([]) },
-        teardown_errors: Vec::new(),
-    })
-}
-
-fn terminate_timed_out_child(child: &mut Child, program: &str) -> Result<PackageRun, KaniRunError> {
-    if let Err(source) = child.kill() {
-        return Err(KaniRunError::Kill { program: program.to_owned(), source });
-    }
-    if let Err(source) = child.wait() {
-        return Err(KaniRunError::WaitReap { program: program.to_owned(), source });
-    }
-    Ok(PackageRun {
-        exit_code: None,
-        timed_out: true,
-        stdout: String::new(),
-        cmd: PackageCmd { executable: program.to_owned(), argv: Box::new([]) },
-        teardown_errors: Vec::new(),
-    })
-}
-
-struct CompiledCommand {
-    executable: String,
-    argv: Box<[String]>,
-    working_dir: PathBuf,
-}
-
-fn spawn_compiled(cmd: &CompiledCommand) -> Result<Child, KaniRunError> {
-    let mut builder = Command::new(&cmd.executable);
-    let _ = builder.args(cmd.argv.iter().skip(1).cloned());
-    let _ = builder.current_dir(&cmd.working_dir);
-    let _ = builder.stdin(Stdio::null());
-    let _ = builder.stdout(Stdio::piped());
-    let _ = builder.stderr(Stdio::piped());
-    builder
-        .spawn()
-        .map_err(|source| KaniRunError::Spawn { program: cmd.executable.clone(), source })
-}
-
-fn build_cgroup_command(workspace_root: &Path, package: &str) -> CompiledCommand {
+fn build_cgroup_command(package: &str) -> PackageCmd {
     let argv: Box<[String]> = Vec::from([
         String::from("systemd-run"),
         String::from("--user"),
@@ -819,14 +729,10 @@ fn build_cgroup_command(workspace_root: &Path, package: &str) -> CompiledCommand
         String::from("regular"),
     ])
     .into_boxed_slice();
-    CompiledCommand {
-        executable: String::from("systemd-run"),
-        argv,
-        working_dir: workspace_root.to_path_buf(),
-    }
+    PackageCmd { executable: String::from("systemd-run"), argv }
 }
 
-fn build_bare_command(workspace_root: &Path, package: &str) -> CompiledCommand {
+fn build_bare_command(package: &str) -> PackageCmd {
     let argv: Box<[String]> = Vec::from([
         String::from("cargo"),
         String::from("kani"),
@@ -836,45 +742,61 @@ fn build_bare_command(workspace_root: &Path, package: &str) -> CompiledCommand {
         String::from("regular"),
     ])
     .into_boxed_slice();
-    CompiledCommand {
-        executable: String::from("cargo"),
-        argv,
-        working_dir: workspace_root.to_path_buf(),
-    }
-}
-
-#[derive(Default)]
-struct InventoryAggregate {
-    harnesses: Vec<KaniHarness>,
-    any_listed: bool,
-    errors: Vec<String>,
+    PackageCmd { executable: String::from("cargo"), argv }
 }
 
 fn list_kani_harnesses(
     workspace_root: &Path,
     state: &mut LaneRunState,
 ) -> Result<Vec<KaniHarness>, KaniInventoryError> {
-    let crates_dir = workspace_root.join("crates");
-    if !crates_dir.exists() {
+    workspace_packages(workspace_root)?.iter().try_fold(
+        Vec::new(),
+        |mut all: Vec<KaniHarness>, (crate_dir, package)| {
+            all.append(&mut list_kani_for_crate(crate_dir, package, state)?);
+            Ok(all)
+        },
+    )
+}
+
+fn workspace_packages(root: &Path) -> Result<BTreeMap<PathBuf, String>, KaniInventoryError> {
+    let crates_dir = root.join("crates");
+    let mut packages = member_packages(root)?;
+    if crates_dir.exists() {
+        let entries = std::fs::read_dir(&crates_dir)
+            .and_then(Iterator::collect::<io::Result<Vec<_>>>)
+            .map_err(|source| crates_read_error(&crates_dir, source))?;
+        packages.extend(entries.iter().filter_map(crate_entry));
+    }
+    if packages.is_empty() {
         return Err(KaniInventoryError::NoCratesDir(crates_dir.display().to_string()));
     }
-    let entries = std::fs::read_dir(&crates_dir).map_err(|source| {
-        KaniInventoryError::CratesDirRead { path: crates_dir.display().to_string(), source }
-    })?;
-    let crate_dirs: Vec<(PathBuf, String)> =
-        entries.flatten().filter_map(|entry| crate_entry(&entry)).collect();
-    let aggregate =
-        crate_dirs.iter().fold(InventoryAggregate::default(), |mut aggregate, (path, pkg)| {
-            accumulate_inventory(&mut aggregate, pkg, list_kani_for_crate(path, pkg, state));
-            aggregate
-        });
-    if let Some(first_error) = aggregate.errors.first() {
-        return Err(KaniInventoryError::NoCratesDir(first_error.clone()));
-    }
-    if !aggregate.any_listed && aggregate.harnesses.is_empty() {
-        return Err(KaniInventoryError::NoCratesDir(crates_dir.display().to_string()));
-    }
-    Ok(aggregate.harnesses)
+    Ok(packages)
+}
+
+fn member_packages(root: &Path) -> Result<BTreeMap<PathBuf, String>, KaniInventoryError> {
+    let inventory = collect_rust_inventory(root)
+        .map_err(|error| crates_read_error(root, io::Error::other(error)))?;
+    Ok(inventory
+        .crate_roots
+        .iter()
+        .filter(|relative| !relative.ends_with(UNLISTED_CRATE))
+        .map(|relative| root.join(relative))
+        .filter_map(|path| package_name(&path).map(|name| (path, name)))
+        .collect())
+}
+
+fn crates_read_error(path: &Path, source: io::Error) -> KaniInventoryError {
+    KaniInventoryError::CratesDirRead { path: path.display().to_string(), source }
+}
+
+fn package_name(crate_dir: &Path) -> Option<String> {
+    let Ok(text) = std::fs::read_to_string(crate_dir.join("Cargo.toml")) else {
+        return None;
+    };
+    let Ok(document) = text.parse::<toml_edit::DocumentMut>() else {
+        return None;
+    };
+    document.get("package")?.get("name")?.as_str().map(str::to_owned)
 }
 
 fn crate_entry(entry: &std::fs::DirEntry) -> Option<(PathBuf, String)> {
@@ -885,29 +807,12 @@ fn crate_entry(entry: &std::fs::DirEntry) -> Option<(PathBuf, String)> {
     if !path.join("Cargo.toml").exists() {
         return None;
     }
-    let pkg = entry.file_name().to_string_lossy().into_owned();
-    if pkg == "titania-dylint" {
+    let directory = entry.file_name().to_string_lossy().into_owned();
+    if directory == UNLISTED_CRATE {
         return None;
     }
-    Some((path, pkg))
-}
-
-fn accumulate_inventory(
-    aggregate: &mut InventoryAggregate,
-    pkg: &str,
-    result: Result<Vec<KaniHarness>, KaniInventoryError>,
-) {
-    match result {
-        Ok(mut harnesses) => {
-            mark_listed(aggregate, &harnesses);
-            aggregate.harnesses.append(&mut harnesses);
-        }
-        Err(error) => aggregate.errors.push(format!("{pkg}: {error}")),
-    }
-}
-
-const fn mark_listed(aggregate: &mut InventoryAggregate, _harnesses: &[KaniHarness]) {
-    aggregate.any_listed = true;
+    let package = package_name(&path).map_or(directory, |name| name);
+    Some((path, package))
 }
 
 fn list_kani_for_crate(
@@ -920,40 +825,50 @@ fn list_kani_for_crate(
         path: artifact.display().to_string(),
         source,
     })?;
-    let output = Command::new("cargo")
-        .current_dir(crate_dir)
-        .arg("kani")
-        .arg("list")
-        .arg("--format")
-        .arg("json")
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .output()
-        .map_err(|source| KaniInventoryError::ListCommand {
-            crate_name: package.to_owned(),
-            source,
-        })?;
-    let stderr_text = String::from_utf8_lossy(&output.stderr).into_owned();
+    let output = run_kani_list(crate_dir).map_err(|source| KaniInventoryError::ListCommand {
+        crate_name: package.to_owned(),
+        source,
+    })?;
+    let stderr_text = String::from_utf8_lossy(output.stderr()).into_owned();
     let stderr: Box<str> = stderr_text.into_boxed_str();
-    let code = output.status.code();
+    let code = output.status().code();
     if let Some(reported) = code {
         state.worst_exit_code = state.worst_exit_code.max(reported);
     }
-    if !output.status.success() {
+    if !output.success() {
         return Err(KaniInventoryError::ListCommandExit {
             crate_name: package.to_owned(),
             code,
             stderr,
         });
     }
-    let contents = std::fs::read_to_string(&artifact).map_err(|source| {
+    let contents = take_list_artifact(&artifact).map_err(|source| {
         KaniInventoryError::ArtifactRead { path: artifact.display().to_string(), source }
     })?;
     parse_kani_list(package, &contents).map_err(|source| KaniInventoryError::ArtifactParse {
         path: artifact.display().to_string(),
         source,
     })
+}
+
+fn run_kani_list(crate_dir: &Path) -> io::Result<CommandOutput> {
+    let crate_target = Utf8Path::from_path(crate_dir)
+        .ok_or_else(|| io::Error::other("crate path is not UTF-8"))
+        .and_then(|path| TargetProject::try_from_path_string(path).map_err(io::Error::other))?;
+    let argv = ["cargo", "kani", "list", "--format", "json"].map(String::from);
+    run_argv(&crate_target, &argv, Duration::from_secs(PER_PACKAGE_TIMEOUT_SECS)).map_err(|error| {
+        match error {
+            LaneError::Io { source, .. } => source,
+            other => io::Error::other(other),
+        }
+    })
+}
+
+fn take_list_artifact(artifact: &Path) -> io::Result<String> {
+    let contents = std::fs::File::open(artifact)
+        .and_then(|file| read_bounded_utf8(file, PIPE_BYTE_CAP).map_err(io::Error::other))?;
+    cleanup_list_artifact(artifact)?;
+    Ok(contents)
 }
 
 fn cleanup_list_artifact(artifact: &Path) -> Result<(), std::io::Error> {
@@ -966,9 +881,9 @@ fn cleanup_list_artifact(artifact: &Path) -> Result<(), std::io::Error> {
 
 #[derive(Deserialize)]
 struct KaniListFile {
-    #[serde(default, rename = "standard-harnesses")]
+    #[serde(rename = "standard-harnesses")]
     standard_harnesses: std::collections::BTreeMap<String, Vec<String>>,
-    #[serde(default, rename = "contract-harnesses")]
+    #[serde(rename = "contract-harnesses")]
     contract_harnesses: std::collections::BTreeMap<String, Vec<String>>,
 }
 
@@ -1540,5 +1455,158 @@ mod size_tests {
     fn assert_kani_lane_error_under_threshold() {
         assert!(std::mem::size_of::<super::KaniLaneError>() < 64);
         assert!(std::mem::size_of::<super::KaniInventoryError>() < 64);
+    }
+}
+
+#[cfg(test)]
+mod fail_closed_tests {
+    use super::{
+        Digest, Duration, HarnessVerdict, HarnessVerdictMap, KaniHarness, KaniInventoryError,
+        KaniRunError, LaneOutcome, LaneRunState, PackageCmd, PackageRun, any_verified,
+        canonical_harness_id, findings_for_package, io, is_subcommand_missing, package_run,
+        parse_kani_list, run_argv, settle, take_list_artifact, workspace_packages,
+    };
+
+    const HARNESS: &str = "kani::sample";
+
+    fn verdict_line(verdict: &str) -> String {
+        format!("Checking harness {HARNESS}...\nVERIFICATION:- {verdict}\n")
+    }
+
+    fn harness() -> KaniHarness {
+        KaniHarness {
+            package: String::from("sample"),
+            full_name: String::from(HARNESS),
+            canonical_id: canonical_harness_id(HARNESS),
+        }
+    }
+
+    fn workspace(manifests: &[(&str, &str)]) -> tempfile::TempDir {
+        let root = tempfile::tempdir().expect("tempdir");
+        for (path, text) in manifests {
+            let dir = root.path().join(path);
+            std::fs::create_dir_all(&dir).expect("crate dir");
+            std::fs::write(dir.join("Cargo.toml"), text).expect("manifest");
+        }
+        root
+    }
+
+    fn run_script(script: &str) -> Result<PackageRun, KaniRunError> {
+        let root = workspace(&[("", "[workspace]\n")]);
+        let target = crate::discover::try_from_path(root.path()).expect("target");
+        let argv = ["sh", "-c", script].map(String::from);
+        let result = run_argv(&target, &argv, Duration::from_millis(500));
+        let cmd = PackageCmd { executable: String::from("sh"), argv: Box::new(argv) };
+        package_run(cmd, result)
+    }
+
+    fn settled(verdict: &str) -> LaneOutcome {
+        let mut run = run_script("true").expect("shell runs");
+        run.stdout = verdict_line(verdict);
+        let harnesses = [harness()];
+        let verdicts = HarnessVerdictMap::from_stdout(&run.stdout);
+        let findings = findings_for_package(&harnesses, &verdicts, &run).expect("findings");
+        let state = LaneRunState { worst_exit_code: 0, tool_version: String::from("0.67.0") };
+        settle(findings, any_verified(&harnesses, &verdicts), &state, Some(run)).expect("outcome")
+    }
+
+    #[test]
+    fn a_later_success_cannot_replace_a_failure() {
+        for (first, second) in [("FAILED", "SUCCESSFUL"), ("SUCCESSFUL", "FAILED")] {
+            let text = format!("{}{}", verdict_line(first), verdict_line(second));
+            let verdict = HarnessVerdictMap::from_stdout(&text).verdict_for(HARNESS);
+            assert_eq!(verdict, HarnessVerdict::Failed, "{first} then {second}");
+        }
+        let twice = verdict_line("SUCCESSFUL").repeat(2);
+        assert_eq!(
+            HarnessVerdictMap::from_stdout(&twice).verdict_for(HARNESS),
+            HarnessVerdict::Successful
+        );
+    }
+
+    #[test]
+    fn a_verdict_on_stderr_does_not_count() {
+        let run = run_script(
+            "echo out; printf 'Checking harness kani::sample...\nVERIFICATION:- SUCCESSFUL\n' >&2",
+        )
+        .expect("shell runs");
+        assert_eq!(run.stdout, "out\n");
+        assert_eq!(
+            HarnessVerdictMap::from_stdout(&run.stdout).verdict_for(HARNESS),
+            HarnessVerdict::Unknown
+        );
+    }
+
+    #[test]
+    fn a_run_past_its_time_limit_is_reported_as_timed_out() {
+        let run = run_script("sleep 30").expect("timeout is a run result");
+        assert!(run.timed_out);
+        assert_eq!(run.exit_code, None);
+    }
+
+    #[test]
+    fn unsupported_harnesses_alone_are_not_clean() {
+        let LaneOutcome::Findings { findings } = settled("UNSUPPORTED (caller_location)") else {
+            panic!("nothing was verified");
+        };
+        assert_eq!(findings.len(), 1);
+        assert!(findings[0].is_informational());
+        assert!(matches!(settled("SUCCESSFUL"), LaneOutcome::Clean { .. }));
+    }
+
+    #[test]
+    fn clean_evidence_hashes_the_run_output() {
+        let LaneOutcome::Clean { evidence } = settled("SUCCESSFUL") else {
+            panic!("a verified harness is clean");
+        };
+        let expected = Digest::from_bytes(verdict_line("SUCCESSFUL").as_bytes());
+        assert!(format!("{evidence:?}").contains(&format!("{expected:?}")), "{evidence:?}");
+    }
+
+    #[test]
+    fn only_a_missing_subcommand_skips_the_lane() {
+        let exit = |stderr: &str| KaniInventoryError::ListCommandExit {
+            crate_name: String::from("sample"),
+            code: Some(101),
+            stderr: Box::from(stderr),
+        };
+        assert!(is_subcommand_missing(&exit("error: no such command: `kani`\n\nhelp: x")));
+        assert!(!is_subcommand_missing(&exit("error: file not found for module `gone`")));
+        assert!(!is_subcommand_missing(&exit("   Compiling a v0.1.0\nno such subcommand")));
+        let timeout = KaniInventoryError::ListCommand {
+            crate_name: String::from("sample"),
+            source: io::Error::other("library not found"),
+        };
+        assert!(!is_subcommand_missing(&timeout));
+    }
+
+    #[test]
+    fn a_harness_list_without_its_tables_is_not_an_empty_list() {
+        assert!(parse_kani_list("sample", "{}").is_err());
+        assert!(parse_kani_list("sample", r#"{"standard-harnesses": {}}"#).is_err());
+        let empty = r#"{"standard-harnesses": {}, "contract-harnesses": {}}"#;
+        assert!(parse_kani_list("sample", empty).is_ok_and(|harnesses| harnesses.is_empty()));
+    }
+
+    #[test]
+    fn members_outside_crates_are_listed_by_package_name() {
+        let root = workspace(&[
+            ("", "[workspace]\nmembers = [\"tools/*\", \"crates/a\"]\n"),
+            ("tools/gen", "[package]\nname = \"generator\"\n"),
+            ("crates/a", "[package]\nname = \"alpha\"\n"),
+        ]);
+        let names = workspace_packages(root.path()).expect("packages");
+        assert_eq!(names.into_values().collect::<Vec<_>>(), ["alpha", "generator"]);
+        let bare = workspace(&[("", "[workspace]\n")]);
+        assert!(matches!(workspace_packages(bare.path()), Err(KaniInventoryError::NoCratesDir(_))));
+    }
+
+    #[test]
+    fn reading_the_harness_list_removes_it() {
+        let root = workspace(&[]);
+        let artifact = root.path().join("kani-list.json");
+        std::fs::write(&artifact, "{}").expect("artifact");
+        assert_eq!(take_list_artifact(&artifact).expect("contents"), "{}");
+        assert!(!artifact.exists());
     }
 }

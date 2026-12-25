@@ -5,6 +5,8 @@ use serde_json::Value;
 use thiserror::Error;
 use titania_core::{Report, catalog_rows};
 
+use crate::report_items::{parse_for_render, report_items};
+
 pub const SARIF_SCHEMA_URL: &str = "https://json.schemastore.org/sarif-2.1.0.json";
 pub const SARIF_VERSION: &str = "2.1.0";
 const TOOL_NAME: &str = "titania";
@@ -138,7 +140,7 @@ pub fn render_sarif_from_report_json(
     report_json: &str,
     tool_version: &str,
 ) -> Result<String, SarifError> {
-    let parsed: Value = serde_json::from_str(report_json).map_err(SarifError::ParseReport)?;
+    let parsed = parse_for_render(report_json).map_err(SarifError::ParseReport)?;
     let log = build_sarif_log(&parsed, tool_version);
     serde_json::to_string_pretty(&log).map_err(SarifError::Serialize)
 }
@@ -146,9 +148,10 @@ pub fn render_sarif_from_report_json(
 #[must_use]
 pub fn build_sarif_log(report: &Value, tool_version: &str) -> SarifLog {
     let variant = report.get("variant").and_then(Value::as_str).map_or("Unknown", |v| v);
-    let results = collect_results(report, variant);
+    let results = collect_results(report);
     let rules = collect_rules(&results);
-    let execution_successful = variant == "Pass";
+    let execution_successful =
+        variant == "Pass" && results.iter().all(|result| result.level == "note");
     SarifLog {
         schema: SARIF_SCHEMA_URL.to_owned(),
         version: SARIF_VERSION.to_owned(),
@@ -167,31 +170,13 @@ pub fn build_sarif_log(report: &Value, tool_version: &str) -> SarifLog {
     }
 }
 
-fn collect_results(report: &Value, variant: &str) -> Vec<SarifResult> {
-    match variant {
-        "Reject" => collect_reject_results(report),
-        "PolicyError" => collect_diagnostic_results(report, "TITANIA_POLICY_ERROR"),
-        "InputError" => collect_diagnostic_results(report, "TITANIA_INPUT_ERROR"),
-        _ => Vec::new(),
-    }
-}
-
-fn collect_reject_results(report: &Value) -> Vec<SarifResult> {
-    let findings = report
-        .get("code_findings")
-        .and_then(Value::as_array)
-        .map_or_else(Vec::new, |items| items.iter().map(finding_to_sarif).collect());
-    let failures = report
-        .get("gate_failures")
-        .and_then(Value::as_array)
-        .map_or_else(Vec::new, |items| items.iter().map(gate_failure_to_sarif).collect());
-    findings.into_iter().chain(failures).collect()
-}
-
-fn collect_diagnostic_results(report: &Value, default_rule: &str) -> Vec<SarifResult> {
-    report.get("diagnostics").and_then(Value::as_array).map_or_else(Vec::new, |items| {
-        items.iter().map(|item| diagnostic_to_sarif(item, default_rule)).collect()
-    })
+fn collect_results(report: &Value) -> Vec<SarifResult> {
+    let items = report_items(report);
+    let rule = items.labels.rule;
+    let findings = items.findings.iter().map(|finding| finding_to_sarif(finding));
+    let failures = items.failures.iter().map(|failure| gate_failure_to_sarif(failure));
+    let diagnostics = items.diagnostics.iter().map(|diag| diagnostic_to_sarif(diag, rule));
+    findings.chain(failures).chain(diagnostics).collect()
 }
 
 fn finding_to_sarif(finding: &Value) -> SarifResult {
@@ -275,13 +260,21 @@ fn location_to_sarif(location: &Value) -> Vec<SarifLocation> {
 fn span_to_sarif(span: &Value) -> SarifLocation {
     let file = span.get("file").and_then(Value::as_str).map_or(".", |v| v);
     let start_line = json_u32(span, "line_start").max(1);
-    let start_column = Some(json_u32(span, "col_start").max(1));
-    let end_line = Some(json_u32(span, "line_end").max(start_line));
-    let end_column = Some(json_u32(span, "col_end").max(1));
+    let end_line = json_u32(span, "line_end").max(start_line);
+    let start_column = json_column(span, "col_start");
+    let last_column = json_column(span, "col_end");
+    let end_column =
+        if end_line == start_line { last_column.max(start_column) } else { last_column };
+    let region = SarifRegion {
+        start_line,
+        start_column: Some(start_column),
+        end_line: Some(end_line),
+        end_column: Some(end_column),
+    };
     SarifLocation {
         physical_location: Some(SarifPhysicalLocation {
             artifact_location: SarifArtifactLocation { uri: file.to_owned() },
-            region: Some(SarifRegion { start_line, start_column, end_line, end_column }),
+            region: Some(region),
         }),
         logical_locations: Vec::new(),
     }
@@ -324,7 +317,11 @@ fn workspace_location() -> SarifLocation {
 }
 
 fn json_u32(obj: &Value, key: &str) -> u32 {
-    obj.get(key).and_then(Value::as_u64).map_or(1, |n| u32::try_from(n).map_or(1, |v| v))
+    obj.get(key).and_then(Value::as_u64).map_or(1, |n| u32::try_from(n).map_or(u32::MAX, |v| v))
+}
+
+fn json_column(span: &Value, key: &str) -> u32 {
+    span.get(key).map_or(1, |_| json_u32(span, key).saturating_add(1))
 }
 
 type CatalogLookup<'a> = BTreeMap<&'a str, (&'a str, &'a str, &'a str)>;

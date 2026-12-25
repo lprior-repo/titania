@@ -20,7 +20,7 @@ pub(crate) fn audit_one(
     if !uncovered_markers(current, obligation.id(), waivers).is_empty() {
         return BindingVerdict::Blocked { reason: BlockReason::UnapprovedTrust };
     }
-    if current.signals().has_path_attr()
+    if current.signals().declares_binding()
         && !current.signals().path_binds_production(obligation.production_path())
     {
         return BindingVerdict::Blocked { reason: BlockReason::MissingBinding };
@@ -28,7 +28,7 @@ pub(crate) fn audit_one(
     if !current.signals().has_path_attr() && current.signals().production_ref_count() == 0 {
         return BindingVerdict::Blocked { reason: BlockReason::MissingBinding };
     }
-    if current.signals().production_ref_count() == 0 {
+    if !current.signals().references_production(obligation.production_symbol()) {
         return BindingVerdict::Blocked { reason: BlockReason::VacuousProof };
     }
     verdict_for_evidence(current, obligation, evidence, waivers, current_revision)
@@ -97,6 +97,11 @@ pub(crate) fn find_file<'a>(files: &'a [ScannedFile], proof_file: &str) -> Optio
 pub(crate) fn find_evidence<'a>(
     evidences: &'a [VerifierEvidence],
     obligation_id: &str,
+    current_revision: &str,
 ) -> Option<&'a VerifierEvidence> {
-    evidences.iter().find(|record| record.obligation_id() == obligation_id)
+    let mut records = evidences.iter().filter(|record| record.obligation_id() == obligation_id);
+    let refuted = records
+        .clone()
+        .find(|record| record.exit_code() != 0 || record.revision() != current_revision);
+    refuted.or_else(|| records.next())
 }

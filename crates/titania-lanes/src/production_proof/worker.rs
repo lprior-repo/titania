@@ -4,7 +4,7 @@ use std::{
     fs::{File, OpenOptions},
     os::unix::process::{CommandExt, ExitStatusExt},
     path::{Path, PathBuf},
-    process::{Child, Command, ExitStatus, Stdio},
+    process::{Child, Command, ExitStatus, Output, Stdio},
     time::Duration,
 };
 
@@ -138,7 +138,7 @@ fn capped_command(command: &mut Command) -> &mut Command {
 }
 
 fn stdout(command: &mut Command) -> Result<String, ProofError> {
-    let output = command.output()?;
+    let output = probe(command, WALL)?;
     if !output.status.success() {
         return Err(ProofError::RustProbe(String::from_utf8_lossy(&output.stderr).into_owned()));
     }
@@ -188,6 +188,16 @@ fn reap_timeout(child: &mut Child) -> Result<ExitStatus, ProofError> {
         Err(error) => return Err(error.into()),
     }
     Ok(child.wait()?)
+}
+
+fn probe(command: &mut Command, wall: Duration) -> Result<Output, ProofError> {
+    let mut child =
+        command.process_group(0).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn()?;
+    if child.wait_timeout(wall)?.is_none() {
+        let _terminated = reap_timeout(&mut child)?;
+        return Err(ProofError::RustProbe("timed out".to_owned()));
+    }
+    Ok(child.wait_with_output()?)
 }
 
 fn run(

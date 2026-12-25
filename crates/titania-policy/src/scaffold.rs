@@ -110,12 +110,18 @@ pub fn append_exception_toml(
     entry: &str,
     today: &str,
 ) -> Result<String, AppendExceptionError> {
-    let _existing =
+    let existing_entries =
         parse_exceptions(existing, today).map_err(AppendExceptionError::ExistingFile)?;
     let combined = join_exception_tables(existing, entry);
-    let _combined =
+    let combined_entries =
         parse_exceptions(&combined, today).map_err(AppendExceptionError::CombinedFile)?;
-    Ok(combined)
+    let adds_one = existing_entries.len().checked_add(1) == Some(combined_entries.len());
+    adds_one.then_some(combined).ok_or_else(|| {
+        AppendExceptionError::CombinedFile(ExceptionError::InvalidField {
+            field: "exceptions",
+            message: "the new entry must be exactly one [[exceptions]] table".into(),
+        })
+    })
 }
 
 fn join_exception_tables(existing: &str, entry: &str) -> String {

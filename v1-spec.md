@@ -1798,7 +1798,8 @@ titania-check baseline ratchet <baseline.json> <report.json> [--out <path>]
 A baseline is `{"schema": "titania-baseline-v1", "digest", "total",
 "entries": [{"fingerprint", "rule_id", "lane", "file"}]}`. Each fingerprint
 is a BLAKE3 hash of the finding's lane, rule ID, file, start line, and
-message, so a finding that moves to another line is a new finding. `digest`
+message, so a finding that moves to another line is a new finding. For a
+finding about a dependency or a tool, `file` is `name@version`. `digest`
 is a BLAKE3 hash over the sorted entries. `baseline check` and `baseline
 ratchet` reject a baseline with another schema or a wrong digest (exit 3).
 
@@ -1806,7 +1807,8 @@ ratchet` reject a baseline with another schema or a wrong digest (exit 3).
 - `check` emits the report with only the findings that are not in the
   baseline, plus `baseline_summary: {"new_count", "baselined_count",
   "stale_count", "stale_fingerprints"}`. When no new findings and no gate
-  failures remain, a `Reject` variant is rewritten to `Pass`. Output
+  failures remain and no `per_lane` entry has failed, a `Reject` variant is
+  rewritten to `Pass`. Output
   defaults to `json`. Without `--fail-on-new` the exit code is 0. With
   `--fail-on-new` the exit code follows the emitted variant (after the
   rewrite): 0 for Pass, 1 for Reject, 2 for PolicyError, 3 for InputError.
@@ -1828,8 +1830,9 @@ all of these hold:
 
 - the report variant is `Pass` and it has a `receipt` object;
 - the report carries no `code_findings` and no `gate_failures` (absent or
-  empty), and every `per_lane` entry is a valid lane entry whose outcome is
-  passing (`Clean`, `Skipped`, or only informational findings);
+  empty), and `per_lane` lists exactly the receipt's lanes, each a valid lane
+  entry whose outcome is passing (`Clean`, `Skipped`, or only informational
+  findings);
 - `schema_version` is 1;
 - `source_digest`, `policy_digest`, `toolchain_digest`, and
   `cargo_lock_digest` are 64-character lowercase hex, and each matches its
@@ -1913,13 +1916,13 @@ titania-clippy:
 
 titania-ast-grep:
   command: 'titania-check run-lane ast-grep'
-  options: { runInCI: true }
+  options: { cache: false, runInCI: true }
   inputs: ['@globs(sources)']
 
 titania-dylint:
   command: 'titania-check run-lane dylint'
   toolchains: [rust]
-  options: { runInCI: true }
+  options: { cache: false, runInCI: true }
   inputs: ['@globs(sources)']
 
 titania-panic-scan:
@@ -1934,7 +1937,7 @@ titania-policy-scan:
   env:
     CARGO_HOME: '${workspace.root}/.titania/hermetic/cargo-home'
     RUSTUP_HOME: '${workspace.root}/.titania/hermetic/rustup-home'
-  options: { runInCI: true }
+  options: { cache: false, runInCI: true }
   inputs: ['Cargo.toml', '**/Cargo.toml', '.cargo/**', '.titania/**', '!.titania/cache/**', '!.titania/out/**']
 
 titania-test:
@@ -1943,12 +1946,12 @@ titania-test:
     CARGO_TARGET_DIR: '${workspace.root}/.titania/cache/test'
   toolchains: [rust]
   deps: [':titania-compile']
-  options: { runInCI: true }
+  options: { cache: false, runInCI: true }
   inputs: ['@globs(sources)', '@globs(tests)']
 
 titania-deny:
   command: 'titania-check run-lane deny'
-  options: { runInCI: true }
+  options: { cache: false, runInCI: true }
   inputs: ['Cargo.lock', 'deny.toml']
 
 titania-build:
@@ -1957,7 +1960,7 @@ titania-build:
     CARGO_TARGET_DIR: '${workspace.root}/.titania/cache/release'
   toolchains: [rust]
   deps: [':titania-compile']
-  options: { runInCI: true }
+  options: { cache: false, runInCI: true }
   inputs: ['@globs(sources)']
   outputs: ['.titania/out/release/build.json']
 
@@ -1965,12 +1968,12 @@ titania-build:
 gate-edit:
   command: 'titania-check aggregate --scope edit'
   deps: [':titania-fmt', ':titania-compile', ':titania-clippy', ':titania-ast-grep', ':titania-dylint', ':titania-panic-scan', ':titania-policy-scan']
-  options: { runInCI: true }
+  options: { cache: false, runInCI: true }
 
 gate-prepush:
   command: 'titania-check aggregate --scope prepush'
   deps: [':gate-edit', ':titania-test', ':titania-deny']
-  options: { runInCI: true }
+  options: { cache: false, runInCI: true }
 
 gate-release:
   script: 'titania-check aggregate --scope release && titania-check verify-production-proofs'

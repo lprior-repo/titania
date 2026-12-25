@@ -42,8 +42,16 @@ pub fn audit_workspace(root: &Path) -> Result<super::audit::AuditReport, Workspa
 }
 
 fn read_workspace_file(root: &Path, path: &str) -> Result<String, ReadError> {
-    std::fs::read_to_string(root.join(path))
+    read_plain_file(root, path)
         .map_err(|error| ReadError { path: path.to_owned(), kind: read_error_kind(&error) })
+}
+
+fn read_plain_file(root: &Path, path: &str) -> std::io::Result<String> {
+    let real = root.join(path).canonicalize()?;
+    if real != root.canonicalize()?.join(path) || !real.is_file() {
+        return Err(std::io::ErrorKind::InvalidInput.into());
+    }
+    std::fs::read_to_string(real)
 }
 
 fn read_error_kind(error: &std::io::Error) -> ReadErrorKind {
@@ -62,14 +70,21 @@ fn discover_sources(root: &Path) -> Result<Vec<DiscoveredSource>, WorkspaceAudit
 }
 
 fn entry_source(entry: &std::fs::DirEntry) -> Option<DiscoveredSource> {
-    if !entry.file_type().is_ok_and(|kind| kind.is_file()) {
-        return None;
-    }
-    if !is_proof_candidate(entry) {
+    let candidate = match entry.file_type() {
+        Ok(kind) if kind.is_dir() => !is_empty_folder(&entry.path()),
+        Ok(kind) if kind.is_symlink() => is_proof_candidate(entry) || entry.path().is_dir(),
+        Ok(kind) => kind.is_file() && is_proof_candidate(entry),
+        Err(_) => true,
+    };
+    if !candidate {
         return None;
     }
     let name = entry.file_name().to_string_lossy().into_owned();
     Some(DiscoveredSource { path: format!("{PROOF_SOURCE_ROOT}/{name}"), production: true })
+}
+
+fn is_empty_folder(path: &Path) -> bool {
+    std::fs::read_dir(path).is_ok_and(|mut entries| entries.next().is_none())
 }
 
 fn is_proof_candidate(entry: &std::fs::DirEntry) -> bool {

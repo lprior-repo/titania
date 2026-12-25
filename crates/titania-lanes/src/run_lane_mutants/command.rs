@@ -1,61 +1,15 @@
-use std::{
-    io,
-    path::Path,
-    process::{Command, ExitStatus, Stdio},
-    time::Duration,
-};
+use std::{io, path::Path, process::ExitStatus, time::Duration};
 
-use wait_timeout::ChildExt;
+use titania_core::TargetProject;
 
 use super::{
     constants::{
-        CGROUP_MEMORY_HIGH, CGROUP_MEMORY_MAX, MUTANTS_OUTPUT_DIR, MUTANTS_WALLCLOCK_TIMEOUT_SECS,
+        CGROUP_MEMORY_HIGH, CGROUP_MEMORY_MAX, MACHINE_ENV_KEYS, MAX_OUTPUT_BYTES,
+        MUTANTS_OUTPUT_DIR, MUTANTS_WALLCLOCK_TIMEOUT_SECS,
     },
     error::MutantsLaneError,
 };
-
-pub(super) fn build_cargo_mutants_command(
-    workspace_root: &Path,
-    cgroup_available: bool,
-) -> Command {
-    if cgroup_available {
-        build_cgroup_command(workspace_root)
-    } else {
-        build_bare_command(workspace_root)
-    }
-}
-
-fn build_cgroup_command(workspace_root: &Path) -> Command {
-    let mut cmd = Command::new("systemd-run");
-    let _ = cmd.current_dir(workspace_root);
-    let _ = cmd.arg("--user");
-    let _ = cmd.arg("--scope");
-    let _ = cmd.arg("-p");
-    let _ = cmd.arg(format!("MemoryHigh={CGROUP_MEMORY_HIGH}"));
-    let _ = cmd.arg("-p");
-    let _ = cmd.arg(format!("MemoryMax={CGROUP_MEMORY_MAX}"));
-    let _ = cmd.arg("-p");
-    let _ = cmd.arg("MemorySwapMax=0");
-    let _ = cmd.arg("--");
-    let _ = cmd.arg("cargo");
-    let _ = cmd.arg("mutants");
-    let _ = cmd.arg("--no-shuffle");
-    let _ = cmd.arg("--output");
-    let _ = cmd.arg(MUTANTS_OUTPUT_DIR);
-    let _ = cmd.arg("--workspace");
-    cmd
-}
-
-fn build_bare_command(workspace_root: &Path) -> Command {
-    let mut cmd = Command::new("cargo");
-    let _ = cmd.current_dir(workspace_root);
-    let _ = cmd.arg("mutants");
-    let _ = cmd.arg("--no-shuffle");
-    let _ = cmd.arg("--output");
-    let _ = cmd.arg(MUTANTS_OUTPUT_DIR);
-    let _ = cmd.arg("--workspace");
-    cmd
-}
+use crate::{CommandBudget, CommandIn, CommandOutput, LaneError};
 
 #[must_use]
 pub(super) fn cgroup_argv() -> Vec<String> {
@@ -91,41 +45,53 @@ pub(super) fn bare_argv() -> Vec<String> {
     ])
 }
 
+pub(in crate::run_lane) fn run_argv(
+    target: &TargetProject,
+    argv: &[String],
+    timeout: Duration,
+) -> Result<CommandOutput, LaneError> {
+    let (program, rest) = argv.split_first().ok_or(LaneError::EmptyProgram)?;
+    let machine: Vec<(&str, String)> =
+        MACHINE_ENV_KEYS.iter().filter_map(|key| machine_pair(key)).collect();
+    let mut command = CommandIn::new(target, program)?;
+    let _ = command.inherit_env().args_strings(rest).budget(CommandBudget {
+        timeout,
+        max_stdout: MAX_OUTPUT_BYTES,
+        max_stderr: MAX_OUTPUT_BYTES,
+    });
+    machine
+        .iter()
+        .fold(&mut command, |command, (key, value)| command.env(key, value))
+        .run_capture_raw()
+}
+
+fn machine_pair(key: &'static str) -> Option<(&'static str, String)> {
+    let Ok(value) = std::env::var(key) else {
+        return None;
+    };
+    Some((key, value))
+}
+
 pub(super) fn run_workspace_command(
-    workspace_root: &Path,
+    target: &TargetProject,
     cgroup_used: bool,
 ) -> Result<i32, MutantsLaneError> {
-    remove_stale_output_dir(&workspace_root.join(MUTANTS_OUTPUT_DIR))?;
-    let mut command = build_cargo_mutants_command(workspace_root, cgroup_used);
-    let mut child = command
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .spawn()
-        .map_err(|error| MutantsLaneError::Spawn(boxed_io_error(&error)))?;
-    let timeout = Duration::from_secs(MUTANTS_WALLCLOCK_TIMEOUT_SECS);
-    let wait_outcome = child
-        .wait_timeout(timeout)
-        .map_err(|error| MutantsLaneError::Wait(boxed_io_error(&error)))?;
-    if let Some(status) = wait_outcome {
-        return Ok(exit_code_from_status(status));
-    }
-    child.kill().map_err(|error| MutantsLaneError::KillAfterTimeout(boxed_io_error(&error)))?;
-    let _ =
-        child.wait().map_err(|error| MutantsLaneError::ReapAfterTimeout(boxed_io_error(&error)))?;
-    Err(MutantsLaneError::TimedOut { timeout_secs: MUTANTS_WALLCLOCK_TIMEOUT_SECS })
+    remove_stale_output_dir(&target.as_std_path().join(MUTANTS_OUTPUT_DIR))?;
+    let argv = if cgroup_used { cgroup_argv() } else { bare_argv() };
+    let output = run_argv(target, &argv, Duration::from_secs(MUTANTS_WALLCLOCK_TIMEOUT_SECS))
+        .map_err(|error| MutantsLaneError::Run(error.to_string().into_boxed_str()))?;
+    Ok(exit_code_from_status(output.status()))
 }
 
 fn remove_stale_output_dir(output_dir: &Path) -> Result<(), MutantsLaneError> {
     match std::fs::remove_dir_all(output_dir) {
         Ok(()) => Ok(()),
         Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
-        Err(error) => Err(MutantsLaneError::Spawn(boxed_io_error(&error))),
+        Err(error) => Err(MutantsLaneError::OutputDirRemove {
+            path: output_dir.display().to_string(),
+            kind: error.kind(),
+        }),
     }
-}
-
-fn boxed_io_error(error: &io::Error) -> Box<str> {
-    Box::from(error.to_string().as_str())
 }
 
 fn exit_code_from_status(status: ExitStatus) -> i32 {
@@ -135,8 +101,8 @@ fn exit_code_from_status(status: ExitStatus) -> i32 {
 #[cfg(test)]
 mod tests {
     use super::{
-        CGROUP_MEMORY_HIGH, CGROUP_MEMORY_MAX, MUTANTS_OUTPUT_DIR, cgroup_argv,
-        exit_code_from_status, remove_stale_output_dir,
+        CGROUP_MEMORY_HIGH, CGROUP_MEMORY_MAX, CommandOutput, Duration, LaneError,
+        MUTANTS_OUTPUT_DIR, cgroup_argv, exit_code_from_status, remove_stale_output_dir, run_argv,
     };
 
     #[test]
@@ -203,5 +169,38 @@ mod tests {
         use std::os::unix::process::ExitStatusExt;
         assert_eq!(exit_code_from_status(std::process::ExitStatus::from_raw(9)), -1);
         assert_eq!(exit_code_from_status(std::process::ExitStatus::from_raw(2 << 8)), 2);
+    }
+
+    fn shell(script: &str, timeout: Duration) -> Result<CommandOutput, LaneError> {
+        let dir = tempfile::tempdir().expect("tempdir");
+        std::fs::write(dir.path().join("Cargo.toml"), "[workspace]\n").expect("manifest");
+        let target = crate::discover::try_from_path(dir.path()).expect("target");
+        let argv = ["sh", "-c", script].map(String::from);
+        run_argv(&target, &argv, timeout)
+    }
+
+    #[test]
+    fn a_run_does_not_see_the_callers_cargo_environment() {
+        assert!(std::env::var_os("CARGO_MANIFEST_DIR").is_some());
+        let output = shell("printf %s \"[$CARGO_MANIFEST_DIR]\"", Duration::from_secs(30))
+            .expect("shell runs");
+        assert_eq!(output.stdout(), b"[]");
+    }
+
+    #[test]
+    fn a_timed_out_run_also_stops_its_children() {
+        let started = std::time::Instant::now();
+        let result = shell("sleep 40 & sleep 40", Duration::from_millis(300));
+        assert!(matches!(result, Err(LaneError::Timeout { .. })), "{result:?}");
+        assert!(started.elapsed() < Duration::from_secs(20));
+    }
+
+    #[test]
+    fn an_empty_argv_is_refused() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        std::fs::write(dir.path().join("Cargo.toml"), "[workspace]\n").expect("manifest");
+        let target = crate::discover::try_from_path(dir.path()).expect("target");
+        let result = run_argv(&target, &[], Duration::from_secs(1));
+        assert!(matches!(result, Err(LaneError::EmptyProgram)), "{result:?}");
     }
 }

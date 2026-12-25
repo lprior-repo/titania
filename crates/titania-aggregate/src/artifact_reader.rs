@@ -1,5 +1,7 @@
 use std::{
     collections::{HashMap, HashSet},
+    fs, io,
+    io::Read,
     path::{Path, PathBuf},
 };
 
@@ -19,6 +21,8 @@ pub enum ReaderError {
 }
 
 pub type ReaderResult = Result<Vec<(Lane, LaneOutcome)>, ReaderError>;
+
+const MAX_ARTIFACT_BYTES: u64 = 64 * 1024 * 1024;
 
 type LaneRecord = (Lane, LaneOutcome);
 type PresentLaneRecord = (Lane, Option<LaneOutcome>);
@@ -132,7 +136,7 @@ fn entry_stem<'a>(
 }
 
 fn read_entry(entry: &Path, lane: Lane) -> Result<Option<String>, ReaderError> {
-    match std::fs::read_to_string(entry) {
+    match read_bounded(entry) {
         Ok(contents) => Ok(Some(contents)),
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
         Err(error) => Err(ReaderError::InputError {
@@ -140,6 +144,20 @@ fn read_entry(entry: &Path, lane: Lane) -> Result<Option<String>, ReaderError> {
             cause: format!("IO error reading artifact: {error}"),
         }),
     }
+}
+
+fn read_bounded(entry: &Path) -> io::Result<String> {
+    if !fs::symlink_metadata(entry)?.is_file() {
+        return Err(io::Error::other("not a regular file"));
+    }
+    let mut contents = String::new();
+    let mut limited = fs::File::open(entry)?.take(MAX_ARTIFACT_BYTES);
+    let _read = limited.read_to_string(&mut contents)?;
+    let rest = limited.into_inner().read(&mut [0])?;
+    if rest > 0 {
+        return Err(io::Error::other(format!("larger than {MAX_ARTIFACT_BYTES} bytes")));
+    }
+    Ok(contents)
 }
 
 fn parse_artifact(contents: &str, lane: Lane) -> Result<(Lane, LaneOutcome), ReaderError> {
@@ -193,7 +211,8 @@ fn enumerate_artifact_files(
         })
         .filter_map(|entry| match entry {
             Ok(path)
-                if path.is_file() && path.extension().and_then(|s| s.to_str()) == Some("json") =>
+                if !path_is_directory(&path)
+                    && path.extension().and_then(|s| s.to_str()) == Some("json") =>
             {
                 Some(Ok(path))
             }
@@ -205,6 +224,11 @@ fn enumerate_artifact_files(
     paths.iter().try_fold((), |(), path| visit(path.as_path()))?;
     Ok(())
 }
+
+fn path_is_directory(path: &Path) -> bool {
+    fs::symlink_metadata(path).is_ok_and(|metadata| metadata.is_dir())
+}
+
 fn scoped_lane_set(scope: GateScope) -> HashSet<Lane> {
     scope.lanes().iter().copied().collect()
 }

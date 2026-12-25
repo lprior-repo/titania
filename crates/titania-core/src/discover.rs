@@ -74,13 +74,16 @@ fn selected_root_from_manifest(
 #[must_use]
 pub fn classify_manifest(toml_text: &str) -> ManifestStatus {
     match toml_text.parse::<toml_edit::DocumentMut>() {
-        Ok(doc) if has_explicit_table(&doc, "workspace") => ManifestStatus::Workspace,
-        Ok(doc) if has_explicit_table(&doc, "package") => ManifestStatus::Package,
+        Ok(doc) if has_table(&doc, "workspace") => ManifestStatus::Workspace,
+        Ok(doc) if has_table(&doc, "package") => ManifestStatus::Package,
         Ok(_) => ManifestStatus::Other,
         Err(_) => ManifestStatus::Malformed,
     }
 }
 
-fn has_explicit_table(doc: &toml_edit::DocumentMut, name: &str) -> bool {
-    doc.get(name).and_then(toml_edit::Item::as_table).is_some_and(|table| !table.is_implicit())
+fn has_table(doc: &toml_edit::DocumentMut, name: &str) -> bool {
+    doc.get(name).is_some_and(|item| {
+        item.is_inline_table()
+            || item.as_table().is_some_and(|table| !table.is_implicit() || table.is_dotted())
+    })
 }

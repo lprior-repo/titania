@@ -7,7 +7,7 @@ use super::{
     constants::MUTANTS_OUTPUT_DIR,
     error::MutantsLaneError,
     operators::{operator_for_raw, relative_mutant_path},
-    report::find_mutants_artifact_dir,
+    report::{find_mutants_artifact_dir, read_capped, read_failure},
     state::NewSurvivor,
 };
 
@@ -70,9 +70,9 @@ fn classify_survivor_from_records(
 
 fn read_mutants_contents(path: &Path) -> Result<String, MutantsLaneError> {
     let label = path.display().to_string();
-    std::fs::read_to_string(path).map_err(|error| MutantsLaneError::MutantsParse {
-        path: Box::from(label.as_str()),
-        reason: Box::from(format!("read failed: {error}").as_str()),
+    read_capped(path).map_err(|error| MutantsLaneError::MutantsParse {
+        path: Box::from(label),
+        reason: read_failure(&error),
     })
 }
 

@@ -5,8 +5,13 @@ use serde_json::Value;
 use thiserror::Error;
 use titania_core::Digest;
 
-use crate::report_shape::{
-    ReportInputError, parse_report_json, report_kind_from_name, report_kind_severity,
+use crate::{
+    markdown::{escape_cell, escape_code},
+    place::label_of,
+    report_shape::{
+        ReportInputError, parse_report_json, report_kind_from_name, report_kind_severity,
+    },
+    text::single_line,
 };
 
 #[derive(Debug, Error)]
@@ -101,8 +106,8 @@ pub fn render_diff_json(diff: &ReportDiff) -> Result<String, serde_json::Error> 
 pub fn render_diff_human(diff: &ReportDiff) -> String {
     let mut lines = vec![format!(
         "Baseline: {} -> Current: {}\nRegression: {}\nFindings: +{} added, -{} resolved, {} unchanged\nGate failures: +{} added, -{} resolved\n",
-        diff.baseline_variant,
-        diff.current_variant,
+        single_line(&diff.baseline_variant),
+        single_line(&diff.current_variant),
         diff.regression,
         diff.added_findings.len(),
         diff.resolved_findings.len(),
@@ -111,12 +116,17 @@ pub fn render_diff_human(diff: &ReportDiff) -> String {
         diff.resolved_gate_failures.len(),
     )];
     for item in &diff.added_findings {
-        lines.push(format!("  + [{}] {}: {}\n", item.rule_id, item.location, item.message));
+        lines.push(human_line('+', item));
     }
     for item in &diff.resolved_findings {
-        lines.push(format!("  - [{}] {}: {}\n", item.rule_id, item.location, item.message));
+        lines.push(human_line('-', item));
     }
     lines.concat()
+}
+
+fn human_line(sign: char, item: &DiffFindingEntry) -> String {
+    let text = format!("  {sign} [{}] {}: {}", item.rule_id, item.location, item.message);
+    format!("{}\n", single_line(&text))
 }
 
 #[must_use]
@@ -124,8 +134,8 @@ pub fn render_diff_markdown(diff: &ReportDiff) -> String {
     let status = if diff.regression { "Regression detected" } else { "No regressions" };
     let mut lines = vec![format!(
         "## Titania Diff: {status}\n\n- **Baseline**: `{}` -> **Current**: `{}`\n- **Added findings**: {}\n- **Resolved findings**: {}\n- **Unchanged findings**: {}\n- **Added gate failures**: {}\n- **Resolved gate failures**: {}\n",
-        diff.baseline_variant,
-        diff.current_variant,
+        escape_code(&diff.baseline_variant),
+        escape_code(&diff.current_variant),
         diff.added_findings.len(),
         diff.resolved_findings.len(),
         diff.unchanged_findings,
@@ -143,7 +153,12 @@ fn append_markdown_section(lines: &mut Vec<String>, title: &str, items: &[DiffFi
     }
     lines.push(format!("\n### {title}\n\n"));
     for item in items {
-        lines.push(format!("- `{}` (`{}`): {}\n", item.rule_id, item.location, item.message));
+        lines.push(format!(
+            "- `{}` (`{}`): {}\n",
+            escape_code(&item.rule_id),
+            escape_code(&item.location),
+            escape_cell(&item.message)
+        ));
     }
 }
 
@@ -229,7 +244,7 @@ fn build_finding_entry(finding: &Value) -> DiffFindingEntry {
         finding.get("rule_id").and_then(Value::as_str).map_or("TITANIA_UNKNOWN_RULE", |v| v);
     let effect = finding.get("effect").and_then(Value::as_str).map_or("Reject", |v| v);
     let message = finding.get("message").and_then(Value::as_str).map_or("finding reported", |v| v);
-    let location = finding.get("location").map_or_else(|| String::from("workspace"), format_loc);
+    let location = label_of(finding.get("location"));
     let key = format!("{rule_id}\0{effect}\0{location}\0{message}");
     let fingerprint = Digest::from_bytes(key.as_bytes()).as_hex().to_owned();
     DiffFindingEntry {
@@ -239,28 +254,6 @@ fn build_finding_entry(finding: &Value) -> DiffFindingEntry {
         location,
         message: message.to_owned(),
     }
-}
-
-fn format_loc(location: &Value) -> String {
-    if let Some(span) = location.get("Span") {
-        let file = span
-            .get("file")
-            .or_else(|| span.get("path"))
-            .and_then(Value::as_str)
-            .map_or("workspace", |v| v);
-        let line = span.get("line_start").and_then(Value::as_u64).map_or(1, |v| v);
-        let col = span.get("col_start").and_then(Value::as_u64).map_or(0, |v| v).saturating_add(1);
-        return format!("{file}:{line}:{col}");
-    }
-    if let Some(manifest) = location.get("Manifest") {
-        let file = manifest
-            .get("file")
-            .or_else(|| manifest.get("path"))
-            .and_then(Value::as_str)
-            .map_or("Cargo.toml", |v| v);
-        return file.to_owned();
-    }
-    String::from("workspace")
 }
 
 #[cfg(test)]

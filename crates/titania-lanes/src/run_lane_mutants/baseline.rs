@@ -2,7 +2,10 @@ use std::path::{Path, PathBuf};
 
 use titania_core::MutantsBaseline;
 
-use super::error::MutantsLaneError;
+use super::{
+    error::MutantsLaneError,
+    report::{read_capped, read_failure},
+};
 
 #[must_use]
 pub(super) fn baseline_path(workspace_root: &Path) -> PathBuf {
@@ -14,11 +17,10 @@ pub(super) fn load_baseline(path: &Path) -> Result<MutantsBaseline, MutantsLaneE
     if !path.exists() {
         return Err(MutantsLaneError::BaselineMissing(label));
     }
-    let contents =
-        std::fs::read_to_string(path).map_err(|error| MutantsLaneError::BaselineRead {
-            path: Box::from(label.as_str()),
-            reason: Box::from(error.to_string().as_str()),
-        })?;
+    let contents = read_capped(path).map_err(|error| MutantsLaneError::BaselineRead {
+        path: Box::from(label.as_str()),
+        reason: read_failure(&error),
+    })?;
     MutantsBaseline::parse_str(&contents, &label).map_err(|error| map_parse_error(error, &label))
 }
 

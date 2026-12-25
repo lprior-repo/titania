@@ -204,6 +204,7 @@ impl LaneOutcome {
     pub fn is_pass(&self) -> bool {
         match self {
             Self::Clean { .. } | Self::Skipped { .. } => true,
+            Self::Findings { findings } if findings.is_empty() => false,
             Self::Findings { findings } => findings.iter().all(Finding::is_informational),
             Self::Failed { .. } => false,
         }
