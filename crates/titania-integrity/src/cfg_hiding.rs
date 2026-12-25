@@ -1,22 +1,23 @@
 use crate::{
     Change, Rule, Violation,
-    source::{
-        is_rust, is_test_attribute, is_test_module, is_test_path, line_of, line_of_node, parse,
+    source::is_rust,
+    token_walk::{
+        Level, Meta, Place, attributes, ident, is_brace, is_comma, is_ident, is_production_file,
+        is_punct, levels, line, ordered, split_commas, tails,
     },
 };
-use proc_macro2::{Delimiter, Group, Span, TokenStream, TokenTree};
+use proc_macro2::{Delimiter, TokenStream, TokenTree};
 use quote::{ToTokens, quote};
-use std::{ffi::OsStr, path::Path};
-use syn::{
-    Attribute, Expr, ImplItemFn, ItemFn, ItemMod, Lit, Macro, Meta, MetaList, ext::IdentExt,
-    visit::Visit,
-};
+use syn::{Expr, Lit, MetaList, ext::IdentExt};
+
+type Split<'a> = (&'a [TokenTree], &'a [TokenTree]);
 
 const MAX_ATOMS: usize = 10;
 const SHIPPED_OFF: &[&str] = &[
     "clippy",
     "dylint_lib",
     "test",
+    "doc",
     "doctest",
     "miri",
     "kani",
@@ -27,8 +28,8 @@ const SHIPPED_OFF: &[&str] = &[
     "docsrs",
     "rust_analyzer",
 ];
-const CONDITION_ATOMS: &[&str] = &["clippy", "dylint_lib", "test", "debug_assertions"];
 const CONFIGURING_ATTRIBUTES: &[&str] = &["allow", "expect", "warn", "cfg", "path", "ignore"];
+const SELECT_MACROS: &[&str] = &["cfg_select", "cfg_match"];
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Config {
@@ -65,13 +66,6 @@ enum Site {
     Conditional { listed: bool },
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Mode {
-    Plain,
-    IfArms,
-    SelectArms,
-}
-
 struct Found {
     line: u32,
     text: String,
@@ -81,92 +75,59 @@ struct Found {
 
 struct Arm {
     line: u32,
+    first: bool,
     predicate: Option<TokenStream>,
-}
-
-#[derive(Default)]
-struct ArmScan {
-    arms: Vec<Arm>,
-    buffer: Vec<TokenTree>,
-    eq: Option<TokenTree>,
-    in_body: bool,
-}
-
-#[derive(Default)]
-struct Scanner {
-    found: Vec<Found>,
 }
 
 #[must_use]
 pub fn review(change: &Change<'_>) -> Vec<Violation> {
-    let Some(source) = change.after.filter(|_| is_checked_file(change.path)) else {
-        return Vec::new();
+    let checked = is_rust(change.path) && is_production_file(change.path);
+    let found = change.after.filter(|_| checked).and_then(levels).map_or_else(Vec::new, |levels| {
+        levels.iter().filter(|level| !level.test).flat_map(level_findings).collect()
+    });
+    let violation = |found: &Found| {
+        judge(found).map(|(rule, message)| Violation::new(rule, change.path, found.line, message))
     };
-    let Some(file) = parse(source) else {
-        return Vec::new();
-    };
-    let mut scanner = Scanner::default();
-    scanner.visit_file(&file);
-    scanner
-        .found
-        .iter()
-        .filter_map(|found| {
-            judge(found)
-                .map(|(rule, message)| Violation::new(rule, change.path, found.line, message))
-        })
-        .collect()
+    ordered(found.iter().filter_map(violation).collect())
 }
 
-fn is_checked_file(path: &str) -> bool {
-    is_rust(path)
-        && !is_test_path(path)
-        && Path::new(path).file_name().and_then(OsStr::to_str) != Some("build.rs")
+fn level_findings(level: &Level) -> Vec<Found> {
+    let trees = level.trees.as_slice();
+    let in_macro = level.place == Place::Macro;
+    let mut out = attributes(trees)
+        .into_iter()
+        .flat_map(|written| conditional_findings(written.line, &written.meta))
+        .chain(tails(trees).flat_map(|tail| tail_findings(tail, in_macro)))
+        .collect::<Vec<_>>();
+    if SELECT_MACROS.contains(&level.macro_name.as_str()) {
+        out.extend(effective_arms(select_arms(trees)));
+    } else if in_macro {
+        out.extend(effective_arms(if_arms(trees)));
+    }
+    out
 }
 
-fn when(keep: bool, visit: impl FnOnce()) {
-    if keep {
-        visit();
-    }
-}
-
-impl<'ast> Visit<'ast> for Scanner {
-    fn visit_item_mod(&mut self, node: &'ast ItemMod) {
-        when(!is_test_module(&node.attrs), || syn::visit::visit_item_mod(self, node));
-    }
-
-    fn visit_item_fn(&mut self, node: &'ast ItemFn) {
-        when(!node.attrs.iter().any(is_test_attribute), || syn::visit::visit_item_fn(self, node));
-    }
-
-    fn visit_impl_item_fn(&mut self, node: &'ast ImplItemFn) {
-        let keep = !node.attrs.iter().any(is_test_attribute);
-        when(keep, || syn::visit::visit_impl_item_fn(self, node));
-    }
-
-    fn visit_attribute(&mut self, node: &'ast Attribute) {
-        self.found.extend(attribute_findings(node));
-    }
-
-    fn visit_macro(&mut self, node: &'ast Macro) {
-        self.found.extend(macro_findings(node));
-    }
-}
-
-fn attribute_findings(attribute: &Attribute) -> Vec<Found> {
-    match &attribute.meta {
-        Meta::List(list) => conditional_findings(
-            &last_name(&list.path),
-            line_of_node(attribute),
-            list.tokens.clone(),
-        ),
+fn tail_findings(tail: &[TokenTree], in_macro: bool) -> Vec<Found> {
+    match tail {
+        [name, bang, TokenTree::Group(group), ..]
+            if is_ident(name, "cfg") && is_punct(bang, '!') =>
+        {
+            vec![found(line(name), group.stream(), Site::Expression)]
+        }
+        [name @ TokenTree::Ident(_), TokenTree::Group(group), ..]
+            if in_macro && group.delimiter() == Delimiter::Parenthesis =>
+        {
+            conditional_findings(line(name), &Meta::read(quote!(#name #group)))
+        }
         _ => Vec::new(),
     }
 }
 
-fn conditional_findings(name: &str, line: u32, args: TokenStream) -> Vec<Found> {
-    match name {
-        "cfg" => vec![found(line, args, Site::Gate)],
-        "cfg_attr" => cfg_attr_findings(line, args),
+fn conditional_findings(line: u32, meta: &Meta) -> Vec<Found> {
+    match meta.name.as_str() {
+        _ if meta.args.is_empty() => Vec::new(),
+        "cfg" => vec![found(line, meta.args.clone(), Site::Gate)],
+        "cfg_attr" => cfg_attr_findings(line, meta.args.clone()),
         _ => Vec::new(),
     }
 }
@@ -176,212 +137,88 @@ fn cfg_attr_findings(line: u32, args: TokenStream) -> Vec<Found> {
     let Some(predicate) = parts.next() else {
         return Vec::new();
     };
-    let attributes: Vec<TokenStream> = parts.collect();
-    let listed = attributes.iter().any(is_listed);
-    let mut out = vec![Found {
-        line,
-        text: predicate.to_string(),
-        site: Site::Conditional { listed },
-        nodes: build(predicate.clone()),
-    }];
-    out.extend(attributes.iter().filter_map(cfg_inside).map(|inner| Found {
-        line,
-        text: predicate.to_string(),
-        site: Site::Gate,
-        nodes: build(quote!(all(#predicate, #inner))),
+    let attributes = parts.map(Meta::read).collect::<Vec<_>>();
+    let listed = attributes.iter().any(|meta| CONFIGURING_ATTRIBUTES.contains(&meta.name.as_str()));
+    let mut out = vec![found(line, predicate.clone(), Site::Conditional { listed })];
+    out.extend(attributes.iter().filter(|meta| meta.name == "cfg").map(|meta| {
+        let inner = &meta.args;
+        let nodes = build(quote!(all(#predicate, #inner)));
+        Found { line, text: predicate.to_string(), site: Site::Gate, nodes }
     }));
     out
 }
 
-fn is_listed(attribute: &TokenStream) -> bool {
-    first_ident(attribute).is_some_and(|name| CONFIGURING_ATTRIBUTES.contains(&name.as_str()))
-}
-
-fn first_ident(stream: &TokenStream) -> Option<String> {
-    match stream.clone().into_iter().next() {
-        Some(TokenTree::Ident(ident)) => Some(ident.unraw().to_string()),
-        _ => None,
-    }
-}
-
-fn cfg_inside(attribute: &TokenStream) -> Option<TokenStream> {
-    let trees: Vec<TokenTree> = attribute.clone().into_iter().collect();
-    match trees.as_slice() {
-        [TokenTree::Ident(name), TokenTree::Group(args)] if name.unraw() == "cfg" => {
-            Some(args.stream())
-        }
-        _ => None,
-    }
-}
-
-fn macro_findings(mac: &Macro) -> Vec<Found> {
-    let name = last_name(&mac.path);
-    if name == "cfg" {
-        return vec![found(line_of_node(mac), mac.tokens.clone(), Site::Expression)];
-    }
-    scan_all(mac.tokens.clone(), arms_mode(&name).map_or(Mode::Plain, |mode| mode))
-}
-
-fn arms_mode(name: &str) -> Option<Mode> {
-    match name {
-        "cfg_if" => Some(Mode::IfArms),
-        "cfg_select" => Some(Mode::SelectArms),
-        _ => None,
-    }
-}
-
-fn scan_all(root: TokenStream, mode: Mode) -> Vec<Found> {
-    let mut out = Vec::new();
-    let mut pending = vec![(root, mode)];
-    while let Some((stream, mode)) = pending.pop() {
-        let trees: Vec<TokenTree> = stream.into_iter().collect();
-        out.extend(stream_findings(&trees, mode));
-        pending.extend(nested_groups(&trees, mode));
-    }
-    out
-}
-
-fn stream_findings(trees: &[TokenTree], mode: Mode) -> Vec<Found> {
-    match mode {
-        Mode::Plain => plain_findings(trees),
-        Mode::IfArms => effective_arms(if_arms(trees)),
-        Mode::SelectArms => effective_arms(select_arms(trees)),
-    }
-}
-
-fn plain_findings(trees: &[TokenTree]) -> Vec<Found> {
-    let attributes = trees.windows(2).flat_map(|pair| match pair {
-        [TokenTree::Ident(name), TokenTree::Group(group)]
-            if group.delimiter() == Delimiter::Parenthesis =>
-        {
-            conditional_findings(&name.unraw().to_string(), line_of(name.span()), group.stream())
-        }
-        _ => Vec::new(),
-    });
-    let expressions = trees.windows(3).filter_map(|triple| match triple {
-        [TokenTree::Ident(name), TokenTree::Punct(bang), TokenTree::Group(group)]
-            if name.unraw() == "cfg" && bang.as_char() == '!' =>
-        {
-            Some(found(line_of(name.span()), group.stream(), Site::Expression))
-        }
-        _ => None,
-    });
-    attributes.chain(expressions).collect()
-}
-
-fn nested_groups(trees: &[TokenTree], mode: Mode) -> Vec<(TokenStream, Mode)> {
-    let positions = arm_positions(trees);
-    trees
-        .iter()
-        .enumerate()
-        .filter_map(|(index, tree)| match tree {
-            TokenTree::Group(group) if !skipped(mode, group) => {
-                let inner = positions
-                    .iter()
-                    .find(|(at, _)| *at == index)
-                    .map_or(Mode::Plain, |(_, inner)| *inner);
-                Some((group.stream(), inner))
-            }
-            _ => None,
-        })
-        .collect()
-}
-
-fn skipped(mode: Mode, group: &Group) -> bool {
-    mode != Mode::Plain && group.delimiter() == Delimiter::Bracket
-}
-
-fn arm_positions(trees: &[TokenTree]) -> Vec<(usize, Mode)> {
-    trees
-        .windows(3)
-        .enumerate()
-        .filter_map(|(index, window)| match window {
-            [TokenTree::Ident(name), TokenTree::Punct(bang), TokenTree::Group(_)]
-                if bang.as_char() == '!' =>
-            {
-                arms_mode(&name.unraw().to_string()).map(|mode| (index.saturating_add(2), mode))
-            }
-            _ => None,
-        })
-        .collect()
-}
-
 fn if_arms(trees: &[TokenTree]) -> Vec<Arm> {
-    trees
-        .windows(2)
-        .filter_map(|pair| match pair {
-            [TokenTree::Punct(hash), TokenTree::Group(attribute)] if hash.as_char() == '#' => {
-                attribute_arm(hash.span(), attribute)
-            }
-            [TokenTree::Ident(keyword), TokenTree::Group(body)]
-                if keyword == "else" && body.delimiter() == Delimiter::Brace =>
+    let after_else = |index: usize| {
+        let before = index.checked_sub(1).and_then(|at| trees.get(at));
+        before.is_some_and(|tree| is_ident(tree, "else"))
+    };
+    tails(trees)
+        .enumerate()
+        .filter_map(|(index, tail)| match tail {
+            [word, hash, TokenTree::Group(attribute), ..]
+                if is_ident(word, "if") && is_punct(hash, '#') =>
             {
-                Some(Arm { line: line_of(keyword.span()), predicate: None })
+                let meta = Meta::read(attribute.stream());
+                let predicate = (meta.name == "cfg").then_some(meta.args)?;
+                let first = !after_else(index);
+                Some(Arm { line: line(hash), first, predicate: Some(predicate) })
+            }
+            [word, body, ..] if is_ident(word, "else") && is_brace(body) => {
+                Some(Arm { line: line(word), first: false, predicate: None })
             }
             _ => None,
         })
+        .skip_while(|arm| !arm.first)
         .collect()
-}
-
-fn attribute_arm(span: Span, attribute: &Group) -> Option<Arm> {
-    cfg_inside(&attribute.stream())
-        .map(|predicate| Arm { line: line_of(span), predicate: Some(predicate) })
 }
 
 fn select_arms(trees: &[TokenTree]) -> Vec<Arm> {
-    trees.iter().fold(ArmScan::default(), feed).arms
-}
-
-fn feed(scan: ArmScan, tree: &TokenTree) -> ArmScan {
-    if scan.in_body {
-        return ArmScan { in_body: !(is_comma(tree) || is_brace(tree)), ..scan };
+    let mut arms = Vec::new();
+    let mut rest = trees;
+    while let Some((predicate, body)) = next_arrow(rest) {
+        arms.push(select_arm(predicate));
+        rest = after_body(body);
     }
-    if is_punct(tree, '=') {
-        return ArmScan { eq: Some(tree.clone()), ..scan };
+    arms
+}
+
+fn next_arrow(trees: &[TokenTree]) -> Option<Split<'_>> {
+    let at = tails(trees).position(|tail| match tail {
+        [eq, more, ..] => is_punct(eq, '=') && is_punct(more, '>'),
+        _ => false,
+    })?;
+    Some((trees.get(..at)?, trees.get(at.checked_add(2)?..)?))
+}
+
+fn after_body(body: &[TokenTree]) -> &[TokenTree] {
+    match body {
+        [arm, comma, rest @ ..] if is_brace(arm) && is_comma(comma) => rest,
+        [arm, rest @ ..] if is_brace(arm) => rest,
+        _ => body.splitn(2, is_comma).nth(1).map_or(&[], |rest| rest),
     }
-    if is_punct(tree, '>') && scan.eq.is_some() {
-        return open_body(scan);
-    }
-    plain_step(scan, tree)
 }
 
-fn open_body(scan: ArmScan) -> ArmScan {
-    let arm = select_arm(&scan.buffer);
-    let mut arms = scan.arms;
-    arms.push(arm);
-    ArmScan { arms, buffer: Vec::new(), eq: None, in_body: true }
-}
-
-fn plain_step(mut scan: ArmScan, tree: &TokenTree) -> ArmScan {
-    scan.buffer.extend(scan.eq.take());
-    if !is_comma(tree) {
-        scan.buffer.push(tree.clone());
-    }
-    scan
-}
-
-fn is_punct(tree: &TokenTree, symbol: char) -> bool {
-    matches!(tree, TokenTree::Punct(punct) if punct.as_char() == symbol)
-}
-
-fn select_arm(buffer: &[TokenTree]) -> Arm {
-    let line = buffer.first().map_or(0, |tree| line_of(tree.span()));
-    let predicate = match buffer {
-        [TokenTree::Ident(name)] if name == "_" => None,
-        _ => Some(buffer.iter().cloned().collect()),
-    };
-    Arm { line, predicate }
+fn select_arm(predicate: &[TokenTree]) -> Arm {
+    let line = predicate.first().map_or(0, line);
+    let wildcard = matches!(predicate, [name] if ident(name).as_deref() == Some("_"));
+    let tokens = predicate.iter().cloned().collect();
+    Arm { line, first: false, predicate: (!wildcard).then_some(tokens) }
 }
 
 fn effective_arms(arms: Vec<Arm>) -> Vec<Found> {
-    let mut earlier: Vec<TokenStream> = Vec::new();
-    arms.into_iter()
-        .map(|arm| {
-            let found = arm_found(&arm, &earlier);
-            earlier.extend(arm.predicate);
-            found
-        })
-        .collect()
+    let start = (Vec::new(), Vec::new());
+    arms.into_iter().fold(start, add_arm).0
+}
+
+fn add_arm(
+    (mut found, earlier): (Vec<Found>, Vec<TokenStream>),
+    arm: Arm,
+) -> (Vec<Found>, Vec<TokenStream>) {
+    let mut earlier = if arm.first { Vec::new() } else { earlier };
+    found.push(arm_found(&arm, &earlier));
+    earlier.extend(arm.predicate);
+    (found, earlier)
 }
 
 fn arm_found(arm: &Arm, earlier: &[TokenStream]) -> Found {
@@ -398,42 +235,6 @@ fn arm_found(arm: &Arm, earlier: &[TokenStream]) -> Found {
 
 fn found(line: u32, tokens: TokenStream, site: Site) -> Found {
     Found { line, text: tokens.to_string(), site, nodes: build(tokens) }
-}
-
-fn split_commas(stream: TokenStream) -> Vec<TokenStream> {
-    let (parts, current) = stream.into_iter().fold((Vec::new(), TokenStream::new()), split_step);
-    push_nonempty(parts, current)
-}
-
-fn split_step(
-    (mut parts, mut current): (Vec<TokenStream>, TokenStream),
-    tree: TokenTree,
-) -> (Vec<TokenStream>, TokenStream) {
-    if is_comma(&tree) {
-        parts.push(std::mem::take(&mut current));
-    } else {
-        current.extend(std::iter::once(tree));
-    }
-    (parts, current)
-}
-
-fn push_nonempty(mut parts: Vec<TokenStream>, current: TokenStream) -> Vec<TokenStream> {
-    if !current.is_empty() {
-        parts.push(current);
-    }
-    parts
-}
-
-fn is_comma(tree: &TokenTree) -> bool {
-    matches!(tree, TokenTree::Punct(punct) if punct.as_char() == ',')
-}
-
-fn is_brace(tree: &TokenTree) -> bool {
-    matches!(tree, TokenTree::Group(group) if group.delimiter() == Delimiter::Brace)
-}
-
-fn last_name(path: &syn::Path) -> String {
-    path.segments.last().map_or_else(String::new, |segment| segment.ident.unraw().to_string())
 }
 
 fn path_text(path: &syn::Path) -> String {
@@ -498,17 +299,17 @@ fn classify(stream: TokenStream) -> Option<Shape> {
     match stream.to_string().as_str() {
         "true" => Some(Shape::Leaf(Atom::Constant(true))),
         "false" => Some(Shape::Leaf(Atom::Constant(false))),
-        _ => syn::parse2::<Meta>(stream).map_or_else(|_| None, classify_meta),
+        _ => syn::parse2(stream).map_or_else(|_| None, classify_meta),
     }
 }
 
-fn classify_meta(meta: Meta) -> Option<Shape> {
+fn classify_meta(meta: syn::Meta) -> Option<Shape> {
     match meta {
-        Meta::Path(path) => Some(Shape::Leaf(Atom::Flag(path_text(&path)))),
-        Meta::NameValue(pair) => {
+        syn::Meta::Path(path) => Some(Shape::Leaf(Atom::Flag(path_text(&path)))),
+        syn::Meta::NameValue(pair) => {
             Some(Shape::Leaf(Atom::Value(path_text(&pair.path), value_text(&pair.value))))
         }
-        Meta::List(list) => classify_list(&list),
+        syn::Meta::List(list) => classify_list(&list),
     }
 }
 
@@ -592,6 +393,7 @@ fn checked_target(atom: &Atom) -> bool {
                     | ("target_env", "gnu")
                     | ("target_pointer_width", "64")
                     | ("target_endian", "little")
+                    | ("target_vendor", "unknown")
             ) || (name == "target_has_atomic"
                 && matches!(value.as_str(), "8" | "16" | "32" | "64" | "ptr"))
                 || (name == "target_feature" && matches!(value.as_str(), "fxsr" | "sse" | "sse2"))
@@ -661,24 +463,11 @@ fn with_binding(partial: &Assignment, key: &str, value: bool) -> Assignment {
     next
 }
 
-fn outcomes(nodes: &[Node], config: Config, atoms: &[Atom]) -> Option<Vec<bool>> {
-    if atoms.len() > MAX_ATOMS {
-        return None;
-    }
-    Some(assignments(atoms).iter().map(|assignment| evaluate(nodes, config, assignment)).collect())
-}
-
-fn ship_outcomes(nodes: &[Node], include_target: bool) -> Option<Vec<bool>> {
-    let atoms: Vec<Atom> = variable_atoms(nodes)
-        .into_iter()
-        .filter(|atom| atom.free_in_ship() || (include_target && atom.is_target()))
-        .collect();
-    outcomes(nodes, Config::Ship, &atoms)
-}
-
-fn is_dead(nodes: &[Node]) -> bool {
-    outcomes(nodes, Config::Ship, &variable_atoms(nodes))
-        .is_some_and(|values| !values.contains(&true))
+fn ship_outcomes(nodes: &[Node], free: impl Fn(&Atom) -> bool) -> Option<Vec<bool>> {
+    let atoms = variable_atoms(nodes).into_iter().filter(free).collect::<Vec<_>>();
+    (atoms.len() <= MAX_ATOMS).then(|| {
+        assignments(&atoms).iter().map(|chosen| evaluate(nodes, Config::Ship, chosen)).collect()
+    })
 }
 
 fn judge(found: &Found) -> Option<(Rule, String)> {
@@ -694,9 +483,12 @@ fn judge_nodes(found: &Found, nodes: &[Node]) -> Option<(Rule, String)> {
     }
     match found.site {
         Site::Gate => gate_verdict(&found.text, nodes),
-        Site::Expression => expression_verdict(&found.text, nodes),
-        Site::Conditional { listed } => (listed && mentions_condition(nodes))
-            .then(|| (Rule::HiddenCfg, conditional_message(&found.text))),
+        Site::Expression => {
+            branch_changes(nodes).then(|| (Rule::HiddenCfg, expression_message(&found.text)))
+        }
+        Site::Conditional { listed } => {
+            (listed && varies(nodes)).then(|| (Rule::HiddenCfg, conditional_message(&found.text)))
+        }
     }
 }
 
@@ -706,41 +498,35 @@ fn mentions_clippy(nodes: &[Node]) -> bool {
     )
 }
 
-fn mentions_condition(nodes: &[Node]) -> bool {
-    nodes.iter().any(|node| match node {
-        Node::Leaf(atom) => CONDITION_ATOMS.contains(&atom.name()),
-        Node::Not(inner) => nodes
-            .get(*inner)
-            .is_some_and(|child| matches!(child, Node::Leaf(atom) if atom.name() == "feature")),
-        _ => false,
-    })
+fn varies(nodes: &[Node]) -> bool {
+    let linted = evaluate(nodes, Config::Lint, &[]);
+    evaluate(nodes, Config::Test, &[]) != linted
+        || ship_outcomes(nodes, Atom::free_in_ship).is_none_or(|values| values.contains(&!linted))
+}
+
+fn branch_changes(nodes: &[Node]) -> bool {
+    let features = variable_atoms(nodes)
+        .iter()
+        .filter(|atom| atom.name() == "feature")
+        .map(|atom| (atom.key(), true))
+        .collect::<Vec<_>>();
+    let tested = evaluate(nodes, Config::Test, &features);
+    [Config::Lint, Config::Ship].iter().any(|config| evaluate(nodes, *config, &features) != tested)
 }
 
 fn gate_verdict(text: &str, nodes: &[Node]) -> Option<(Rule, String)> {
-    if is_dead(nodes) {
+    if [Config::Lint, Config::Test].iter().all(|config| evaluate(nodes, *config, &[])) {
+        return None;
+    }
+    if ship_outcomes(nodes, Atom::free_in_ship).is_none_or(|values| values.contains(&true)) {
+        return Some((Rule::HiddenCfg, hidden_message(text)));
+    }
+    if ship_outcomes(nodes, |_| true).is_some_and(|values| !values.contains(&true)) {
         return Some((Rule::HiddenCfg, dead_message(text)));
     }
-    match ship_outcomes(nodes, false) {
-        None => Some((Rule::HiddenCfg, hidden_message(text))),
-        Some(values) if values.contains(&true) => hidden_unless_checked(text, nodes),
-        Some(_) => unchecked_target(text, nodes),
-    }
-}
-
-fn hidden_unless_checked(text: &str, nodes: &[Node]) -> Option<(Rule, String)> {
-    let checked = evaluate(nodes, Config::Lint, &[]) && evaluate(nodes, Config::Test, &[]);
-    (!checked).then(|| (Rule::HiddenCfg, hidden_message(text)))
-}
-
-fn unchecked_target(text: &str, nodes: &[Node]) -> Option<(Rule, String)> {
-    ship_outcomes(nodes, true)
-        .is_some_and(|values| values.contains(&true))
+    ship_outcomes(nodes, |atom| atom.free_in_ship() || atom.is_target())
+        .is_none_or(|values| values.contains(&true))
         .then(|| (Rule::UncheckedTarget, unchecked_message(text)))
-}
-
-fn expression_verdict(text: &str, nodes: &[Node]) -> Option<(Rule, String)> {
-    (evaluate(nodes, Config::Lint, &[]) != evaluate(nodes, Config::Test, &[]))
-        .then(|| (Rule::HiddenCfg, expression_message(text)))
 }
 
 fn clippy_message(text: &str) -> String {
@@ -773,7 +559,7 @@ fn unchecked_message(text: &str) -> String {
 
 fn expression_message(text: &str) -> String {
     format!(
-        "`cfg!({text})` answers differently in the lint and test builds, so production code takes a path the checker does not run; remove it."
+        "`cfg!({text})` answers differently in the lint, test and shipped builds, so shipped code takes a path the checks never run; remove it."
     )
 }
 
@@ -1117,8 +903,146 @@ mod tests {
     }
 
     #[test]
-    fn cfg_debug_assertions_expression_is_fine() {
-        assert_eq!(prod("fn f() -> bool {\n    cfg!(debug_assertions)\n}\n"), vec![]);
+    fn expression_that_ships_a_different_branch_is_flagged() {
+        for text in ["debug_assertions", "overflow_checks", "not (debug_assertions)"] {
+            assert_eq!(
+                prod(&format!("fn f() -> bool {{\n    cfg!({text})\n}}\n")),
+                vec![(Rule::HiddenCfg, 2, expression_message(text))]
+            );
+        }
+    }
+
+    #[test]
+    fn feature_expression_is_fine() {
+        assert_eq!(prod("fn f() -> bool {\n    cfg!(feature = \"x\")\n}\n"), vec![]);
+    }
+
+    #[test]
+    fn gate_in_an_included_fragment_is_flagged() {
+        assert_eq!(
+            prod("{\n    #[cfg(not(clippy))]\n    let x = cfg!(test);\n    x\n}\n"),
+            vec![
+                (Rule::HiddenCfg, 2, clippy_message("not (clippy)")),
+                (Rule::HiddenCfg, 3, expression_message("test")),
+            ]
+        );
+    }
+
+    #[test]
+    fn honest_fragment_and_plain_call_named_cfg_are_fine() {
+        assert_eq!(prod("{\n    #[cfg(unix)]\n    let x = cfg(clippy);\n    x\n}\n"), vec![]);
+    }
+
+    #[test]
+    fn code_after_a_shebang_line_is_scanned() {
+        assert_eq!(
+            prod("#!/bin/x \"\n#[cfg(not(test))]\nfn a() {}\nconst A: &str = \"\";\n"),
+            vec![hidden(2, "not (test)")]
+        );
+    }
+
+    #[test]
+    fn module_named_build_under_src_is_scanned() {
+        assert_eq!(
+            scan_at("crates/app/src/build.rs", "#[cfg(not(test))]\nfn a() {}\n"),
+            vec![hidden(1, "not (test)")]
+        );
+    }
+
+    #[test]
+    fn more_conditions_than_can_be_tried_are_hidden() {
+        let atoms = (0..11).map(|at| format!("a{at}")).collect::<Vec<_>>().join(" , ");
+        assert_eq!(
+            prod(&format!("#[cfg(any({atoms}))]\nfn a() {{}}\n")),
+            vec![hidden(1, &format!("any ({atoms})"))]
+        );
+        assert_eq!(
+            prod(&format!("#[cfg(all(windows, any({atoms})))]\nfn a() {{}}\n")),
+            vec![hidden(1, &format!("all (windows , any ({atoms}))"))]
+        );
+    }
+
+    #[test]
+    fn long_list_of_targets_is_only_informational_and_fine_with_linux() {
+        let targets = (0..11).map(|at| format!("target_os = \"o{at}\"")).collect::<Vec<_>>();
+        let list = targets.join(" , ");
+        assert_eq!(
+            prod(&format!("#[cfg(any({list}))]\nfn a() {{}}\n")),
+            vec![unchecked(1, &format!("any ({list})"))]
+        );
+        assert_eq!(
+            prod(&format!("#[cfg(any({list} , target_os = \"linux\"))]\nfn a() {{}}\n")),
+            vec![]
+        );
+    }
+
+    #[test]
+    fn long_mix_of_targets_and_flags_that_cannot_hold_on_linux_is_informational() {
+        let targets = (0..11).map(|at| format!("target_os = \"o{at}\"")).collect::<Vec<_>>();
+        let text = format!("all (backend , any ({}))", targets.join(" , "));
+        assert_eq!(prod(&format!("#[cfg({text})]\nfn a() {{}}\n")), vec![unchecked(1, &text)]);
+    }
+
+    #[test]
+    fn documentation_and_macro_plumbing_are_fine() {
+        assert_eq!(prod("#[cfg(doc)]\nuse a::B;\n"), vec![]);
+        assert_eq!(
+            prod("macro_rules! m {\n    ($(#[cfg $c:tt])*) => { $(#[cfg $c])* };\n}\n"),
+            vec![]
+        );
+        assert_eq!(prod("m! {\n    #[cfg_attr(docsrs, doc(cfg(windows)))]\n}\n"), vec![]);
+    }
+
+    #[test]
+    fn qualified_builtin_attributes_are_read() {
+        assert_eq!(
+            prod("#[core::prelude::v1::cfg(not(test))]\nfn a() {}\n"),
+            vec![hidden(1, "not (test)")]
+        );
+        assert_eq!(
+            prod("#[cfg_attr(unix, core::prelude::v1::cfg(not(test)))]\nfn a() {}\n"),
+            vec![hidden(1, "unix")]
+        );
+    }
+
+    #[test]
+    fn path_that_changes_with_the_build_is_flagged() {
+        for text in ["feature = \"x\"", "not (overflow_checks)", "not (panic = \"unwind\")"] {
+            assert_eq!(
+                prod(&format!("#[cfg_attr({text}, path = \"other.rs\")]\nmod m;\n")),
+                vec![(Rule::HiddenCfg, 1, conditional_message(text))]
+            );
+        }
+        assert_eq!(prod("#[cfg_attr(windows, path = \"w.rs\")]\nmod m;\n"), vec![]);
+        assert_eq!(prod("#[cfg_attr(miri, ignore)]\nfn m() {}\n"), vec![]);
+    }
+
+    #[test]
+    fn cfg_if_arms_are_read_under_any_macro_name() {
+        assert_eq!(
+            prod(
+                "pick! {\n    if #[cfg(feature = \"x\")] {\n        fn a() {}\n    } else {\n        fn b() {}\n    }\n}\n"
+            ),
+            vec![hidden(4, "every earlier arm is false")]
+        );
+    }
+
+    #[test]
+    fn cfg_select_arm_without_braces_is_read_to_its_comma() {
+        assert_eq!(
+            prod(
+                "const A: u8 = cfg_select! {\n    windows => if true { 1 } else { 2 },\n    _ => 3,\n};\n"
+            ),
+            vec![unchecked(2, "windows")]
+        );
+    }
+
+    #[test]
+    fn gate_inside_an_attribute_argument_is_flagged() {
+        assert_eq!(
+            prod("struct A {\n    #[arg(default_value_t = cfg!(test))]\n    a: bool,\n}\n"),
+            vec![(Rule::HiddenCfg, 2, expression_message("test"))]
+        );
     }
 
     #[test]
