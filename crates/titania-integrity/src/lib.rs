@@ -37,6 +37,9 @@ pub struct Change<'a> {
 
 #[must_use]
 pub fn scan_file(path: &str, source: &str) -> Vec<Violation> {
+    if source::is_fixture(path) {
+        return Vec::new();
+    }
     let change = Change { path, before: None, after: Some(source) };
     [cfg_hiding::review(&change), hidden_source::review(&change)].concat()
 }

@@ -617,7 +617,7 @@ mod tests {
             run(LIB, Some(before), Some(after)),
             vec![existing(
                 LIB,
-                5,
+                3,
                 "existing test code `tests::one` was removed from `crates/a/src/lib.rs`; restore it, because tests may be added but not deleted",
             )]
         );

@@ -23,6 +23,11 @@ pub fn is_test_path(path: &str) -> bool {
 }
 
 #[must_use]
+pub fn is_fixture(path: &str) -> bool {
+    is_test_path(path) && path.split('/').any(|part| part == "fixtures")
+}
+
+#[must_use]
 pub fn parse(source: &str) -> Option<File> {
     syn::parse_file(source).ok()
 }
@@ -84,7 +89,7 @@ pub fn test_functions(file: &File) -> Vec<TestFn> {
 
 #[cfg(test)]
 mod tests {
-    use super::{is_test_module, is_test_path, line_of_node, parse, test_functions};
+    use super::{is_fixture, is_test_module, is_test_path, line_of_node, parse, test_functions};
 
     #[test]
     fn finds_tests_in_nested_modules_in_source_order() {
@@ -108,5 +113,7 @@ mod tests {
         assert!(is_test_path("crates/a/tests/api.rs"));
         assert!(!is_test_path("crates/a/src/tests/api.rs"));
         assert!(!is_test_path("src/lib.rs"));
+        assert!(is_fixture("crates/a/tests/fixtures/bad.rs"));
+        assert!(!is_fixture("crates/a/src/tests/fixtures/bad.rs"));
     }
 }

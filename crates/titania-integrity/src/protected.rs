@@ -8,8 +8,9 @@ const PROTECTED_FOLDERS: &[(&str, &str)] = &[
     (".github", "CI workflow"),
     (".git", "git metadata"),
     ("supply-chain", "supply-chain policy"),
-    ("scripts", "gate script"),
 ];
+
+const SCRIPT_FOLDER: &[(&str, &str)] = &[("scripts", "gate script")];
 
 const PROTECTED_FILES: &[(&str, &str)] = &[
     ("clippy.toml", "lint policy"),
@@ -50,6 +51,10 @@ fn protected_kind(path: &str) -> Option<&'static str> {
     folders
         .iter()
         .find_map(|folder| lookup(PROTECTED_FOLDERS, folder))
+        .or_else(|| {
+            let outside_source = folders.iter().take_while(|folder| *folder != "src");
+            outside_source.into_iter().find_map(|folder| lookup(SCRIPT_FOLDER, folder))
+        })
         .or_else(|| lookup(PROTECTED_FILES, name))
 }
 
@@ -181,6 +186,7 @@ mod tests {
             edit("tools/Scripts/run.sh"),
             flagged("tools/Scripts/run.sh", "edits", "gate script")
         );
+        assert_eq!(edit("crates/a/src/scripts/mod.rs"), Vec::new());
     }
 
     #[test]
