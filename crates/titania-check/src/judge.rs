@@ -1,5 +1,5 @@
 use std::{
-    collections::HashMap,
+    collections::{BTreeSet, HashMap},
     io,
     path::{Path, PathBuf},
     process::{Command, Output, Stdio},
@@ -22,8 +22,7 @@ use crate::{
 
 const JUDGE_TOOL: &str = "titania-judge";
 const WORKER_COMMAND: &str = "judge-worker";
-const LIST_ARGS: &[&str] =
-    &["test", "--workspace", "--all-features", "--frozen", "--no-fail-fast", "--", "--list"];
+const LIST_ARGS: &[&str] = &["test", "--workspace", "--frozen", "--no-fail-fast", "--", "--list"];
 const LIST_TIMEOUT: Duration = Duration::from_secs(3600);
 const LIST_BYTES: usize = 64 * 1024 * 1024;
 const FULL_ID_LENGTHS: &[usize] = &[40, 64];
@@ -165,49 +164,61 @@ pub(crate) fn worker(
         .map_err(|error| JudgeError::Internal(error.diagnostic()))
 }
 
+type FileState = (PathBuf, String);
+
 struct Checkout<'a> {
     root: &'a Path,
     tracked: Vec<PathBuf>,
-    digest: Digest,
+    files: Vec<FileState>,
 }
 
 impl<'a> Checkout<'a> {
     fn observe(root: &'a Path) -> Result<Self, JudgeError> {
         let listing = git_text(root, &["ls-files", "-z"])?;
-        let tracked: Vec<PathBuf> =
-            listing.split('\0').filter(|name| !name.is_empty()).map(PathBuf::from).collect();
-        let digest = checkout_digest(root, &tracked)?;
-        Ok(Self { root, tracked, digest })
+        let names = listing.split('\0').filter(|name| !name.is_empty());
+        let tracked = names.map(|name| root.join(name)).collect::<Vec<_>>();
+        let files = file_states(root, &tracked)?;
+        Ok(Self { root, tracked, files })
     }
 
     fn outcome(&self, lane: Lane, trusted_tests: &[String]) -> Result<LaneOutcome, JudgeError> {
-        let outcome = lane_with_trusted_tests(self.root, lane, trusted_tests)?;
-        Ok(match checkout_digest(self.root, &self.tracked)? {
-            digest if digest == self.digest => outcome,
-            _ => source_mutated(lane),
-        })
+        let outcome = titania_lanes::run_lane::lane_outcome(lane);
+        let changed = first_difference(&self.files, &file_states(self.root, &self.tracked)?);
+        let ran_tests = lane == Lane::Test && outcome.is_pass();
+        match changed {
+            Some(path) => Ok(source_mutated(self.root, lane, &path)),
+            None if ran_tests => vanished_outcome(self.root, trusted_tests, outcome),
+            None => Ok(outcome),
+        }
     }
 }
 
-fn lane_with_trusted_tests(
-    root: &Path,
-    lane: Lane,
-    trusted_tests: &[String],
-) -> Result<LaneOutcome, JudgeError> {
-    let outcome = titania_lanes::run_lane::lane_outcome(lane);
-    if lane == Lane::Test && outcome.is_pass() {
-        return vanished_outcome(root, trusted_tests, outcome);
-    }
-    Ok(outcome)
+fn file_states(root: &Path, tracked: &[PathBuf]) -> Result<Vec<FileState>, JudgeError> {
+    let sources = aggregate::source_digest_files(root)
+        .map_err(|error| JudgeError::Internal(error.diagnostic()))?;
+    let names = tracked.iter().chain(&sources).collect::<BTreeSet<_>>();
+    names
+        .into_iter()
+        .map(|path| Ok((path.clone(), file_digest(path)?)))
+        .collect::<io::Result<_>>()
+        .map_err(JudgeError::from)
 }
 
-fn source_mutated(lane: Lane) -> LaneOutcome {
+fn first_difference(before: &[FileState], after: &[FileState]) -> Option<PathBuf> {
+    let before = before.iter().collect::<BTreeSet<_>>();
+    let after = after.iter().collect::<BTreeSet<_>>();
+    before.symmetric_difference(&after).next().map(|(path, _)| path.clone())
+}
+
+fn source_mutated(root: &Path, lane: Lane, path: &Path) -> LaneOutcome {
+    let name = path.strip_prefix(root).map_or(path, |relative| relative);
     LaneOutcome::Failed {
         failure: LaneFailure::Suspicious {
             tool: String::from(JUDGE_TOOL),
             evidence: format!(
-                "{}: files changed while the {} check ran; builds and tests must not rewrite the source",
+                "{}: {} changed while the {} check ran; builds and tests must not rewrite the source",
                 Rule::SourceMutated.id(),
+                name.display(),
                 lane.file_stem()
             ),
         },
@@ -292,21 +303,6 @@ fn test_names(listing: &str) -> Vec<String> {
         .filter_map(|line| line.strip_suffix(": test"))
         .map(|name| name.split_once(" (line ").map_or(name, |(item, _)| item).to_owned())
         .collect()
-}
-
-fn checkout_digest(root: &Path, tracked: &[PathBuf]) -> Result<Digest, JudgeError> {
-    let sources = aggregate::source_tree_digest(root)
-        .map_err(|error| JudgeError::Internal(error.diagnostic()))?;
-    let content = tracked.iter().try_fold(sources.to_string(), |mut content, name| {
-        content.extend([
-            name.to_string_lossy().as_ref(),
-            "\0",
-            &file_digest(&root.join(name))?,
-            "\0",
-        ]);
-        Ok::<_, io::Error>(content)
-    })?;
-    Ok(Digest::from_bytes(content.as_bytes()))
 }
 
 fn file_digest(path: &Path) -> io::Result<String> {

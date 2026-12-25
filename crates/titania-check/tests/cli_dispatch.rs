@@ -15,6 +15,10 @@ USAGE:
     titania-check run-lane <lane-name>      Run a single lane and write findings artifact.
     titania-check aggregate --scope <s> [OPTIONS]
                                             Read existing lane artifacts and emit a report.
+    titania-check judge --base <commit> [--head <rev>] [--approve <rule>:<path>]... [OPTIONS]
+                                            Check a commit in a private copy against a trusted
+                                            commit. Trusts no file the change could have written.
+                                            Default scope: release.
     titania-check doctor [OPTIONS]          Report required tools and versions for a scope.
     titania-check explain <rule-id>         Print rule description and metadata.
     titania-check setup-hermetic            Create hermetic CARGO_HOME / RUSTUP_HOME symlinks.

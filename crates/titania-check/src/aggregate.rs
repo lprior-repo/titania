@@ -381,14 +381,14 @@ fn receipt_digests(target_root: &Path) -> Result<ReceiptDigests, AggregateError>
     Ok(ReceiptDigests::new(source, lock, policy, toolchain))
 }
 
-pub(crate) fn source_tree_digest(target_root: &Path) -> Result<Digest, AggregateError> {
+fn source_tree_digest(target_root: &Path) -> Result<Digest, AggregateError> {
     let files = source_digest_files(target_root)?;
     let mut payload = String::new();
     files.iter().try_for_each(|path| append_source_file(target_root, path, &mut payload))?;
     Ok(Digest::from_bytes(payload.as_bytes()))
 }
 
-fn source_digest_files(target_root: &Path) -> Result<Vec<PathBuf>, AggregateError> {
+pub(crate) fn source_digest_files(target_root: &Path) -> Result<Vec<PathBuf>, AggregateError> {
     let mut files = Vec::new();
     collect_source_digest_files(target_root, target_root, &mut files)?;
     files.sort();
