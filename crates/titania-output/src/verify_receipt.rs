@@ -5,7 +5,10 @@ use serde_json::{Map, Value};
 use thiserror::Error;
 use titania_core::{GateScope, PerLaneEntry};
 
-use crate::report_shape::{ReportInputError, parse_json_input};
+use crate::{
+    report_shape::{ReportInputError, parse_json_input},
+    text::single_line,
+};
 
 #[derive(Debug, Error)]
 pub enum VerifyReceiptError {
@@ -60,6 +63,34 @@ pub fn verify_receipt_value(
     let lane_count = verify_lane_receipts(receipt.get("lanes"), &mut issues);
     verify_scope_coverage(scope.as_deref(), receipt.get("lanes"), &mut issues);
     ReceiptVerification { valid: issues.is_empty(), scope, lane_count, issues }
+}
+
+#[must_use]
+pub fn verify_pass_report(
+    report: &Value,
+    expectations: &ReceiptExpectations,
+) -> ReceiptVerification {
+    let mut checked = verify_receipt_value(report, expectations);
+    let Some(receipted) = report.pointer("/receipt/lanes") else {
+        return checked;
+    };
+    match report.get("per_lane") {
+        None => checked.issues.push(String::from("Pass report is missing `per_lane`")),
+        Some(per_lane) if sorted_lane_names(per_lane) != sorted_lane_names(receipted) => {
+            checked.issues.push(String::from("`per_lane` and the receipt list different lanes"));
+        }
+        Some(_) => {}
+    }
+    checked.valid = checked.valid && checked.issues.is_empty();
+    checked
+}
+
+fn sorted_lane_names(lanes: &Value) -> Vec<Option<&str>> {
+    let mut names: Vec<Option<&str>> = lanes.as_array().map_or_else(Vec::new, |entries| {
+        entries.iter().map(|entry| entry.get("lane").and_then(Value::as_str)).collect()
+    });
+    names.sort_unstable();
+    names
 }
 
 fn verify_pass_body(report: &Value, issues: &mut Vec<String>) {
@@ -219,14 +250,14 @@ pub fn is_valid_blake3_hex(candidate: &str) -> bool {
 #[must_use]
 pub fn render_verification_human(res: &ReceiptVerification) -> String {
     let status = if res.valid { "VALID" } else { "INVALID" };
-    let scope = res.scope.as_deref().map_or("unknown", |v| v);
+    let scope = res.scope.as_deref().map_or_else(|| String::from("unknown"), single_line);
     let mut lines = vec![format!(
         "Receipt Verification: {status} (scope={scope}, lanes={}, issues={})",
         res.lane_count,
         res.issues.len()
     )];
     for issue in &res.issues {
-        lines.push(format!("  - {issue}"));
+        lines.push(format!("  - {}", single_line(issue)));
     }
     lines.join("\n")
 }

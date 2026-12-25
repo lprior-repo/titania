@@ -1,5 +1,6 @@
-use std::{fs, io, path::Path};
+use std::path::Path;
 
+use titania_output::text::single_line;
 use titania_policy::{PruneReport, prune_expired_exceptions};
 
 use crate::{
@@ -18,7 +19,7 @@ pub(crate) fn run(root: &Path, options: PruneExceptionsOptions) -> CliDispositio
         }
     };
     let exc_path = profile_paths::exceptions_file(root);
-    let existing = match read_optional(&exc_path) {
+    let existing = match profile_paths::read_optional(&exc_path) {
         Ok(existing) => existing,
         Err(error) => {
             return CliDisposition::internal_error(format!(
@@ -35,18 +36,10 @@ pub(crate) fn run(root: &Path, options: PruneExceptionsOptions) -> CliDispositio
         }
     };
     let needs_write = options.write && existing.is_some() && report.removed_count > 0;
-    if let Some(err_disp) = maybe_write_pruned(needs_write, &exc_path, &report.rendered_toml) {
+    if let Some(err_disp) = maybe_write_pruned(needs_write, root, &report.rendered_toml) {
         return err_disp;
     }
     render_prune(&report, options.emit())
-}
-
-fn read_optional(path: &Path) -> Result<Option<String>, io::Error> {
-    match fs::read_to_string(path) {
-        Ok(content) => Ok(Some(content)),
-        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
-        Err(error) => Err(error),
-    }
 }
 
 fn render_prune(report: &PruneReport, emit: EmitFormat) -> CliDisposition {
@@ -75,19 +68,23 @@ fn render_human(report: &PruneReport) -> String {
         report.today, report.kept_count, report.removed_count,
     )];
     for entry in &report.removed {
-        lines.push(format!(
-            "  - {} ({}) owner={} expired={}\n",
+        let text = format!(
+            "  - {} ({}) owner={} expired={}",
             entry.rule_id, entry.path, entry.owner, entry.expires_on
-        ));
+        );
+        lines.push(format!("{}\n", single_line(&text)));
     }
     lines.concat()
 }
 
-fn maybe_write_pruned(write: bool, path: &Path, content: &str) -> Option<CliDisposition> {
+fn maybe_write_pruned(write: bool, root: &Path, content: &str) -> Option<CliDisposition> {
     if !write {
         return None;
     }
-    atomic_file::write_atomically(path, content).err().map(|error| {
+    let path = profile_paths::exceptions_file(root);
+    let written = profile_paths::ensure_inside(root, &path)
+        .and_then(|()| atomic_file::write_atomically(&path, content));
+    written.err().map(|error| {
         CliDisposition::internal_error(format!(
             "InternalError: cannot write {}: {error}",
             path.display()

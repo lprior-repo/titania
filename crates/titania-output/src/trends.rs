@@ -4,7 +4,11 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use thiserror::Error;
 
-use crate::report_shape::{ReportInputError, parse_report_json};
+use crate::{
+    markdown::{escape_cell, escape_code},
+    report_shape::{ReportInputError, parse_report_json},
+    text::single_line,
+};
 
 #[derive(Debug, Error)]
 pub enum TrendError {
@@ -166,7 +170,12 @@ pub fn render_trend_human(report: &TrendReport) -> String {
     for pt in &report.points {
         lines.push(format!(
             "  [{}] {}: variant={} findings={} ({:+}) gate_failures={}",
-            pt.index, pt.label, pt.variant, pt.findings, pt.delta_findings, pt.gate_failures
+            pt.index,
+            single_line(&pt.label),
+            single_line(&pt.variant),
+            pt.findings,
+            pt.delta_findings,
+            pt.gate_failures
         ));
     }
     lines.join("\n")
@@ -189,10 +198,14 @@ pub fn render_trend_markdown(report: &TrendReport) -> String {
         String::from("| --- | --- | --- | --- | --- | --- |"),
     ];
     for pt in &report.points {
-        let label = pt.label.replace('|', "\\|").replace('`', "'").replace(['\n', '\r'], " ");
         lines.push(format!(
             "| {} | `{}` | {} | {} | {:+} | {} |",
-            pt.index, label, pt.variant, pt.findings, pt.delta_findings, pt.gate_failures
+            pt.index,
+            escape_code(&pt.label),
+            escape_cell(&pt.variant),
+            pt.findings,
+            pt.delta_findings,
+            pt.gate_failures
         ));
     }
     lines.join("\n")

@@ -1,4 +1,4 @@
-use std::{fmt, fs};
+use std::fmt;
 
 use serde_json::Value;
 use titania_output::filter::{ReportFilter, filter_report_value};
@@ -6,6 +6,7 @@ use titania_output::filter::{ReportFilter, filter_report_value};
 use crate::{
     CliDisposition, EXIT_PASS,
     args::{EmitFormat, FilterOptions},
+    atomic_file,
     report_io::{InputRole, read_report},
 };
 
@@ -68,19 +69,23 @@ pub(crate) fn emit_value(
         Err(error) => return CliDisposition::internal_error(error.to_string()),
     };
     if let Some(path) = out {
-        return write_output_file(path, &rendered);
+        return write_output_file(path, &rendered, EXIT_PASS);
     }
     CliDisposition::report(rendered, EXIT_PASS)
 }
 
-fn write_output_file(path: &std::path::Path, content: &str) -> CliDisposition {
-    if let Err(error) = fs::write(path, content) {
+pub(crate) fn write_output_file(
+    path: &std::path::Path,
+    content: &str,
+    exit_code: u8,
+) -> CliDisposition {
+    if let Err(error) = atomic_file::write_output(path, content) {
         return CliDisposition::internal_error(format!(
             "InternalError: cannot write output to {}: {error}",
             path.display()
         ));
     }
-    CliDisposition::silent(EXIT_PASS)
+    CliDisposition::silent(exit_code)
 }
 
 pub(crate) fn render_value(value: &Value, emit: EmitFormat) -> Result<String, RenderValueError> {

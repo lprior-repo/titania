@@ -1,6 +1,13 @@
+use std::borrow::Cow;
+
 use serde_json::Value;
 use thiserror::Error;
 use titania_core::Report;
+
+use crate::{
+    place::place_of,
+    report_items::{failure_title_and_detail, failure_tool, parse_for_render, report_items},
+};
 
 #[derive(Debug, Error)]
 pub enum CsvOutputError {
@@ -9,7 +16,7 @@ pub enum CsvOutputError {
 }
 
 pub fn render_csv_from_report_json(report_json: &str) -> Result<String, CsvOutputError> {
-    let parsed: Value = serde_json::from_str(report_json)?;
+    let parsed = parse_for_render(report_json)?;
     Ok(render_csv_value(&parsed))
 }
 
@@ -20,31 +27,13 @@ pub fn render_csv_report(report: &Report) -> Result<String, CsvOutputError> {
 
 #[must_use]
 pub fn render_csv_value(report: &Value) -> String {
+    let items = report_items(report);
+    let kind = items.labels.kind;
     let mut rows = vec![String::from("kind,lane,rule_id,effect,file,line,col,message\n")];
-    let variant = report.get("variant").and_then(Value::as_str).map_or("Unknown", |v| v);
-    match variant {
-        "Reject" => append_reject_rows(report, &mut rows),
-        "PolicyError" => append_diagnostic_rows(report, "policy_error", &mut rows),
-        "InputError" => append_diagnostic_rows(report, "input_error", &mut rows),
-        _ => {}
-    }
+    rows.extend(items.findings.iter().map(|finding| row_from_finding(finding)));
+    rows.extend(items.failures.iter().map(|failure| row_from_gate_failure(failure)));
+    rows.extend(items.diagnostics.iter().map(|diag| row_from_diagnostic(diag, kind)));
     rows.concat()
-}
-
-fn append_reject_rows(report: &Value, rows: &mut Vec<String>) {
-    if let Some(findings) = report.get("code_findings").and_then(Value::as_array) {
-        rows.extend(findings.iter().map(row_from_finding));
-    }
-    if let Some(failures) = report.get("gate_failures").and_then(Value::as_array) {
-        rows.extend(failures.iter().map(row_from_gate_failure));
-    }
-}
-
-fn append_diagnostic_rows(report: &Value, kind: &str, rows: &mut Vec<String>) {
-    let Some(diags) = report.get("diagnostics").and_then(Value::as_array) else {
-        return;
-    };
-    rows.extend(diags.iter().map(|diag| row_from_diagnostic(diag, kind)));
 }
 
 fn row_from_finding(finding: &Value) -> String {
@@ -52,43 +41,23 @@ fn row_from_finding(finding: &Value) -> String {
     let rule = finding.get("rule_id").and_then(Value::as_str).map_or("TITANIA_UNKNOWN_RULE", |v| v);
     let effect = finding.get("effect").and_then(Value::as_str).map_or("Reject", |v| v);
     let msg = finding.get("message").and_then(Value::as_str).map_or("finding reported", |v| v);
-    let (file, row_line, col) =
-        finding.get("location").map_or_else(|| (String::from("workspace"), 1, 1), extract_loc);
+    let place = place_of(finding.get("location"), "workspace");
     format_csv_row(&[
         "finding",
         lane,
         rule,
         effect,
-        &file,
-        &row_line.to_string(),
-        &col.to_string(),
+        &place.file,
+        &place.line.to_string(),
+        &place.col.to_string(),
         msg,
     ])
 }
 
 fn row_from_gate_failure(failure: &Value) -> String {
-    let (tool, rule, detail) = extract_failure_fields(failure);
-    format_csv_row(&["gate_failure", &tool, &rule, "Error", "workspace", "1", "1", &detail])
-}
-
-fn extract_failure_fields(failure: &Value) -> (String, String, String) {
-    let Some(obj) = failure.as_object() else {
-        return (String::from("gate"), String::from("TITANIA_GATE_FAILURE"), failure.to_string());
-    };
-    let Some((variant, payload)) = obj.iter().next() else {
-        return (
-            String::from("gate"),
-            String::from("TITANIA_GATE_FAILURE"),
-            String::from("gate failure"),
-        );
-    };
-    let tool = payload.get("tool").and_then(Value::as_str).map_or("gate", |v| v);
-    let detail = payload
-        .get("reason")
-        .or_else(|| payload.get("evidence"))
-        .and_then(Value::as_str)
-        .map_or_else(|| payload.to_string(), str::to_owned);
-    (tool.to_owned(), format!("GATE_{}_{}", variant.to_ascii_uppercase(), tool), detail)
+    let (rule, detail) = failure_title_and_detail(failure);
+    let tool = failure_tool(failure);
+    format_csv_row(&["gate_failure", tool, &rule, "Error", "workspace", "1", "1", &detail])
 }
 
 fn row_from_diagnostic(diag: &Value, kind: &str) -> String {
@@ -102,35 +71,20 @@ fn row_from_diagnostic(diag: &Value, kind: &str) -> String {
     format_csv_row(&[kind, "policy", kind, "Error", file, "1", "1", &msg])
 }
 
-fn extract_loc(location: &Value) -> (String, u64, u64) {
-    if let Some(span) = location.get("Span") {
-        let file = span
-            .get("file")
-            .or_else(|| span.get("path"))
-            .and_then(Value::as_str)
-            .map_or("workspace", |v| v)
-            .to_owned();
-        let line = span.get("line_start").and_then(Value::as_u64).map_or(1, |v| v.max(1));
-        let col = span.get("col_start").and_then(Value::as_u64).map_or(0, |v| v).saturating_add(1);
-        return (file, line, col);
-    }
-    if let Some(manifest) = location.get("Manifest") {
-        let file = manifest
-            .get("file")
-            .or_else(|| manifest.get("path"))
-            .and_then(Value::as_str)
-            .map_or("Cargo.toml", |v| v)
-            .to_owned();
-        return (file, 1, 1);
-    }
-    (String::from("workspace"), 1, 1)
-}
-
 fn format_csv_row(fields: &[&str]) -> String {
-    let escaped: Vec<String> = fields.iter().map(|field| escape_csv_field(field)).collect();
+    let escaped: Vec<String> =
+        fields.iter().map(|field| escape_csv_field(&defuse_formula(field))).collect();
     let mut line = escaped.join(",");
     line.push('\n');
     line
+}
+
+#[must_use]
+pub fn defuse_formula(raw: &str) -> Cow<'_, str> {
+    if raw.starts_with(['=', '+', '-', '@', '\t', '\r']) {
+        return Cow::Owned(format!("'{raw}"));
+    }
+    Cow::Borrowed(raw)
 }
 
 #[must_use]

@@ -5,6 +5,17 @@ use std::{
     path::{Path, PathBuf},
 };
 
+pub(crate) fn write_output(path: &Path, content: &str) -> io::Result<()> {
+    match fs::metadata(path) {
+        Ok(target) if !target.is_file() => fs::write(path, content),
+        _ if path.is_symlink() => Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "the output path is a symbolic link; name the real file",
+        )),
+        _ => write_atomically(path, content),
+    }
+}
+
 pub(crate) fn write_atomically(path: &Path, content: &str) -> io::Result<()> {
     let temp = temp_path_for(path)?;
     write_temp(&temp, path, content)
@@ -52,7 +63,7 @@ fn copy_permissions(target: &Path, temp: &Path) -> io::Result<()> {
 mod tests {
     use std::fs;
 
-    use super::{discard_temp, write_atomically};
+    use super::{discard_temp, write_atomically, write_output};
 
     fn entries(dir: &std::path::Path) -> Vec<String> {
         let mut names: Vec<String> = fs::read_dir(dir)
@@ -61,6 +72,31 @@ mod tests {
             .collect();
         names.sort();
         names
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn an_output_link_is_refused_and_its_target_is_kept() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let target = dir.path().join("private");
+        fs::write(&target, "keep").expect("seed");
+        for (name, points_to) in [("link", "private"), ("dangling", "absent")] {
+            let link = dir.path().join(name);
+            std::os::unix::fs::symlink(dir.path().join(points_to), &link).expect("link");
+            assert!(write_output(&link, "new").is_err());
+        }
+        assert_eq!(fs::read_to_string(&target).expect("read"), "keep");
+        assert!(!dir.path().join("absent").exists());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn an_output_device_is_written_and_not_replaced() {
+        use std::os::unix::fs::FileTypeExt;
+
+        let null = std::path::Path::new("/dev/null");
+        write_output(null, "x").expect("device");
+        assert!(fs::metadata(null).expect("metadata").file_type().is_char_device());
     }
 
     #[test]

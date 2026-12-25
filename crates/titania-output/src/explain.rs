@@ -136,7 +136,7 @@ fn dynamic_clippy_rule(rule_id: &str) -> Option<RuleExplanation> {
 }
 
 fn dynamic_rustc_rule(rule_id: &str) -> Option<RuleExplanation> {
-    let code = rule_id.strip_prefix("RUSTC_").filter(|code| !code.is_empty())?;
+    let code = rule_id.strip_prefix("RUSTC_").filter(|code| is_valid_rule_suffix(code))?;
     let pattern = if is_error_code(code) { code.to_owned() } else { code.to_ascii_lowercase() };
     Some(RuleExplanation {
         rule_id: Cow::Owned(rule_id.to_owned()),

@@ -1,6 +1,13 @@
+use std::{collections::BTreeSet, slice};
+
 use serde_json::Value;
 use thiserror::Error;
 use titania_core::Report;
+
+use crate::{
+    place::label_of,
+    report_items::{failure_tool, is_rejecting, list, listed_items, parse_for_render},
+};
 
 #[derive(Debug, Error)]
 pub enum JunitOutputError {
@@ -9,7 +16,7 @@ pub enum JunitOutputError {
 }
 
 pub fn render_junit_from_report_json(report_json: &str) -> Result<String, JunitOutputError> {
-    let parsed: Value = serde_json::from_str(report_json)?;
+    let parsed = parse_for_render(report_json)?;
     Ok(render_junit_value(&parsed))
 }
 
@@ -58,33 +65,36 @@ enum CaseStatus {
 }
 
 fn collect_cases(report: &Value) -> Vec<JunitCase> {
-    let variant = report.get("variant").and_then(Value::as_str).map_or("Unknown", |v| v);
-    let mut cases = Vec::new();
-    if let Some(entries) = report.get("per_lane").and_then(Value::as_array) {
-        cases.extend(entries.iter().map(case_from_lane_entry));
-    }
-    if let Some(failures) = report.get("gate_failures").and_then(Value::as_array) {
-        cases.extend(failures.iter().map(case_from_gate_failure));
-    }
-    match variant {
-        "PolicyError" => append_diagnostics(&mut cases, report, "titania.policy", "PolicyError"),
-        "InputError" => append_diagnostics(&mut cases, report, "titania.input", "InputError"),
-        _ => {}
-    }
+    let items = listed_items(report);
+    let lanes = list(report, "per_lane");
+    let in_lanes: BTreeSet<String> = lanes
+        .iter()
+        .filter_map(|entry| entry.get("outcome"))
+        .flat_map(|outcome| list(outcome, "Findings"))
+        .map(Value::to_string)
+        .collect();
+    let unlisted = items.findings.iter().filter(|finding| !in_lanes.contains(&finding.to_string()));
+    let (classname, kind) = (items.labels.class, items.labels.name);
+    let mut cases: Vec<JunitCase> = lanes.iter().map(case_from_lane_entry).collect();
+    cases.extend(unlisted.map(|finding| case_from_finding(finding)));
+    cases.extend(items.failures.iter().map(|failure| case_from_gate_failure(failure)));
+    cases.extend(items.diagnostics.iter().map(|diag| case_from_diagnostic(diag, classname, kind)));
     cases
 }
 
-fn append_diagnostics(cases: &mut Vec<JunitCase>, report: &Value, classname: &str, kind: &str) {
-    let Some(items) = report.get("diagnostics").and_then(Value::as_array) else {
-        return;
-    };
-    cases.extend(items.iter().map(|diag| case_from_diagnostic(diag, classname, kind)));
+fn case_from_finding(finding: &Value) -> JunitCase {
+    let rule = finding.get("rule_id").and_then(Value::as_str).map_or("TITANIA_UNKNOWN_RULE", |v| v);
+    JunitCase {
+        classname: String::from("titania.finding"),
+        name: rule.to_owned(),
+        status: status_from_findings(slice::from_ref(finding)),
+    }
 }
 
 fn case_from_lane_entry(entry: &Value) -> JunitCase {
     let lane_name = entry.get("lane").and_then(Value::as_str).map_or("lane", |v| v).to_owned();
     let outcome = entry.get("outcome");
-    let status = outcome.map_or(CaseStatus::Passed, status_from_outcome);
+    let status = outcome.map_or_else(|| unreadable_outcome(&Value::Null), status_from_outcome);
     JunitCase { classname: String::from("titania.lane"), name: lane_name, status }
 }
 
@@ -99,14 +109,19 @@ fn status_from_outcome(outcome: &Value) -> CaseStatus {
     if let Some(findings) = outcome.get("Findings").and_then(Value::as_array) {
         return status_from_findings(findings);
     }
-    CaseStatus::Passed
+    if outcome.get("Clean").is_some() {
+        return CaseStatus::Passed;
+    }
+    unreadable_outcome(outcome)
+}
+
+fn unreadable_outcome(outcome: &Value) -> CaseStatus {
+    let message = format!("lane outcome is missing or not recognised: {outcome}");
+    CaseStatus::Error { kind: String::from("LaneOutcome"), message: message.clone(), body: message }
 }
 
 fn status_from_findings(findings: &[Value]) -> CaseStatus {
-    let rejecting: Vec<&Value> = findings
-        .iter()
-        .filter(|finding| finding.get("effect").and_then(Value::as_str) != Some("Informational"))
-        .collect();
+    let rejecting: Vec<&Value> = findings.iter().filter(|finding| is_rejecting(finding)).collect();
     let Some(first) = rejecting.first() else {
         return CaseStatus::Passed;
     };
@@ -129,30 +144,8 @@ fn format_finding_line(finding: &Value) -> String {
     let rule_id =
         finding.get("rule_id").and_then(Value::as_str).map_or("TITANIA_UNKNOWN_RULE", |v| v);
     let msg = finding.get("message").and_then(Value::as_str).map_or("finding reported", |v| v);
-    let loc = finding.get("location").map_or_else(|| String::from("workspace"), format_location);
+    let loc = label_of(finding.get("location"));
     format!("[{rule_id}] {loc}: {msg}")
-}
-
-fn format_location(location: &Value) -> String {
-    if let Some(span) = location.get("Span") {
-        let path = span
-            .get("file")
-            .or_else(|| span.get("path"))
-            .and_then(Value::as_str)
-            .map_or("workspace", |v| v);
-        let line = span.get("line_start").and_then(Value::as_u64).map_or(1, |v| v);
-        let col = span.get("col_start").and_then(Value::as_u64).map_or(0, |v| v).saturating_add(1);
-        return format!("{path}:{line}:{col}");
-    }
-    if let Some(manifest) = location.get("Manifest") {
-        let path = manifest
-            .get("file")
-            .or_else(|| manifest.get("path"))
-            .and_then(Value::as_str)
-            .map_or("Cargo.toml", |v| v);
-        return path.to_owned();
-    }
-    String::from("workspace")
 }
 
 fn status_from_failure(failure: &Value) -> CaseStatus {
@@ -181,16 +174,9 @@ fn status_from_failure(failure: &Value) -> CaseStatus {
 }
 
 fn case_from_gate_failure(failure: &Value) -> JunitCase {
-    let tool = failure
-        .as_object()
-        .and_then(|obj| obj.values().next())
-        .and_then(|payload| payload.get("tool"))
-        .and_then(Value::as_str)
-        .map_or("gate", |v| v)
-        .to_owned();
     JunitCase {
         classname: String::from("titania.gate"),
-        name: tool,
+        name: failure_tool(failure).to_owned(),
         status: status_from_failure(failure),
     }
 }

@@ -2,6 +2,11 @@ use serde_json::Value;
 use thiserror::Error;
 use titania_core::Report;
 
+use crate::{
+    report_items::{failure_title_and_detail, parse_for_render, report_items},
+    text::is_hidden_char,
+};
+
 #[derive(Debug, Error)]
 pub enum GithubOutputError {
     #[error("failed to parse report JSON for GitHub annotations: {0}")]
@@ -9,7 +14,7 @@ pub enum GithubOutputError {
 }
 
 pub fn render_github_from_report_json(report_json: &str) -> Result<String, GithubOutputError> {
-    let parsed: Value = serde_json::from_str(report_json)?;
+    let parsed = parse_for_render(report_json)?;
     Ok(render_github_value(&parsed))
 }
 
@@ -20,37 +25,12 @@ pub fn render_github_report(report: &Report) -> Result<String, GithubOutputError
 
 #[must_use]
 pub fn render_github_value(report: &Value) -> String {
-    let variant = report.get("variant").and_then(Value::as_str).map_or("Unknown", |v| v);
-    let lines = match variant {
-        "Reject" => collect_reject_lines(report),
-        "PolicyError" => collect_diagnostic_lines(report, "TITANIA_POLICY_ERROR"),
-        "InputError" => collect_diagnostic_lines(report, "TITANIA_INPUT_ERROR"),
-        _ => Vec::new(),
-    };
-    if lines.is_empty() {
-        return String::new();
-    }
-    let mut out = lines.join("\n");
-    out.push('\n');
-    out
-}
-
-fn collect_reject_lines(report: &Value) -> Vec<String> {
-    let findings = report
-        .get("code_findings")
-        .and_then(Value::as_array)
-        .map_or_else(Vec::new, |items| items.iter().map(format_finding).collect());
-    let failures = report
-        .get("gate_failures")
-        .and_then(Value::as_array)
-        .map_or_else(Vec::new, |items| items.iter().map(format_gate_failure).collect());
-    findings.into_iter().chain(failures).collect()
-}
-
-fn collect_diagnostic_lines(report: &Value, default_title: &str) -> Vec<String> {
-    report.get("diagnostics").and_then(Value::as_array).map_or_else(Vec::new, |items| {
-        items.iter().map(|item| format_diagnostic(item, default_title)).collect()
-    })
+    let items = report_items(report);
+    let rule = items.labels.rule;
+    let findings = items.findings.iter().map(|finding| format_finding(finding));
+    let failures = items.failures.iter().map(|failure| format_gate_failure(failure));
+    let diagnostics = items.diagnostics.iter().map(|diag| format_diagnostic(diag, rule));
+    findings.chain(failures).chain(diagnostics).map(|line| line + "\n").collect()
 }
 
 fn format_finding(finding: &Value) -> String {
@@ -69,25 +49,8 @@ fn format_finding(finding: &Value) -> String {
 }
 
 fn format_gate_failure(failure: &Value) -> String {
-    let (title, detail) = extract_failure_info(failure);
+    let (title, detail) = failure_title_and_detail(failure);
     format!("::error title={}::{}", escape_property(&title), escape_data(&detail))
-}
-
-fn extract_failure_info(failure: &Value) -> (String, String) {
-    let Some(obj) = failure.as_object() else {
-        return (String::from("TITANIA_GATE_FAILURE"), failure.to_string());
-    };
-    let Some((variant, payload)) = obj.iter().next() else {
-        return (String::from("TITANIA_GATE_FAILURE"), String::from("gate failure"));
-    };
-    let tool = payload.get("tool").and_then(Value::as_str).map_or("gate", |v| v);
-    let title = format!("GATE_{}_{}", variant.to_ascii_uppercase(), tool);
-    let detail = payload
-        .get("reason")
-        .or_else(|| payload.get("evidence"))
-        .and_then(Value::as_str)
-        .map_or_else(|| payload.to_string(), str::to_owned);
-    (title, detail)
 }
 
 fn format_diagnostic(diag: &Value, default_title: &str) -> String {
@@ -153,6 +116,8 @@ fn push_escaped_data(out: &mut String, ch: char) {
         '%' => out.push_str("%25"),
         '\r' => out.push_str("%0D"),
         '\n' => out.push_str("%0A"),
+        '\t' => out.push('\t'),
+        other if is_hidden_char(other) => out.push(' '),
         other => out.push(other),
     }
 }
@@ -171,6 +136,8 @@ fn push_escaped_property(out: &mut String, ch: char) {
         '\n' => out.push_str("%0A"),
         ':' => out.push_str("%3A"),
         ',' => out.push_str("%2C"),
+        '\t' => out.push('\t'),
+        other if is_hidden_char(other) => out.push(' '),
         other => out.push(other),
     }
 }

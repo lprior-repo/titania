@@ -1,5 +1,6 @@
 use std::{
-    fmt, fs, io,
+    fmt, fs,
+    io::{self, Read},
     path::{Path, PathBuf},
 };
 
@@ -56,8 +57,20 @@ impl std::error::Error for ReportReadError {
     }
 }
 
+pub(crate) const MAX_INPUT_BYTES: u64 = 64 * 1024 * 1024;
+
+pub(crate) fn read_capped(path: &Path, limit: u64) -> io::Result<String> {
+    let mut bytes = Vec::new();
+    let read = fs::File::open(path)?.take(limit.saturating_add(1)).read_to_end(&mut bytes)?;
+    if u64::try_from(read).is_ok_and(|read| read <= limit) {
+        return String::from_utf8(bytes)
+            .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error));
+    }
+    Err(io::Error::other(format!("larger than the {limit}-byte input limit")))
+}
+
 pub(crate) fn read_text(role: InputRole, path: &Path) -> Result<String, ReportReadError> {
-    fs::read_to_string(path).map_err(|source| ReportReadError::Unreadable {
+    read_capped(path, MAX_INPUT_BYTES).map_err(|source| ReportReadError::Unreadable {
         role,
         path: path.to_path_buf(),
         source,
@@ -84,7 +97,7 @@ mod tests {
 
     use std::error::Error as _;
 
-    use super::{InputRole, ReportReadError, read_json, read_report, read_text};
+    use super::{InputRole, ReportReadError, read_capped, read_json, read_report, read_text};
 
     #[test]
     fn unreadable_input_names_its_role_and_path() {
@@ -98,6 +111,23 @@ mod tests {
                 .starts_with(&format!("InputError: cannot read baseline {}: ", missing.display())),
             "{error}"
         );
+    }
+
+    #[test]
+    fn input_is_read_up_to_its_limit_and_no_further() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let path = dir.path().join("input");
+        fs::write(&path, "12345").expect("write");
+        assert_eq!(read_capped(&path, 5).expect("at the limit"), "12345");
+        let error = read_capped(&path, 4).expect_err("over the limit");
+        assert_eq!(error.to_string(), "larger than the 4-byte input limit");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn an_endless_input_is_refused() {
+        let error = read_capped(std::path::Path::new("/dev/zero"), 4096).expect_err("endless");
+        assert_eq!(error.to_string(), "larger than the 4096-byte input limit");
     }
 
     #[test]

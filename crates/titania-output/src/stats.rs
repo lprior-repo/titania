@@ -4,7 +4,12 @@ use serde::Serialize;
 use serde_json::Value;
 use thiserror::Error;
 
-use crate::report_shape::{ReportInputError, parse_report_json};
+use crate::{
+    place::place_of,
+    report_items::is_rejecting,
+    report_shape::{ReportInputError, parse_report_json},
+    text::single_line,
+};
 
 #[derive(Debug, Error)]
 pub enum ReportStatsError {
@@ -60,7 +65,7 @@ pub fn render_stats_json(stats: &ReportStats) -> Result<String, serde_json::Erro
 pub fn render_stats_human(stats: &ReportStats) -> String {
     let mut lines = vec![format!(
         "Report variant: {}\nTotal findings: {} (rejecting={}, informational={})\nGate failures: {}\n",
-        stats.variant,
+        single_line(&stats.variant),
         stats.total_findings,
         stats.rejecting_findings,
         stats.informational_findings,
@@ -78,7 +83,7 @@ fn append_map_section(lines: &mut Vec<String>, title: &str, map: &BTreeMap<Strin
     }
     lines.push(format!("{title}\n"));
     for (key, count) in map {
-        lines.push(format!("  {key}: {count}\n"));
+        lines.push(format!("  {}: {count}\n", single_line(key)));
     }
 }
 
@@ -111,45 +116,21 @@ fn tally_findings(findings: Option<&Vec<Value>>) -> FindingTally {
 
 fn record_finding(tally: &mut FindingTally, finding: &Value) {
     tally.total = tally.total.saturating_add(1);
-    if finding.get("effect").and_then(Value::as_str) == Some("Informational") {
-        tally.informational = tally.informational.saturating_add(1);
-    } else {
+    if is_rejecting(finding) {
         tally.rejecting = tally.rejecting.saturating_add(1);
+    } else {
+        tally.informational = tally.informational.saturating_add(1);
     }
     let rule = finding.get("rule_id").and_then(Value::as_str).map_or("UNKNOWN", |v| v);
     increment(&mut tally.by_rule, rule);
     let lane = finding.get("lane").and_then(Value::as_str).map_or("unknown", |v| v);
     increment(&mut tally.by_lane, lane);
-    let file = extract_file(finding.get("location"));
-    increment(&mut tally.by_file, &file);
+    increment(&mut tally.by_file, &place_of(finding.get("location"), "workspace").file);
 }
 
 fn increment(map: &mut BTreeMap<String, usize>, key: &str) {
     let slot = map.entry(key.to_owned()).or_insert(0);
     *slot = slot.saturating_add(1);
-}
-
-fn extract_file(location: Option<&Value>) -> String {
-    let Some(loc) = location else {
-        return String::from("workspace");
-    };
-    if let Some(span) = loc.get("Span") {
-        return span
-            .get("file")
-            .or_else(|| span.get("path"))
-            .and_then(Value::as_str)
-            .map_or("workspace", |v| v)
-            .to_owned();
-    }
-    if let Some(manifest) = loc.get("Manifest") {
-        return manifest
-            .get("file")
-            .or_else(|| manifest.get("path"))
-            .and_then(Value::as_str)
-            .map_or("Cargo.toml", |v| v)
-            .to_owned();
-    }
-    String::from("workspace")
 }
 
 fn collect_lane_statuses(report: &Value) -> BTreeMap<String, String> {
@@ -167,7 +148,7 @@ fn collect_lane_statuses(report: &Value) -> BTreeMap<String, String> {
 
 fn lane_status_label(outcome: Option<&Value>) -> String {
     let Some(val) = outcome else {
-        return String::from("Clean");
+        return String::from("Unknown");
     };
     if val.get("Clean").is_some() {
         return String::from("Clean");

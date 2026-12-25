@@ -243,20 +243,22 @@ for pkg in "${PACKAGES[@]}"; do
     rc=$?
     set -e
 
-    if [[ ${rc} -ne 0 ]]; then
-        log_warn "cargo mutants exited non-zero (rc=${rc}) for ${pkg}; log: ${pkg_log}"
-    fi
+    case "${rc}" in
+        0) ;;
+        2|3) log_info "cargo mutants found survivors or timeouts (rc=${rc}) for ${pkg}" ;;
+        *)
+            log_error "cargo mutants failed (rc=${rc}) for ${pkg}; log: ${pkg_log}"
+            exit 3
+            ;;
+    esac
 
     outcomes_path="${MUTANTS_OUTPUT_DIR}/mutants.out/outcomes.json"
     if [[ ! -f "${outcomes_path}" ]]; then
         outcomes_path="${MUTANTS_OUTPUT_DIR}/outcomes.json"
     fi
     if [[ ! -f "${outcomes_path}" ]]; then
-        log_warn "no outcomes.json at ${outcomes_path} for ${pkg}; skipping"
-        PER_PKG_GENERATED["${pkg}"]=0
-        PER_PKG_SURVIVORS["${pkg}"]=0
-        rm -f "${pkg_log}"
-        continue
+        log_error "no outcomes.json at ${outcomes_path} for ${pkg}; log: ${pkg_log}"
+        exit 3
     fi
 
     pkg_generated="$(count_generated_mutants "${outcomes_path}" | tr -d '[:space:]')"

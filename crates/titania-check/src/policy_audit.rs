@@ -1,5 +1,6 @@
-use std::{fs, io, path::Path};
+use std::{io, path::Path};
 
+use titania_output::text::single_line;
 use titania_policy::{
     PolicyAuditError, PolicyAuditInputs, PolicyAuditReport, PolicyDefaults, audit_policy_files,
 };
@@ -45,19 +46,11 @@ struct PolicyInputs {
 
 fn read_policy_inputs(root: &Path) -> Result<PolicyInputs, io::Error> {
     Ok(PolicyInputs {
-        policy: read_optional(&profile_paths::policy_file(root))?,
-        exceptions: read_optional(&profile_paths::exceptions_file(root))?,
-        deny: read_optional(&root.join("deny.toml"))?,
-        clippy: read_optional(&root.join("clippy.toml"))?,
+        policy: profile_paths::read_optional(&profile_paths::policy_file(root))?,
+        exceptions: profile_paths::read_optional(&profile_paths::exceptions_file(root))?,
+        deny: profile_paths::read_optional(&root.join("deny.toml"))?,
+        clippy: profile_paths::read_optional(&root.join("clippy.toml"))?,
     })
-}
-
-fn read_optional(path: &Path) -> Result<Option<String>, io::Error> {
-    match fs::read_to_string(path) {
-        Ok(content) => Ok(Some(content)),
-        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
-        Err(error) => Err(error),
-    }
 }
 
 fn render_report(report: &PolicyAuditReport, emit: EmitFormat) -> CliDisposition {
@@ -122,10 +115,11 @@ fn render_human(report: &PolicyAuditReport) -> String {
         report.expiring_soon.len(),
     ));
     for exc in &report.expiring_soon {
-        lines.push(format!(
-            "  - {} ({}) owner={} expires={} ({}d remaining)\n",
+        let text = format!(
+            "  - {} ({}) owner={} expires={} ({}d remaining)",
             exc.rule_id, exc.path, exc.owner, exc.expires_on, exc.days_remaining
-        ));
+        );
+        lines.push(format!("{}\n", single_line(&text)));
     }
     lines.concat()
 }

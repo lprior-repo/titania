@@ -2,9 +2,12 @@ use std::collections::BTreeMap;
 
 use serde_json::{Map, Value};
 use thiserror::Error;
-use titania_core::Digest;
+use titania_core::{Digest, ReportKind};
 
-use crate::report_shape::{ReportInputError, parse_report_json};
+use crate::report_shape::{
+    ReportInputError, check_report_shape, parse_report_json, report_kind_name, report_kind_of,
+    report_kind_severity,
+};
 
 #[derive(Debug, Error)]
 pub enum ReportMergeError {
@@ -34,7 +37,9 @@ pub fn merge_report_values(reports: &[Value]) -> Result<Value, ReportMergeError>
         return Err(ReportMergeError::EmptyInput);
     }
     let mut state = MergeAccumulator::new(reports.len());
-    for report in reports {
+    for (index, report) in reports.iter().enumerate() {
+        check_report_shape(report)
+            .map_err(|error| ReportMergeError::InvalidReport { index, source: error.into() })?;
         absorb_report(&mut state, report);
     }
     Ok(state.finish())
@@ -42,8 +47,7 @@ pub fn merge_report_values(reports: &[Value]) -> Result<Value, ReportMergeError>
 
 struct MergeAccumulator {
     merged_count: usize,
-    highest_rank: u8,
-    variant: &'static str,
+    kind: ReportKind,
     scope: String,
     findings: BTreeMap<String, Value>,
     failures: BTreeMap<String, Value>,
@@ -55,8 +59,7 @@ impl MergeAccumulator {
     fn new(merged_count: usize) -> Self {
         Self {
             merged_count,
-            highest_rank: 0,
-            variant: "Pass",
+            kind: ReportKind::Pass,
             scope: String::from("Edit"),
             findings: BTreeMap::new(),
             failures: BTreeMap::new(),
@@ -67,7 +70,10 @@ impl MergeAccumulator {
 
     fn finish(self) -> Value {
         let mut obj = Map::new();
-        drop(obj.insert(String::from("variant"), Value::String(self.variant.to_owned())));
+        drop(obj.insert(
+            String::from("variant"),
+            Value::String(report_kind_name(self.kind).to_owned()),
+        ));
         drop(obj.insert(String::from("scope"), Value::String(self.scope)));
         drop(obj.insert(
             String::from("merged_report_count"),
@@ -87,15 +93,6 @@ impl MergeAccumulator {
         ));
         drop(obj.insert(String::from("per_lane"), Value::Array(self.per_lane)));
         Value::Object(obj)
-    }
-}
-
-fn variant_precedence(variant: &str) -> (u8, &'static str) {
-    match variant {
-        "InputError" => (4, "InputError"),
-        "PolicyError" => (3, "PolicyError"),
-        "Reject" => (2, "Reject"),
-        _ => (1, "Pass"),
     }
 }
 
@@ -137,11 +134,9 @@ fn finding_fingerprint(finding: &Value) -> String {
 }
 
 fn absorb_report(state: &mut MergeAccumulator, report: &Value) {
-    let variant = report.get("variant").and_then(Value::as_str).map_or("Pass", |v| v);
-    let (rank, canonical) = variant_precedence(variant);
-    if rank > state.highest_rank {
-        state.highest_rank = rank;
-        state.variant = canonical;
+    let kind = report_kind_of(report).map_or(ReportKind::InputError, |kind| kind);
+    if report_kind_severity(kind) > report_kind_severity(state.kind) {
+        state.kind = kind;
     }
     if let Some(scope) = report.get("scope").and_then(Value::as_str) {
         scope.clone_into(&mut state.scope);
