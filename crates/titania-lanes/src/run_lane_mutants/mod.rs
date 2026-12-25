@@ -9,12 +9,14 @@ mod state;
 mod survivors;
 mod version;
 
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Duration, SystemTime, SystemTimeError, UNIX_EPOCH};
 
 use titania_core::{Finding, LaneOutcome, SkipReason, TargetProject, ToolKind};
 
+pub(super) use command::run_argv;
 pub(super) use error::MutantsLaneError;
 use state::{LaneRunState, NewSurvivor};
+pub(super) use version::probe_systemd_run;
 
 use self::{
     baseline::{baseline_path, load_baseline},
@@ -24,10 +26,7 @@ use self::{
     },
     report::{read_workspace_report, validate_report_exit},
     survivors::build_new_survivors,
-    version::{
-        detect_cargo_mutants_version, major_meets_floor, parse_cargo_mutants_major,
-        probe_systemd_run,
-    },
+    version::{detect_cargo_mutants_version, major_meets_floor, parse_cargo_mutants_major},
 };
 
 pub(super) fn outcome(target: &TargetProject) -> Result<LaneOutcome, MutantsLaneError> {
@@ -43,7 +42,7 @@ pub(super) fn outcome(target: &TargetProject) -> Result<LaneOutcome, MutantsLane
 
     let state = LaneRunState { tool_version, cgroup_used: probe_systemd_run() };
 
-    let exit_code = run_workspace_command(workspace_root, state.cgroup_used)?;
+    let exit_code = run_workspace_command(target, state.cgroup_used)?;
     let report = read_workspace_report(workspace_root, exit_code)?;
     validate_report_exit(&report)?;
 
@@ -77,20 +76,20 @@ fn findings_for_new_survivors(
 }
 
 fn available_tool_version() -> Result<Option<String>, MutantsLaneError> {
-    let Some(tool_version) = detect_cargo_mutants_version() else {
-        return Ok(None);
-    };
-    let trimmed = tool_version.trim().to_owned();
-    let Some(major_version) = parse_cargo_mutants_major(&trimmed) else {
-        return Ok(None);
-    };
+    detect_cargo_mutants_version().map(|output| supported_version(&output)).transpose()
+}
+
+fn supported_version(output: &str) -> Result<String, MutantsLaneError> {
+    let trimmed = output.trim();
+    let major_version = parse_cargo_mutants_major(trimmed)
+        .ok_or_else(|| MutantsLaneError::VersionUnparseable(Box::from(trimmed)))?;
     if !major_meets_floor(major_version) {
         return Err(MutantsLaneError::CargoMutantsTooOld {
             found: major_version,
             floor: constants::MUTANTS_VERSION_FLOOR_MAJOR,
         });
     }
-    Ok(Some(trimmed))
+    Ok(trimmed.to_owned())
 }
 
 #[must_use]
@@ -100,14 +99,44 @@ pub(super) const fn tool_unavailable_outcome() -> LaneOutcome {
 
 #[must_use]
 pub(super) fn current_unix() -> u64 {
-    SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |duration| duration.as_secs())
+    unix_seconds(&SystemTime::now().duration_since(UNIX_EPOCH))
+}
+
+fn unix_seconds(since_epoch: &Result<Duration, SystemTimeError>) -> u64 {
+    since_epoch.as_ref().map_or(u64::MAX, Duration::as_secs)
 }
 
 #[cfg(test)]
 mod tests {
     use titania_core::{LaneOutcome, SkipReason};
 
-    use super::{available_tool_version, current_unix, tool_unavailable_outcome};
+    use super::{
+        Duration, MutantsLaneError, UNIX_EPOCH, available_tool_version, current_unix,
+        supported_version, tool_unavailable_outcome, unix_seconds,
+    };
+
+    #[test]
+    fn a_clock_before_the_epoch_expires_every_waiver() {
+        let later = UNIX_EPOCH + Duration::from_secs(5);
+        assert_eq!(unix_seconds(&UNIX_EPOCH.duration_since(later)), u64::MAX);
+        assert_eq!(unix_seconds(&later.duration_since(UNIX_EPOCH)), 5);
+    }
+
+    #[test]
+    fn an_unreadable_tool_version_is_an_error_not_a_skip() {
+        assert!(matches!(
+            supported_version("cargo-mutants next\n"),
+            Err(MutantsLaneError::VersionUnparseable(text)) if &*text == "cargo-mutants next"
+        ));
+        assert!(matches!(
+            supported_version("cargo-mutants 24.1.0"),
+            Err(MutantsLaneError::CargoMutantsTooOld { found: 24, .. })
+        ));
+        assert!(matches!(
+            supported_version("cargo-mutants 27.0.0\n"),
+            Ok(version) if version == "cargo-mutants 27.0.0"
+        ));
+    }
 
     #[test]
     fn tool_unavailable_outcome_records_skip_reason() {

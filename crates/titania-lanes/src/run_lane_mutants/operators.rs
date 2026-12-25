@@ -94,17 +94,13 @@ pub(super) fn relative_mutant_path<'a>(
     package: &str,
     file: &'a str,
 ) -> Result<&'a str, MutantsLaneError> {
-    if let Some(workspace_path) = file.strip_prefix("crates/") {
-        return workspace_path
-            .strip_prefix(package)
-            .and_then(|path| path.strip_prefix('/'))
-            .ok_or_else(|| MutantsLaneError::PathOutsidePackage {
-                name: Box::from(""),
-                file: Box::from(file),
-                package: Box::from(package),
-            });
-    }
-    Ok(file.strip_prefix("./").map_or(file, |stripped| stripped))
+    titania_core::relative_mutant_path(package, file).ok_or_else(|| {
+        MutantsLaneError::PathOutsidePackage {
+            name: Box::from(""),
+            file: Box::from(file),
+            package: Box::from(package),
+        }
+    })
 }
 
 #[cfg(test)]
@@ -299,5 +295,23 @@ mod tests {
         assert_eq!(binary_operator_family("&&"), Some(MutantOperator::AndOr));
         assert_eq!(binary_operator_family("||"), Some(MutantOperator::AndOr));
         assert_eq!(binary_operator_family("=>"), None);
+    }
+
+    #[test]
+    fn relative_mutant_path_rejects_paths_that_leave_the_package() {
+        for file in [
+            "./crates/other/src/lib.rs",
+            "././crates/other/src/lib.rs",
+            ".//crates/other/src/lib.rs",
+            "crates/titania-core/../other/src/lib.rs",
+            "../other/src/lib.rs",
+            "/abs/src/lib.rs",
+        ] {
+            assert!(relative_mutant_path("titania-core", file).is_err(), "{file}");
+        }
+        assert_eq!(
+            relative_mutant_path("titania-core", "./crates/titania-core/src/lib.rs").ok(),
+            Some("src/lib.rs")
+        );
     }
 }
