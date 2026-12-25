@@ -240,6 +240,12 @@ What `judge` does not do:
 - **It cannot tell that a contract or a test is wrong**, only that it did not
   change. Someone still has to read new contracts.
 - **It cannot prove that a new test is good.** Use the `mutants` lane for that.
+- **Its source checks recognise patterns, so a new trick can get past them.**
+  Gaps we know of: a program's own `main.rs` can add an exit that its own tests
+  call; exits that already existed or sit in a dependency are trusted; answers
+  hardcoded by length, hash or range look like honest code; and `test` and
+  `build` run with default features only, so code behind other features is
+  linted but not tested.
 
 ## The Doctrine: `strict-ai`
 
