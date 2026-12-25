@@ -153,7 +153,7 @@ impl AstEngine {
         let or_default = Pattern::new("$VALUE.unwrap_or_default()", Rust);
         let method_sites = self.match_sites_any_skipping_tests([&or, &or_else, &or_default]);
         let calls = self.ufcs_unwrap_sites();
-        let tokens = self.token_sites(unwrap_token_hits);
+        let tokens = self.macro_body_sites(unwrap_token_hits);
         sorted_sites(merged(merged(method_sites, calls), self.outside_tests(tokens)))
     }
 
@@ -178,11 +178,24 @@ impl AstEngine {
             .collect()
     }
 
+    fn macro_body_sites(&self, hits: TokenHits) -> Vec<MatchSite> {
+        self.token_sites_where(hits, in_macro_definition)
+    }
+
     fn token_sites(&self, hits: TokenHits) -> Vec<MatchSite> {
+        self.token_sites_where(hits, |_| true)
+    }
+
+    fn token_sites_where(
+        &self,
+        hits: TokenHits,
+        wanted: impl Fn(&Node<'_, StrDoc<Rust>>) -> bool,
+    ) -> Vec<MatchSite> {
         self.grep
             .root()
             .dfs()
             .filter(|node| node.kind() == "token_tree")
+            .filter(wanted)
             .flat_map(|tree| hits(&token_tree_items(&tree)))
             .map(|node| MatchSite::from_range(node.range()))
             .collect()
@@ -1201,6 +1214,10 @@ fn attr_names_lint(attr: &TokenNode<'_>, lint: &str) -> bool {
         .strip_prefix('[')
         .and_then(|rest| rest.strip_prefix(lint))
         .is_some_and(|after| after.starts_with('(') || after.starts_with(']'))
+}
+
+fn in_macro_definition(tree: &Node<'_, StrDoc<Rust>>) -> bool {
+    tree.ancestors().any(|ancestor| ancestor.kind() == "macro_definition")
 }
 
 fn is_string_error_type(node: &Node<'_, StrDoc<Rust>>) -> bool {

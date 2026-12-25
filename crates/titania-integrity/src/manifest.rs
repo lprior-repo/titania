@@ -248,14 +248,10 @@ fn entry_reason(pair: &Pair<'_>, key: &str) -> Option<&'static str> {
 }
 
 fn protected_reason(key: &str) -> Option<&'static str> {
-    if under(key, "profile") {
-        Some(PROFILE_REASON)
-    } else if under(key, "patch") || under(key, "replace") {
-        Some(SWAP_REASON)
-    } else if PROTECTED.split_whitespace().any(|root| under(key, root)) {
-        Some(OTHER_REASON)
-    } else {
-        None
+    match key {
+        key if under(key, "profile") => Some(PROFILE_REASON),
+        key if under(key, "patch") || under(key, "replace") => Some(SWAP_REASON),
+        key => PROTECTED.split_whitespace().any(|root| under(key, root)).then_some(OTHER_REASON),
     }
 }
 

@@ -503,11 +503,11 @@ impl ShadowScan {
     fn macro_use_hit(module: &ItemMod) -> Option<(u32, String)> {
         let mut inner = Self::default();
         visit::visit_item_mod(&mut inner, module);
-        inner.defines.then(|| macro_use_hit(module))
+        inner.defines.then(|| reexported_macro_hit(module))
     }
 }
 
-fn macro_use_hit(module: &ItemMod) -> (u32, String) {
+fn reexported_macro_hit(module: &ItemMod) -> (u32, String) {
     (
         line_of_node(module),
         "#[macro_use] re-exports a macro that shadows a standard assertion macro; remove the attribute and delete the macro.".to_owned(),

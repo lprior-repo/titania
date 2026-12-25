@@ -131,24 +131,29 @@ fn parent_config_finding(root: &Path, path: &Path, rules: &CargoConfigRules) -> 
 }
 
 fn nested_config_findings(root: &Path, rules: &CargoConfigRules) -> Vec<Finding> {
-    let mut dirs = Vec::new();
-    collect_descendant_dirs(root, root, &mut dirs);
-    dirs.iter().flat_map(|dir| config_findings_in_dir(root, dir, rules)).collect()
+    let mut pending = vec![root.to_path_buf()];
+    let mut findings = Vec::new();
+    while let Some(dir) = pending.pop() {
+        let children = child_dirs(root, &dir);
+        findings
+            .extend(children.iter().flat_map(|child| config_findings_in_dir(root, child, rules)));
+        pending.extend(children);
+    }
+    findings
 }
 
-fn collect_descendant_dirs(root: &Path, dir: &Path, dirs: &mut Vec<PathBuf>) {
-    let Ok(entries) = std::fs::read_dir(dir) else {
-        return;
-    };
-    entries
-        .filter_map(Result::ok)
-        .filter(|entry| entry.file_type().is_ok_and(|kind| kind.is_dir()))
-        .map(|entry| entry.path())
-        .filter(|path| !is_skipped_dir(root, dir, path))
-        .for_each(|path| {
-            collect_descendant_dirs(root, &path, dirs);
-            dirs.push(path);
-        });
+fn child_dirs(root: &Path, dir: &Path) -> Vec<PathBuf> {
+    std::fs::read_dir(dir).map_or_else(
+        |_| Vec::new(),
+        |entries| {
+            entries
+                .filter_map(Result::ok)
+                .filter(|entry| entry.file_type().is_ok_and(|kind| kind.is_dir()))
+                .map(|entry| entry.path())
+                .filter(|path| !is_skipped_dir(root, dir, path))
+                .collect()
+        },
+    )
 }
 
 fn is_skipped_dir(root: &Path, parent: &Path, path: &Path) -> bool {
