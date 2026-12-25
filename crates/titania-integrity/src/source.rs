@@ -32,7 +32,10 @@ pub fn is_fixture(path: &str) -> bool {
 
 #[must_use]
 pub fn parse(source: &str) -> Option<File> {
-    syn::parse_file(source).ok()
+    let Ok(file) = syn::parse_file(source) else {
+        return None;
+    };
+    Some(file)
 }
 
 #[must_use]
@@ -77,8 +80,10 @@ fn requires_test(predicate: &Meta) -> bool {
 }
 
 fn members_of_all(predicate: &Meta) -> Vec<Meta> {
-    let list = predicate.require_list().ok().filter(|list| list.path.is_ident("all"));
-    list.map_or_else(Vec::new, members)
+    match predicate {
+        Meta::List(list) if list.path.is_ident("all") => members(list),
+        _ => Vec::new(),
+    }
 }
 
 fn members(list: &MetaList) -> Vec<Meta> {

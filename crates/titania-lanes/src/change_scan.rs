@@ -100,7 +100,8 @@ impl Trust {
 
     #[must_use]
     pub fn from_env() -> Self {
-        let base = std::env::var(BASE_ENV).ok().filter(|text| !text.is_empty());
+        let base =
+            std::env::var(BASE_ENV).map_or(None, |text| Some(text).filter(|text| !text.is_empty()));
         let approvals = std::env::var(APPROVE_ENV)
             .map_or_else(|_| Vec::new(), |text| Approval::parse_list(&text));
         Self { base, approvals }
@@ -141,7 +142,8 @@ fn resolve_base(target: &TargetProject, requested: Option<&str>) -> Result<Base,
         ));
     }
     let branch = DEFAULT_BRANCHES.iter().find_map(|branch| {
-        git(target, &["merge-base", "HEAD", branch]).ok().map(|text| text.trim().to_owned())
+        git(target, &["merge-base", "HEAD", branch])
+            .map_or(None, |text| Some(text.trim().to_owned()))
     });
     Ok(branch.map_or(Base::Unknown, Base::Known))
 }

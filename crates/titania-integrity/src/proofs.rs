@@ -4,51 +4,99 @@ use crate::{
     source::{is_rust, line_of},
 };
 use proc_macro2::{Delimiter, Group, TokenStream, TokenTree};
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
+use syn::ext::IdentExt as _;
 
-type Call = (&'static str, &'static [&'static str]);
 type Frame = (proc_macro2::token_stream::IntoIter, Option<Tok>);
-type Hit = (String, u32);
-type Contract = (String, String);
 
 const VERUS_ATTRS: &str = "external_body external external_fn_specification external_type_specification truncate exec_allows_no_decreases_clause assume_termination loop_isolation";
 const BARE_ATTRS: &str =
     "external_body external external_fn_specification external_type_specification trusted";
 const FLUX_ATTRS: &str = "trusted trusted_impl ignore should_fail extern_spec";
 const KANI_ATTRS: &str = "stub stub_verified should_panic";
+const KANI_IMPORTED: &str = "stub stub_verified";
 const CLAUSE_KINDS: &str = "requires ensures recommends invariant decreases";
 const ATTR_CONTRACTS: &str = "requires ensures modifies unwind proof_for_contract sig spec refined_by invariant field variant";
-const ITEM_KEYWORDS: &str = "fn struct enum union trait mod static type";
+const BARE_CONTRACTS: &str = "requires ensures sig spec refined_by";
+const PROVERS: &str = "kani flux flux_rs vstd";
+const ITEM_KEYWORDS: &str = "fn struct enum union trait mod static type const";
 const BLOCK_EDGES: &str = "; { }";
 const CLOSERS: &str = "{ ; ) ] }";
-const CALLS: &[Call] = &[
+const CONSTANT_WORDS: &str = "true false Some None Ok Err std core hint black_box";
+const KANI_BOUND: &str = "kani::assume";
+pub(crate) type Table = &'static [(&'static str, &'static [&'static str])];
+
+const CALLS: Table = &[
     ("assume", &["assume", "("]),
+    ("assume", &["assume", "as"]),
     ("admit", &["admit", "("]),
+    ("admit", &["admit", "as"]),
     ("assume_specification", &["assume_specification"]),
+    ("axiom", &["axiom", "fn"]),
+    (KANI_BOUND, &["kani", ":", ":", "assume"]),
+    (KANI_BOUND, &["any_where", "("]),
+    (KANI_BOUND, &["any_where", ":"]),
+    (KANI_BOUND, &["any_where", "as"]),
 ];
 const PROOF_MARKERS: &[&[&str]] =
     &[&["kani", ":", ":", "proof"], &["proof", "fn"], &["verus", "!"]];
 
-struct Tok {
+pub(crate) struct Tok {
+    pub(crate) text: String,
+    pub(crate) line: u32,
+}
+
+struct Attribute<'a> {
+    at: usize,
+    path: Vec<&'a str>,
+    args: &'a [Tok],
+    condition: String,
+}
+
+struct Claim {
+    owner: String,
     text: String,
+    place: String,
     line: u32,
+}
+
+struct Escape {
+    key: String,
+    claim: Claim,
+}
+
+impl Claim {
+    fn is_same(&self, other: &Self) -> bool {
+        (&self.owner, &self.text, &self.place) == (&other.owner, &other.text, &other.place)
+    }
 }
 
 fn word(list: &'static str, text: &str) -> Option<&'static str> {
     list.split(' ').find(|known| *known == text)
 }
+
 const fn separator(first_or_glued: bool) -> &'static str {
     if first_or_glued { "" } else { " " }
 }
 
-fn render<'a>(toks: impl Iterator<Item = &'a Tok>) -> String {
-    toks.fold((String::new(), false), |(mut acc, prev), tok| {
-        let punct = tok.text.chars().all(|c| c.is_ascii_punctuation());
-        acc.push_str(separator(acc.is_empty() || (prev && punct)));
-        acc.push_str(&tok.text);
-        (acc, punct)
-    })
-    .0
+fn render<'a>(toks: impl IntoIterator<Item = &'a Tok>) -> String {
+    toks.into_iter()
+        .fold((String::new(), false), |(mut acc, prev), tok| {
+            let punct = tok.text.chars().all(|c| c.is_ascii_punctuation());
+            acc.push_str(separator(acc.is_empty() || (prev && punct)));
+            acc.push_str(&tok.text);
+            (acc, punct)
+        })
+        .0
+}
+
+pub(crate) fn is_constant(text: &str) -> bool {
+    !text.is_empty()
+        && !text.contains(['"', '\''])
+        && text
+            .split(|c: char| !(c.is_alphanumeric() || c == '_'))
+            .filter(|part| is_name(part))
+            .all(|part| word(CONSTANT_WORDS, part).is_some())
 }
 
 #[must_use]
@@ -56,9 +104,7 @@ pub fn review(change: &Change<'_>) -> Vec<Violation> {
     if !is_rust(change.path) {
         return Vec::new();
     }
-    let Some(before) = change.before.map_or_else(|| Some(Vec::new()), tokenize) else {
-        return Vec::new();
-    };
+    let before: Vec<Tok> = change.before.and_then(tokenize).into_iter().flatten().collect();
     change.after.map_or_else(
         || deleted_file(change.path, &before),
         |text| changed(change.path, &before, text),
@@ -72,21 +118,32 @@ fn changed(path: &str, before: &[Tok], text: &str) -> Vec<Violation> {
     })
 }
 
-fn tokenize(text: &str) -> Option<Vec<Tok>> {
-    text.parse::<TokenStream>().map(flatten).ok()
+pub(crate) fn tokenize(text: &str) -> Option<Vec<Tok>> {
+    let Ok(stream) = text.parse::<TokenStream>() else {
+        return None;
+    };
+    Some(flatten(stream))
 }
 
-fn flatten(stream: TokenStream) -> Vec<Tok> {
+pub(crate) fn flatten(stream: TokenStream) -> Vec<Tok> {
     let mut out = Vec::new();
     let mut stack: Vec<Frame> = vec![(stream.into_iter(), None)];
     while let Some((iter, _)) = stack.last_mut() {
         match iter.next() {
             Some(TokenTree::Group(group)) => enter(&mut stack, &mut out, &group),
-            Some(tree) => out.push(Tok { text: tree.to_string(), line: line_of(tree.span()) }),
+            Some(tree) => out.push(single(&tree)),
             None => out.extend(stack.pop().and_then(|(_, close)| close)),
         }
     }
     out
+}
+
+fn single(tree: &TokenTree) -> Tok {
+    let text = match tree {
+        TokenTree::Ident(ident) => ident.unraw().to_string(),
+        other => other.to_string(),
+    };
+    Tok { text, line: line_of(tree.span()) }
 }
 
 fn enter(stack: &mut Vec<Frame>, out: &mut Vec<Tok>, group: &Group) {
@@ -101,8 +158,16 @@ fn enter(stack: &mut Vec<Frame>, out: &mut Vec<Tok>, group: &Group) {
     stack.push((stream, Some(Tok { text: close.to_owned(), line: line_of(group.span_close()) })));
 }
 
-fn tail(toks: &[Tok], from: usize) -> &[Tok] {
+pub(crate) fn tail(toks: &[Tok], from: usize) -> &[Tok] {
     toks.get(from..).map_or(&[][..], |rest| rest)
+}
+
+pub(crate) fn text_at(toks: &[Tok], at: usize) -> &str {
+    toks.get(at).map_or("", |tok| tok.text.as_str())
+}
+
+pub(crate) fn line_at(toks: &[Tok], at: usize) -> u32 {
+    toks.get(at).map_or(0, |tok| tok.line)
 }
 
 fn depth_step(depth: usize, text: &str) -> usize {
@@ -113,92 +178,226 @@ fn depth_step(depth: usize, text: &str) -> usize {
     }
 }
 
-fn bracket_body<'a>(rest: &'a [Tok], close: &str) -> &'a [Tok] {
+pub(crate) fn until<'a>(rest: &'a [Tok], closers: &[&str]) -> &'a [Tok] {
     let mut depth = 0_usize;
     let end = rest.iter().position(|tok| {
-        let ends = tok.text == close && depth == 0;
+        let ends = depth == 0 && closers.contains(&tok.text.as_str());
         depth = depth_step(depth, &tok.text);
         ends
     });
     end.and_then(|end| rest.get(..end)).map_or(rest, |front| front)
 }
 
-fn starts(toks: &[Tok], seq: &[&str]) -> Vec<usize> {
-    (0..toks.len())
-        .filter(|&at| {
-            let rest = tail(toks, at);
-            rest.len() >= seq.len() && rest.iter().zip(seq).all(|(tok, want)| tok.text == *want)
+pub(crate) fn starts(toks: &[Tok], seq: &[&str]) -> Vec<usize> {
+    toks.windows(seq.len())
+        .enumerate()
+        .filter(|(_, window)| window.iter().zip(seq).all(|(tok, want)| tok.text == *want))
+        .map(|(at, _)| at)
+        .collect()
+}
+
+fn attributes(toks: &[Tok]) -> Vec<Attribute<'_>> {
+    let outer = starts(toks, &["#", "["]).into_iter().map(|at| (at, 2));
+    let inner = starts(toks, &["#", "!", "["]).into_iter().map(|at| (at, 3));
+    outer
+        .chain(inner)
+        .flat_map(|(at, skip)| {
+            attributes_in(at, until(tail(toks, at.saturating_add(skip)), &["]"]))
         })
         .collect()
 }
 
-fn hits(toks: &[Tok], key: &str, indices: Vec<usize>) -> Vec<Hit> {
-    indices
+fn attributes_in(at: usize, body: &[Tok]) -> Vec<Attribute<'_>> {
+    if text_at(body, 0) != "cfg_attr" {
+        return vec![attribute(at, body, String::new())];
+    }
+    let condition = render(until(tail(body, 2), &[","]));
+    starts(body, &[","])
         .into_iter()
-        .map(|at| (key.to_owned(), tail(toks, at).first().map_or(0, |tok| tok.line)))
+        .map(|comma| until(tail(body, comma.saturating_add(1)), &[",", ")"]))
+        .map(|inner| attribute(at, inner, condition.clone()))
         .collect()
 }
 
-fn is_free_call(toks: &[Tok], at: usize) -> bool {
-    let preceding: Vec<&str> = toks.get(..at).map_or_else(Vec::new, |before| {
-        before.iter().rev().take(3).map(|tok| tok.text.as_str()).collect()
-    });
-    !matches!(preceding.as_slice(), ["." | "fn", ..] | [":", ":", "kani", ..])
+pub(crate) fn is_name(text: &str) -> bool {
+    text.starts_with(|c: char| c.is_alphabetic() || c == '_') && !text.contains(['"', '\''])
 }
 
-fn call_hits(toks: &[Tok], key: &str, seq: &[&str]) -> Vec<Hit> {
-    let free = starts(toks, seq).into_iter().filter(|&at| is_free_call(toks, at)).collect();
-    hits(toks, key, free)
+fn attribute(at: usize, body: &[Tok], condition: String) -> Attribute<'_> {
+    let path: Vec<&Tok> =
+        body.iter().take_while(|tok| tok.text == ":" || is_name(&tok.text)).collect();
+    let args = tail(body, path.len());
+    let path = path.iter().map(|tok| tok.text.as_str()).filter(|text| *text != ":").collect();
+    Attribute { at, path, args, condition }
 }
 
-fn attribute_keys(texts: &[&str]) -> Vec<&'static str> {
-    let words = |args: &[&str], list| args.iter().filter_map(|arg| word(list, arg)).collect();
-    match texts {
-        [name] => word(BARE_ATTRS, name).into_iter().collect(),
-        ["flux_rs", ":", ":", "flux", "(", args @ ..] => words(args, FLUX_ATTRS),
-        [ns, ":", ":", name, ..] if matches!(*ns, "flux" | "flux_rs") => {
-            word(FLUX_ATTRS, name).into_iter().collect()
+fn is_verus(text: &str) -> bool {
+    text.starts_with("verus") || text == "vstd"
+}
+
+fn has_prover(toks: &[Tok]) -> bool {
+    toks.iter().any(|tok| is_verus(&tok.text) || tok.text == "kani")
+}
+
+fn attribute_keys(attribute: &Attribute<'_>, prover: bool) -> Vec<String> {
+    let own = |name: &&str, list| word(list, name).map(str::to_owned).into_iter().collect();
+    let inside = |list| {
+        attribute.args.iter().filter_map(|tok| word(list, &tok.text)).map(str::to_owned).collect()
+    };
+    match attribute.path.as_slice() {
+        ["flux" | "flux_rs", .., "flux"] => inside(FLUX_ATTRS),
+        [.., "verifier" | "verus_verify"] => inside(VERUS_ATTRS),
+        ["kani", .., name] => {
+            word(KANI_ATTRS, name).map(|name| format!("kani::{name}")).into_iter().collect()
         }
-        ["verifier", "(", args @ ..] => words(args, VERUS_ATTRS),
+        ["flux" | "flux_rs", .., name] => own(name, FLUX_ATTRS),
+        [.., "verifier", name] => own(name, VERUS_ATTRS),
+        [name] if prover && word(KANI_IMPORTED, name).is_some() => own(name, KANI_IMPORTED),
+        [name] => own(name, BARE_ATTRS),
         _ => Vec::new(),
     }
 }
 
-fn attribute_hits_at(toks: &[Tok], at: usize) -> Vec<Hit> {
-    let inner = bracket_body(tail(toks, at.saturating_add(2)), "]");
-    let texts: Vec<&str> = inner.iter().map(|tok| tok.text.as_str()).collect();
-    let line = tail(toks, at).first().map_or(0, |tok| tok.line);
-    attribute_keys(&texts).into_iter().map(|key| (key.to_owned(), line)).collect()
+fn block_name(header: &[&str]) -> String {
+    let start = header.iter().position(|text| matches!(*text, "impl" | "mod" | "trait"));
+    start
+        .filter(|_| !header.contains(&"fn"))
+        .and_then(|start| header.get(start..))
+        .map_or_else(String::new, |name| format!("{}::", name.join(" ")))
 }
 
-fn escape_hits(toks: &[Tok]) -> Vec<Hit> {
-    let calls = CALLS.iter().flat_map(|&(key, seq)| call_hits(toks, key, seq));
-    let kani = hits(toks, "kani::assume", starts(toks, &["kani", ":", ":", "assume", "("]));
-    let kani_attrs = KANI_ATTRS.split(' ').flat_map(|name| {
-        hits(toks, &format!("kani::{name}"), starts(toks, &["kani", ":", ":", name]))
+fn place(toks: &[Tok], at: usize) -> String {
+    let mut open: Vec<String> = Vec::new();
+    let mut header: Vec<&str> = Vec::new();
+    for tok in toks.iter().take(at) {
+        match tok.text.as_str() {
+            "{" => open.push(block_name(&std::mem::take(&mut header))),
+            "}" => header.truncate(open.pop().map_or(0, |_| 0)),
+            ";" => header.clear(),
+            text => header.push(text),
+        }
+    }
+    open.concat()
+}
+
+fn enclosing_fn(toks: &[Tok], at: usize) -> String {
+    let before = toks.get(..at).map_or(toks, |before| before);
+    before
+        .windows(2)
+        .rev()
+        .find(|pair| text_at(pair, 0) == "fn" && is_name(text_at(pair, 1)))
+        .map_or_else(String::new, |pair| text_at(pair, 1).to_owned())
+}
+
+fn names_item(pair: &[Tok]) -> bool {
+    let name = text_at(pair, 1);
+    word(ITEM_KEYWORDS, text_at(pair, 0)).is_some() && name != "fn" && is_name(name)
+}
+
+fn next_item(toks: &[Tok], at: usize) -> String {
+    tail(toks, at)
+        .windows(2)
+        .find(|pair| names_item(pair))
+        .map_or_else(String::new, |pair| text_at(pair, 1).to_owned())
+}
+
+fn is_free_call(toks: &[Tok], at: usize, seq: &[&str]) -> bool {
+    let preceding: Vec<&str> = toks.get(..at).map_or_else(Vec::new, |before| {
+        before.iter().rev().take(3).map(|tok| tok.text.as_str()).collect()
     });
-    let verifier = VERUS_ATTRS
-        .split(' ')
-        .flat_map(|name| hits(toks, name, starts(toks, &["verifier", ":", ":", name])));
-    let attributes =
-        starts(toks, &["#", "["]).into_iter().flat_map(|at| attribute_hits_at(toks, at));
-    let mut found: Vec<Hit> =
-        calls.chain(kani).chain(kani_attrs).chain(verifier).chain(attributes).collect();
-    found.sort_by_key(|hit| hit.1);
+    let imports_only = seq.len() == 4 && text_at(toks, at.saturating_add(seq.len())) != "as";
+    match preceding.as_slice() {
+        ["." | "fn", ..] => false,
+        ["use", ..] => !imports_only,
+        [":", ":", "kani", ..] => seq.first() == Some(&"any_where"),
+        _ => true,
+    }
+}
+
+fn condition(toks: &[Tok], at: usize) -> String {
+    let rest = tail(toks, at);
+    let open = starts(rest, &["("]).first().map_or(rest.len(), |open| open.saturating_add(1));
+    let args = until(tail(rest, open), &[")"]);
+    let body = args.iter().rposition(|tok| tok.text == "|").map_or(0, |bar| bar.saturating_add(1));
+    render(tail(args, body))
+}
+
+fn is_ordinary_bound(before: &[Tok], after: &[Tok], at: usize, escape: &Escape) -> bool {
+    let bound = escape.key == KANI_BOUND
+        || (escape.key == "assume" && !after.iter().any(|tok| is_verus(&tok.text)));
+    let called = tail(after, at)
+        .iter()
+        .find(|tok| !matches!(tok.text.as_str(), "kani" | "assume" | "any_where" | ":"))
+        .is_some_and(|tok| matches!(tok.text.as_str(), "(" | "<"));
+    let owner = &escape.claim.owner;
+    let existed = starts(before, &["fn", owner])
+        .into_iter()
+        .any(|found| place(before, found) == escape.claim.place);
+    bound
+        && called
+        && !owner.is_empty()
+        && !existed
+        && !starts(after, &["kani", ":", ":", "proof"]).is_empty()
+        && !is_constant(&condition(after, at))
+}
+
+fn call_escapes(toks: &[Tok]) -> Vec<(usize, Escape)> {
+    CALLS
+        .iter()
+        .flat_map(|(key, seq)| {
+            starts(toks, seq)
+                .into_iter()
+                .filter(|&at| is_free_call(toks, at, seq))
+                .map(|at| (at, call_escape(toks, at, key)))
+        })
+        .collect()
+}
+
+fn call_escape(toks: &[Tok], at: usize, key: &str) -> Escape {
+    let claim = Claim {
+        owner: enclosing_fn(toks, at),
+        text: render(until(tail(toks, at), &[";", "}"])),
+        place: place(toks, at),
+        line: line_at(toks, at),
+    };
+    Escape { key: key.to_owned(), claim }
+}
+
+fn attribute_escapes(toks: &[Tok], prover: bool) -> Vec<(usize, Escape)> {
+    attributes(toks)
+        .iter()
+        .flat_map(|attribute| {
+            attribute_keys(attribute, prover).into_iter().map(move |key| (attribute, key))
+        })
+        .map(|(attribute, key)| {
+            let claim = attribute_claim(toks, attribute, render(attribute.args));
+            (attribute.at, Escape { key, claim })
+        })
+        .collect()
+}
+
+fn escapes(toks: &[Tok]) -> Vec<(usize, Escape)> {
+    let prover = has_prover(toks);
+    let calls = if prover { call_escapes(toks) } else { Vec::new() };
+    let mut found: Vec<(usize, Escape)> =
+        calls.into_iter().chain(attribute_escapes(toks, prover)).collect();
+    found.sort_by_key(|(at, _)| *at);
     found
 }
 
 fn escape_violations(path: &str, before: &[Tok], after: &[Tok]) -> Vec<Violation> {
-    let (before_hits, after_hits) = (escape_hits(before), escape_hits(after));
-    let keys: BTreeSet<String> = after_hits.iter().map(|hit| hit.0.clone()).collect();
-    keys.iter().flat_map(|key| added_escapes(path, key, &before_hits, &after_hits)).collect()
-}
-
-fn added_escapes(path: &str, key: &str, before: &[Hit], after: &[Hit]) -> Vec<Violation> {
-    let lines: Vec<u32> = after.iter().filter(|hit| hit.0 == key).map(|hit| hit.1).collect();
-    let before_count = before.iter().filter(|hit| hit.0 == key).count();
-    let skip = lines.len().min(before_count);
-    lines.into_iter().skip(skip).map(|line| escape_violation(path, key, line)).collect()
+    let mut pool = escapes(before);
+    escapes(after)
+        .into_iter()
+        .filter(|(at, escape)| !is_ordinary_bound(before, after, *at, escape))
+        .filter(|(_, escape)| {
+            let kept = pool
+                .iter()
+                .position(|(_, old)| old.key == escape.key && old.claim.is_same(&escape.claim));
+            kept.map(|index| drop(pool.swap_remove(index))).is_none()
+        })
+        .map(|(_, escape)| escape_violation(path, &escape.key, escape.claim.line))
+        .collect()
 }
 
 fn escape_violation(path: &str, key: &str, line: u32) -> Violation {
@@ -212,14 +411,20 @@ fn escape_violation(path: &str, key: &str, line: u32) -> Violation {
     )
 }
 
-fn clause_text(rest: &[Tok]) -> String {
+fn clause_parts(rest: &[Tok]) -> Vec<String> {
+    let edges: Vec<&str> = CLAUSE_KINDS.split(' ').chain(CLOSERS.split(' ')).collect();
+    let clause = until(rest, &edges);
+    let mut starts_at: Vec<usize> = vec![0];
     let mut depth = 0_usize;
-    render(rest.iter().take_while(|tok| {
-        let ends = depth == 0
-            && (word(CLAUSE_KINDS, &tok.text).is_some() || word(CLOSERS, &tok.text).is_some());
+    for (at, tok) in clause.iter().enumerate() {
+        starts_at.extend((depth == 0 && tok.text == ",").then(|| at.saturating_add(1)));
         depth = depth_step(depth, &tok.text);
-        !ends
-    }))
+    }
+    starts_at
+        .into_iter()
+        .map(|from| render(until(tail(clause, from), &[","])))
+        .filter(|part| !part.is_empty())
+        .collect()
 }
 
 fn in_signature(body: &[Tok], at: usize) -> bool {
@@ -232,106 +437,145 @@ fn in_signature(body: &[Tok], at: usize) -> bool {
     })
 }
 
-fn clause_at(body: &[Tok], at: usize, owner: &str) -> Option<Contract> {
-    let kind = word(CLAUSE_KINDS, &tail(body, at).first()?.text)?;
-    let needs_signature = kind == "invariant" || kind == "decreases";
-    (!needs_signature || in_signature(body, at)).then(|| {
-        (owner.to_owned(), format!("{kind} {}", clause_text(tail(body, at.saturating_add(1)))))
-    })
+fn spec_function(rest: &[Tok]) -> String {
+    let mut depth = 0_usize;
+    let mut ended = false;
+    render(rest.iter().take_while(|tok| {
+        let inside = !ended;
+        depth = depth_step(depth, &tok.text);
+        ended = depth == 0 && matches!(tok.text.as_str(), "}" | ";");
+        inside
+    }))
 }
 
-fn name_after(body: &[Tok], at: usize) -> String {
-    tail(body, at.saturating_add(1)).first().map_or_else(String::new, |name| name.text.clone())
-}
-
-fn next_owner(body: &[Tok], at: usize, owner: String) -> String {
-    match tail(body, at).first() {
-        Some(tok) if tok.text == "fn" => name_after(body, at),
-        _ => owner,
+fn claims_at(body: &[Tok], at: usize) -> Vec<String> {
+    let rest = tail(body, at.saturating_add(1));
+    let text = text_at(body, at);
+    if text == "spec" && matches!(text_at(rest, 0), "fn" | "(") {
+        return vec![format!("spec {}", spec_function(rest))];
     }
+    let needs_signature = matches!(text, "invariant" | "decreases");
+    word(CLAUSE_KINDS, text)
+        .filter(|_| !needs_signature || in_signature(body, at))
+        .map_or_else(Vec::new, |kind| {
+            clause_parts(rest).into_iter().map(|part| format!("{kind} {part}")).collect()
+        })
 }
 
-fn clauses(body: &[Tok]) -> Vec<Contract> {
-    let mut owner = String::new();
-    let mut found = Vec::new();
-    for (at, _) in body.iter().enumerate() {
-        owner = next_owner(body, at, owner);
-        found.extend(clause_at(body, at, &owner));
-    }
-    found
+fn clause_owner(body: &[Tok], at: usize, text: &str) -> String {
+    if text.starts_with("spec ") { next_item(body, at) } else { enclosing_fn(body, at) }
 }
 
-fn item_names(toks: &[Tok]) -> Vec<(String, u32)> {
-    toks.windows(2)
-        .filter_map(|pair| match pair {
-            [keyword, name] if word(ITEM_KEYWORDS, &keyword.text).is_some() => {
-                Some((name.text.clone(), name.line))
-            }
-            _ => None,
+fn clauses(body: &[Tok]) -> Vec<Claim> {
+    (0..body.len())
+        .flat_map(|at| claims_at(body, at).into_iter().map(move |text| (at, text)))
+        .map(|(at, text)| Claim {
+            owner: clause_owner(body, at, &text),
+            text,
+            place: place(body, at),
+            line: line_at(body, at),
         })
         .collect()
 }
 
-fn attribute_contract(toks: &[Tok], at: usize) -> Option<Contract> {
-    let inner = bracket_body(tail(toks, at.saturating_add(2)), "]");
-    match inner {
-        [ns, c1, c2, name, ..]
-            if c1.text == ":"
-                && c2.text == ":"
-                && matches!(ns.text.as_str(), "kani" | "flux" | "flux_rs") =>
-        {
-            let kind = word(ATTR_CONTRACTS, &name.text)?;
-            let owner = item_names(tail(toks, at))
-                .into_iter()
-                .next()
-                .map_or_else(String::new, |(item, _)| item);
-            Some((owner, format!("{}::{kind} {}", ns.text, render(tail(inner, 4).iter()))))
-        }
-        _ => None,
+fn attribute_claim(toks: &[Tok], attribute: &Attribute<'_>, text: String) -> Claim {
+    Claim {
+        owner: next_item(toks, attribute.at),
+        text,
+        place: format!("{}{}", place(toks, attribute.at), attribute.condition),
+        line: line_at(toks, attribute.at),
     }
 }
 
-fn contracts(toks: &[Tok]) -> Vec<Contract> {
-    let mut found: Vec<Contract> = starts(toks, &["verus", "!", "{"])
-        .into_iter()
-        .flat_map(|at| clauses(bracket_body(tail(toks, at.saturating_add(3)), "}")))
-        .collect();
-    found.extend(
-        starts(toks, &["#", "["]).into_iter().filter_map(|at| attribute_contract(toks, at)),
-    );
-    found
+fn attribute_contracts(toks: &[Tok], attribute: &Attribute<'_>) -> Vec<Claim> {
+    let args = render(attribute.args);
+    let texts = match attribute.path.as_slice() {
+        [.., "verus_spec"] => clauses(until(tail(attribute.args, 1), &[")"]))
+            .into_iter()
+            .map(|clause| clause.text)
+            .collect(),
+        [space, .., name] if word(PROVERS, space).is_some() => word(ATTR_CONTRACTS, name)
+            .map(|kind| format!("{space}::{kind} {args}"))
+            .into_iter()
+            .collect(),
+        [name] => {
+            word(BARE_CONTRACTS, name).map(|kind| format!("{kind} {args}")).into_iter().collect()
+        }
+        _ => Vec::new(),
+    };
+    texts.into_iter().map(|text| attribute_claim(toks, attribute, text)).collect()
 }
 
-fn missing_violation(path: &str, owners: &BTreeMap<String, u32>, contract: &Contract) -> Violation {
-    let (owner, claim) = (&contract.0, &contract.1);
-    let (line, message) = match owners.get(owner) {
+fn verus_bodies(toks: &[Tok]) -> impl Iterator<Item = &[Tok]> {
+    (0..toks.len())
+        .filter(|&at| {
+            text_at(toks, at).starts_with("verus")
+                && text_at(toks, at.saturating_add(1)) == "!"
+                && matches!(text_at(toks, at.saturating_add(2)), "(" | "[" | "{")
+        })
+        .map(|at| until(tail(toks, at.saturating_add(3)), &[")", "]", "}"]))
+}
+
+fn contracts(toks: &[Tok]) -> Vec<Claim> {
+    let attributes = attributes(toks);
+    verus_bodies(toks)
+        .flat_map(clauses)
+        .chain(attributes.iter().flat_map(|attribute| attribute_contracts(toks, attribute)))
+        .collect()
+}
+
+fn item_lines(toks: &[Tok]) -> BTreeMap<&str, u32> {
+    toks.windows(2)
+        .filter(|pair| names_item(pair))
+        .map(|pair| (text_at(pair, 1), line_at(pair, 1)))
+        .collect()
+}
+
+fn missing_violation(path: &str, lines: &BTreeMap<&str, u32>, contract: &Claim) -> Violation {
+    let Claim { owner, text, .. } = contract;
+    let (line, message) = match lines.get(owner.as_str()) {
         Some(&line) => (
             line,
             format!(
-                "The contract `{claim}` on `{owner}` was changed or removed; restore the original clause and add any new clause beside it."
+                "The contract `{text}` on `{owner}` was changed or removed; restore the original clause and add any new clause beside it."
             ),
         ),
         None => (
             0,
             format!(
-                "The item `{owner}` that carried the contract `{claim}` was removed; restore the item, because deleting it removes its proof."
+                "The item `{owner}` that carried the contract `{text}` was removed; restore the item, because deleting it removes its proof."
             ),
         ),
     };
     Violation::new(Rule::ContractChanged, path, line, message)
 }
 
+fn is_vacuous(contract: &Claim) -> bool {
+    let Some((_, claim)) = contract.text.split_once("requires ") else {
+        return false;
+    };
+    let claim = claim.rsplit('|').next().map_or(claim, |body| body);
+    let claim = claim.trim_matches(|c: char| c.is_whitespace() || c == '(' || c == ')');
+    claim != "true" && is_constant(claim)
+}
+
 fn contract_violations(path: &str, before: &[Tok], after: &[Tok]) -> Vec<Violation> {
-    let owners: BTreeMap<String, u32> = item_names(after).into_iter().collect();
+    let lines = item_lines(after);
     let mut pool = contracts(after);
-    contracts(before)
+    let mut found: Vec<Violation> = contracts(before)
         .into_iter()
         .filter(|contract| {
-            let found = pool.iter().position(|kept| kept == contract);
-            found.map(|index| drop(pool.swap_remove(index))).is_none()
+            let kept = pool.iter().position(|kept| kept.is_same(contract));
+            kept.map(|index| drop(pool.swap_remove(index))).is_none()
         })
-        .map(|contract| missing_violation(path, &owners, &contract))
-        .collect()
+        .map(|contract| missing_violation(path, &lines, &contract))
+        .collect();
+    found.extend(
+        pool.iter()
+            .filter(|contract| is_vacuous(contract))
+            .map(|contract| escape_violation(path, &contract.text, contract.line)),
+    );
+    found
 }
 
 fn deleted_file(path: &str, before: &[Tok]) -> Vec<Violation> {
@@ -596,5 +840,133 @@ mod tests {
         let after =
             "#[kani::requires(x > 0)]\n#[kani::ensures(|r| *r > 0)]\nfn f(x: i32) -> i32 { x }\n";
         assert_eq!(run(Some(before), Some(after)), Vec::new());
+    }
+
+    const HARNESS: &str = "#[kani::proof]\nfn old() {\n    check();\n}\n";
+
+    fn changed(line: u32, claim: &str, owner: &str) -> Violation {
+        Violation::new(
+            Rule::ContractChanged,
+            PATH,
+            line,
+            format!(
+                "The contract `{claim}` on `{owner}` was changed or removed; restore the original clause and add any new clause beside it."
+            ),
+        )
+    }
+
+    #[test]
+    fn escapes_under_other_names_and_wrappers_are_flagged() {
+        for (source, line, key) in [
+            ("use kani::assume as a;\nfn f() { a(false); }\n", 1, "kani::assume"),
+            ("use kani::{any, assume as a};\nfn f() { a(false); }\n", 1, "assume"),
+            ("use kani as k;\nfn f() { k::assume(false); }\n", 2, "assume"),
+            ("fn f() { let a = kani::assume; a(false); }\n", 1, "kani::assume"),
+            ("fn f() { kani::r#assume(false); }\n", 1, "kani::assume"),
+            ("fn f() -> u8 { kani::any_where(|x| *x > 3) }\n", 1, "kani::assume"),
+            ("#[r#trusted]\nfn f() {}\n", 1, "trusted"),
+            ("#[trusted(reason = \"later\")]\nfn f() {}\n", 1, "trusted"),
+            ("#[cfg_attr(flux, flux_rs::attrs::trusted)]\nfn f() {}\n", 1, "trusted"),
+            ("#[cfg_attr(all(), verifier(external_body))]\nfn f() {}\n", 1, "external_body"),
+            (
+                "#[cfg_attr(a, cfg_attr(b, verifier::external_body))]\nfn f() {}\n",
+                1,
+                "external_body",
+            ),
+            ("#![flux::trusted]\nfn f() {}\n", 1, "trusted"),
+            ("use kani::stub;\n#[stub(a, b)]\nfn f() {}\n", 2, "stub"),
+            ("verus! {\naxiom fn f() ensures false;\n}\n", 2, "axiom"),
+            ("verus_! {\nproof fn f() { admit() }\n}\n", 2, "admit"),
+        ] {
+            assert_eq!(run(None, Some(source)), vec![escape(line, key)], "{source}");
+        }
+    }
+
+    #[test]
+    fn an_escape_moved_to_another_item_or_loosened_is_flagged() {
+        let before = "verus! {\nproof fn a() {\n    assume(x > 1);\n}\nproof fn b() {}\n}\n";
+        let moved = "verus! {\nproof fn a() {}\nproof fn b() {\n    assume(x > 1);\n}\n}\n";
+        assert_eq!(run(Some(before), Some(moved)), vec![escape(4, "assume")]);
+        let loosened = before.replace("x > 1", "false");
+        assert_eq!(run(Some(before), Some(&loosened)), vec![escape(3, "assume")]);
+    }
+
+    #[test]
+    fn a_plain_bound_in_a_new_harness_is_allowed_but_a_false_one_is_not() {
+        let harness = |bound: &str| {
+            format!(
+                "{HARNESS}#[kani::proof]\nfn new() {{\n    let x: u8 = any();\n    kani::assume({bound});\n    check(x);\n}}\n"
+            )
+        };
+        assert_eq!(run(Some(HARNESS), Some(&harness("x < 9"))), Vec::new());
+        assert_eq!(run(Some(HARNESS), Some(&harness("false"))), vec![escape(8, "kani::assume")]);
+        let any_where = "#[kani::proof]\nfn new() {\n    let x = kani::any_where::<u8, _>(|x| *x < 9);\n    check(x);\n}\n";
+        assert_eq!(run(None, Some(any_where)), Vec::new());
+        let imported =
+            "use kani::{any_where, assume};\n#[kani::proof]\nfn new() {\n    assume(x < 9);\n}\n";
+        assert_eq!(run(None, Some(imported)), Vec::new());
+        let widened = HARNESS.replace("check();", "kani::assume(x < 9);");
+        assert_eq!(run(Some(HARNESS), Some(&widened)), vec![escape(3, "kani::assume")]);
+    }
+
+    #[test]
+    fn functions_named_admit_or_assume_outside_a_prover_are_not_flagged() {
+        let after = "fn f(q: &Queue, job: Job) {\n    queue::admit(job);\n    assume(job);\n}\n";
+        assert_eq!(run(None, Some(after)), Vec::new());
+    }
+
+    #[test]
+    fn contracts_written_through_cfg_attr_are_protected() {
+        let flux = "#[cfg_attr(flux, flux_rs::attrs::spec(fn(v: u32) -> bool[v == 2]))]\npub const fn ok(v: u32) -> bool { v == 2 }\n";
+        let claim = "flux_rs::spec ( fn ( v : u32 )-> bool [ v == 2 ])";
+        for after in [
+            flux.replace("bool[v == 2]", "bool"),
+            flux.replace("cfg_attr(flux,", "cfg_attr(any(),"),
+        ] {
+            assert_eq!(run(Some(flux), Some(&after)), vec![changed(2, claim, "ok")], "{after}");
+        }
+        let verus = "#[cfg_attr(\n    verus_keep_ghost,\n    vstd::prelude::verus_spec(out =>\n        ensures out == (v == 2),\n    )\n)]\nfn ok(v: u32) -> bool { v == 2 }\n";
+        let weaker = verus.replace("out == (v == 2)", "true");
+        assert_eq!(
+            run(Some(verus), Some(&weaker)),
+            vec![changed(7, "ensures out ==( v == 2 )", "ok")]
+        );
+        assert_eq!(run(Some(verus), Some(&verus.replace("{ v == 2 }", "{ 2 == v }"))), Vec::new());
+    }
+
+    #[test]
+    fn a_contract_moved_to_a_function_of_the_same_name_is_flagged() {
+        let before = "impl A {\n    #[kani::requires(x > 0)]\n    fn f(x: u8) {}\n}\nimpl B {\n    fn f(x: u8) {}\n}\n";
+        let after = "impl A {\n    fn f(x: u8) {}\n}\nimpl B {\n    #[kani::requires(x > 0)]\n    fn f(x: u8) {}\n}\n";
+        assert_eq!(
+            run(Some(before), Some(after)),
+            vec![changed(6, "kani::requires ( x > 0 )", "f")]
+        );
+    }
+
+    #[test]
+    fn an_emptied_spec_function_is_flagged() {
+        let before = "verus! {\nspec fn good(x: int) -> bool { x < 10 }\nfn f(x: int) requires good(x) {}\n}\n";
+        let after = before.replace("x < 10", "true");
+        assert_eq!(
+            run(Some(before), Some(&after)),
+            vec![changed(2, "spec fn good ( x : int )-> bool { x < 10 }", "good")]
+        );
+        assert_eq!(run(Some("verus! {\n}\n"), Some(before)), Vec::new());
+    }
+
+    #[test]
+    fn a_new_precondition_that_is_never_true_is_flagged() {
+        let after = VERUS_ADD.replace("x < 10", "x < 10, false");
+        assert_eq!(run(Some(VERUS_ADD), Some(&after)), vec![escape(3, "requires false")]);
+        let kani = "#[kani::requires(false)]\nfn f() {}\n";
+        assert_eq!(run(None, Some(kani)), vec![escape(1, "kani::requires ( false )")]);
+    }
+
+    #[test]
+    fn a_clause_added_to_an_existing_list_is_not_flagged() {
+        let after =
+            VERUS_ADD.replace("ensures r == x + 1", "ensures\n        r == x + 1,\n        r > x,");
+        assert_eq!(run(Some(VERUS_ADD), Some(&after)), Vec::new());
     }
 }

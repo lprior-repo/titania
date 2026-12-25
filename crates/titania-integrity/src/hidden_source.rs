@@ -1,20 +1,16 @@
 use crate::{
     Change, Rule, Violation,
-    source::{
-        is_rust, is_test_attribute, is_test_module, is_test_path, line_of, line_of_node, parse,
-        tokens,
+    source::{is_rust, is_test_path},
+    token_walk::{
+        Level, Meta, Place, TEST_FOLDERS, Written, attributes, components, folder_names, has_ident,
+        ident, is_ident, is_production_file, is_punct, is_skipped_folder, is_test_attribute_name,
+        levels, line, literal_text, ordered, resolve, split_commas, tails, walk,
     },
 };
-use proc_macro2::{Group, Literal, TokenStream, TokenTree};
-use std::{path::Path, str::FromStr};
-use syn::{
-    AttrStyle, Attribute, BinOp, Block, Expr, ExprBinary, ExprCall, ExprLit, ExprMethodCall,
-    ImplItemFn, ItemFn, ItemMod, Lit, LitStr, Macro, Meta, Token, punctuated::Punctuated,
-    visit::Visit,
-};
+use proc_macro2::{TokenStream, TokenTree};
+use std::{collections::BTreeMap, path::Path};
 
-const WINDOW: usize = 5;
-const TEST_FOLDERS: &[&str] = &["tests", "benches", "examples", "fixtures", "fuzz", "verification"];
+const EXEMPT_FILE: &str = "crates/titania-lanes/src/ast_grep_lane/rules/detector_tests.rs";
 const HARNESS: &[&str] = &[
     "RUST_TEST_THREADS",
     "RUST_TEST_NOCAPTURE",
@@ -28,10 +24,37 @@ const HARNESS: &[&str] = &[
 const HARNESS_PREFIX: &[&str] =
     &["NEXTEST_", "CARGO_BIN_EXE_", "CARGO_MUTANTS_", "INSTA_", "PROPTEST_", "KANI"];
 const HARNESS_FLAGS: &[&str] = &["--test", "--nocapture", "--test-threads"];
+const ENV_READERS: &[&str] = &["var", "var_os", "vars", "vars_os"];
+const EXE_FILES: &[&str] = &["/proc/self/exe", "/proc/self/cmdline", "/proc/self/comm"];
+const LINKER_ATTRIBUTES: &[&str] =
+    &["link_section", "export_name", "no_mangle", "used", "naked", "ctor", "ctor::ctor"];
+const ASSEMBLY: &[&str] = &["asm", "global_asm", "naked_asm"];
+const WATCHED_MACROS: &[&str] = &[
+    "include",
+    "include_str",
+    "include_bytes",
+    "option_env",
+    "cfg",
+    "cfg_attr",
+    "cfg_select",
+    "asm",
+    "global_asm",
+    "naked_asm",
+];
+const HONEST_WARNINGS: &[&str] = &[
+    "missing_docs",
+    "missing_debug_implementations",
+    "clippy::missing_errors_doc",
+    "clippy::missing_panics_doc",
+    "clippy::missing_safety_doc",
+    "reason",
+];
 const HIDDEN: &[(u32, u32)] = &[
     (0x202A, 0x202E),
     (0x2066, 0x2069),
+    (0x180E, 0x180E),
     (0x200B, 0x200F),
+    (0x2028, 0x2029),
     (0x2060, 0x2064),
     (0xFEFF, 0xFEFF),
     (0xAD, 0xAD),
@@ -44,23 +67,26 @@ const HIDDEN: &[(u32, u32)] = &[
 ];
 const VARIATION: &[(u32, u32)] = &[(0xFE00, 0xFE0F), (0xE0100, 0xE01EF)];
 
+type Hit = (Rule, u32, String);
+
+struct Context<'a> {
+    path: &'a str,
+    production: bool,
+    place: Place,
+}
+
 #[must_use]
 pub fn review(change: &Change<'_>) -> Vec<Violation> {
-    change.after.map_or_else(Vec::new, |text| review_text(change.path, text))
+    change.after.map_or_else(Vec::new, |text| ordered(review_text(change.path, text)))
 }
 
 fn review_text(path: &str, text: &str) -> Vec<Violation> {
     let toml = Path::new(path).extension().is_some_and(|ext| ext == "toml");
     match (is_rust(path), toml) {
-        (true, _) => rust_checks(path, text),
+        (true, _) => [hidden_text(path, text), skipped_file(path), code(path, text)].concat(),
         (false, true) => hidden_text(path, text),
         (false, false) => Vec::new(),
     }
-}
-
-fn rust_checks(path: &str, text: &str) -> Vec<Violation> {
-    let clean = strip_hidden(text);
-    [hidden_text(path, text), odd_identifiers(path, &clean), hidden_source(path, &clean)].concat()
 }
 
 fn in_ranges(c: char, ranges: &[(u32, u32)]) -> bool {
@@ -73,9 +99,10 @@ fn strip_hidden(text: &str) -> String {
 
 fn reported(c: char, index: usize, prev: Option<char>) -> bool {
     if in_ranges(c, VARIATION) {
-        prev.is_some_and(|p| p.is_ascii())
+        prev.is_some_and(|p| p.is_ascii() || (in_ranges(p, VARIATION) && p != c))
     } else {
-        in_ranges(c, HIDDEN) && !(index == 0 && u32::from(c) == 0xFEFF)
+        (in_ranges(c, HIDDEN) && !(index == 0 && u32::from(c) == 0xFEFF))
+            || (c.is_control() && !matches!(c, '\n' | '\t'))
     }
 }
 
@@ -83,513 +110,386 @@ type Scanned = (u32, Option<char>, Vec<Violation>);
 
 fn hidden_text(path: &str, text: &str) -> Vec<Violation> {
     let start: Scanned = (1, None, Vec::new());
+    let text = text.replace("\r\n", "\n");
     text.chars().enumerate().fold(start, |acc, (index, c)| hidden_step(path, acc, index, c)).2
 }
 
 fn hidden_step(path: &str, acc: Scanned, index: usize, c: char) -> Scanned {
     let (line, prev, mut found) = acc;
-    let message = format!(
-        "invisible or reordering character U+{:04X} hides code from reviewers; delete it",
-        u32::from(c)
-    );
+    let message = || {
+        format!(
+            "invisible or reordering character U+{:04X} hides code from reviewers; delete it",
+            u32::from(c)
+        )
+    };
     found.extend(
-        reported(c, index, prev).then(|| Violation::new(Rule::HiddenText, path, line, message)),
+        reported(c, index, prev).then(|| Violation::new(Rule::HiddenText, path, line, message())),
     );
     (line.saturating_add(u32::from(c == '\n')), Some(c), found)
 }
 
-#[derive(Debug)]
-enum Tok {
-    Id(String),
-    P(char),
-    Open,
-    Close,
-    Str(String),
-    Other,
-}
-
-#[derive(Debug)]
-struct Flat {
-    tok: Tok,
-    line: u32,
-}
-
-enum Step {
-    Tree(TokenTree),
-    Close,
-}
-
-fn push_reversed(stack: &mut Vec<Step>, stream: TokenStream) {
-    let mut trees: Vec<Step> = stream.into_iter().map(Step::Tree).collect();
-    trees.reverse();
-    stack.extend(trees);
-}
-
-fn str_token(lit: &Literal) -> Tok {
-    syn::parse_str::<LitStr>(&lit.to_string()).map_or(Tok::Other, |text| Tok::Str(text.value()))
-}
-
-fn leaf(tree: TokenTree) -> Flat {
-    let line = line_of(tree.span());
-    let tok = match tree {
-        TokenTree::Ident(id) => Tok::Id(id.to_string()),
-        TokenTree::Punct(p) => Tok::P(p.as_char()),
-        TokenTree::Literal(lit) => str_token(&lit),
-        TokenTree::Group(_) => Tok::Other,
-    };
-    Flat { tok, line }
-}
-
-fn open_group(stack: &mut Vec<Step>, out: &mut Vec<Flat>, group: &Group) {
-    out.push(Flat { tok: Tok::Open, line: line_of(group.span_open()) });
-    stack.push(Step::Close);
-    push_reversed(stack, group.stream());
-}
-
-fn expand(stack: &mut Vec<Step>, out: &mut Vec<Flat>, step: Step) {
-    match step {
-        Step::Close => out.push(Flat { tok: Tok::Close, line: 0 }),
-        Step::Tree(TokenTree::Group(group)) => open_group(stack, out, &group),
-        Step::Tree(tree) => out.push(leaf(tree)),
-    }
-}
-
-fn flatten(stream: TokenStream) -> Vec<Flat> {
-    let mut stack = Vec::new();
-    let mut out = Vec::new();
-    push_reversed(&mut stack, stream);
-    while let Some(step) = stack.pop() {
-        expand(&mut stack, &mut out, step);
-    }
-    out
-}
-
-fn padding() -> impl Iterator<Item = Flat> {
-    (0..WINDOW).map(|_| Flat { tok: Tok::Other, line: 0 })
-}
-
-fn flatten_text(clean: &str) -> Vec<Flat> {
-    TokenStream::from_str(clean).map_or_else(
-        |_| Vec::new(),
-        |stream| flatten(stream).into_iter().chain(padding()).collect(),
-    )
-}
-
-fn wrapped(name: &str, line: u32, body: TokenStream) -> Vec<Flat> {
-    let head = [Tok::Id(name.to_owned()), Tok::P('!'), Tok::Open].map(|tok| Flat { tok, line });
-    let close = [Flat { tok: Tok::Close, line }];
-    head.into_iter().chain(flatten(body)).chain(close).chain(padding()).collect()
-}
-
-fn odd_identifiers(path: &str, clean: &str) -> Vec<Violation> {
-    let flats = flatten_text(clean);
-    flats.iter().filter_map(|flat| odd_identifier(path, flat)).collect()
-}
-
-fn odd_identifier(path: &str, flat: &Flat) -> Option<Violation> {
-    match &flat.tok {
-        Tok::Id(name) => name.chars().find(|c| !c.is_ascii()).map(|c| {
-            let message = format!(
-                "identifier contains non-ASCII character U+{:04X}; spell it with ASCII letters",
-                u32::from(c)
-            );
-            Violation::new(Rule::HiddenText, path, flat.line, message)
-        }),
-        _ => None,
-    }
-}
-
-fn components(path: &str) -> Vec<&str> {
-    path.split('/').filter(|part| !part.is_empty() && *part != ".").collect()
-}
-
-fn folder_names(path: &str) -> Vec<&str> {
-    let mut parts = components(path);
-    parts.truncate(parts.len().saturating_sub(1));
-    parts
-}
-
-fn step(level: usize, part: &str) -> Option<usize> {
-    match part {
-        ".." => level.checked_sub(1),
-        _ => Some(level.saturating_add(1)),
-    }
-}
-
-fn climbs_out(depth: usize, text: &str) -> bool {
-    components(text).into_iter().try_fold(depth, step).is_none()
-}
-
-fn escape_reason(text: &str, depth: usize) -> Option<&'static str> {
-    let rs = Path::new(text).extension().is_some_and(|ext| ext == "rs");
-    match (rs, text.starts_with('/'), text.contains("target/"), climbs_out(depth, text)) {
-        (true, false, false, false) => None,
-        (false, _, _, _) => Some("does not name a .rs file"),
-        (_, true, _, _) => Some("is absolute"),
-        (_, _, true, _) => Some("goes through a target folder"),
-        _ => Some("climbs out of the repository"),
-    }
-}
-
-fn target_under_src(path: &str) -> bool {
+fn skipped_file(path: &str) -> Vec<Violation> {
     let parts = components(path);
     let src = parts.iter().position(|part| *part == "src");
     let target = parts.iter().position(|part| *part == "target");
-    matches!((src, target), (Some(s), Some(t)) if s < t)
+    let under_target = matches!((src, target), (Some(s), Some(t)) if s < t);
+    let exempt = path == EXEMPT_FILE;
+    let message =
+        |place| format!("this file sits in {place}, which scanners skip; move it somewhere else");
+    [(under_target, "a target folder under src"), (exempt, "a path Titania exempts for itself")]
+        .into_iter()
+        .filter(|(hit, _)| *hit)
+        .map(|(_, folder)| Violation::new(Rule::HiddenSource, path, 0, message(folder)))
+        .collect()
 }
 
-fn hidden_source(path: &str, clean: &str) -> Vec<Violation> {
-    let mut scan = Scan { path, depth: folder_names(path).len(), scope: 0, found: Vec::new() };
-    let message = "this file sits inside a target folder under src, which scanners skip; move it out of target";
-    scan.report(target_under_src(path), Rule::HiddenSource, 0, message);
-    match parse(clean) {
-        Some(file) => scan.visit_file(&file),
-        None => scan_tokens(&mut scan, &flatten_text(clean)),
-    }
-    scan.found
+fn code(path: &str, text: &str) -> Vec<Violation> {
+    let production = is_production_file(path);
+    let hits = match levels(&strip_hidden(text)).or_else(|| levels(text)) {
+        Some(levels) => levels
+            .iter()
+            .flat_map(|level| level_hits(path, production && !level.test, level))
+            .chain(scope_hits(path, production, &levels))
+            .collect(),
+        None if production => {
+            let message = "this file cannot be split into Rust tokens, so nothing in it can be checked; write valid Rust";
+            vec![(Rule::HiddenSource, 0, message.to_owned())]
+        }
+        None => Vec::new(),
+    };
+    hits.into_iter()
+        .map(|(rule, line, message)| Violation::new(rule, path, line, message))
+        .collect()
 }
 
-fn path_names(path: &syn::Path) -> String {
-    path.segments.iter().map(|segment| segment.ident.to_string()).collect::<Vec<_>>().join("::")
+fn load_reason(context: &Context<'_>, text: &str) -> Option<&'static str> {
+    let written = components(text);
+    let Some(resolved) = resolve(context.path, text) else {
+        return Some("climbs out of the repository");
+    };
+    let outside_src = !resolved.contains(&"src");
+    let test_folder =
+        written.iter().any(|part| TEST_FOLDERS.contains(part)) || is_test_path(&resolved.join("/"));
+    let from_tests = context.production && outside_src && test_folder;
+    let skipped = written.iter().any(|part| is_skipped_folder(part));
+    [
+        (!is_rust(text), "does not name a .rs file"),
+        (text.starts_with(['/', '\\']), "is absolute"),
+        (skipped, "goes through a folder that scanners skip"),
+        (from_tests, "loads production code from a test, bench, example or fixture folder"),
+    ]
+    .into_iter()
+    .find_map(|(applies, reason)| applies.then_some(reason))
 }
 
-fn names_end(path: &syn::Path, want: &str) -> bool {
-    let joined = path_names(path);
-    joined == want || joined.ends_with(&format!("::{want}"))
+fn load_hit(context: &Context<'_>, line: u32, how: &str, text: Option<&str>) -> Option<Hit> {
+    let reason = match text {
+        None => "takes a generated path",
+        Some(text) => load_reason(context, text)?,
+    };
+    let message = format!(
+        "{how} {reason}; use a plain string literal that names a .rs file under src, from this file"
+    );
+    Some((Rule::HiddenSource, line, message))
 }
 
-fn str_of(expr: &Expr) -> Option<String> {
-    match expr {
-        Expr::Lit(ExprLit { lit: Lit::Str(text), .. }) => Some(text.value()),
+fn harness_var(name: &str, path: &str) -> bool {
+    HARNESS.contains(&name)
+        || HARNESS_PREFIX.iter().any(|prefix| name.starts_with(*prefix))
+        || (name.starts_with("TITANIA_") && !path.starts_with("crates/titania"))
+}
+
+fn level_hits(path: &str, production: bool, level: &Level) -> Vec<Hit> {
+    let context = Context { path, production, place: level.place };
+    let trees = level.trees.as_slice();
+    trees
+        .iter()
+        .filter_map(odd_identifier)
+        .chain(attributes(trees).iter().flat_map(|written| attribute_hits(&context, written)))
+        .chain(tails(trees).filter_map(|tail| tail_hit(&context, tail)))
+        .chain(renamed_imports(&context, trees))
+        .collect()
+}
+
+fn odd_identifier(tree: &TokenTree) -> Option<Hit> {
+    let odd = ident(tree)?.chars().find(|c| !c.is_ascii())?;
+    let message = format!(
+        "identifier contains non-ASCII character U+{:04X}; spell it with ASCII letters",
+        u32::from(odd)
+    );
+    Some((Rule::HiddenText, line(tree), message))
+}
+
+fn tail_hit(context: &Context<'_>, tail: &[TokenTree]) -> Option<Hit> {
+    match tail {
+        [name, bang, TokenTree::Group(args), ..] if is_punct(bang, '!') => {
+            macro_hit(context, line(name), &ident(name)?, args.stream())
+        }
+        [keyword, name, next, ..] if is_ident(keyword, "mod") => {
+            module_hit(context, line(keyword), &ident(name)?, next)
+        }
+        [first, eq, flag, ..] | [flag, first, eq, ..]
+            if (is_punct(first, '=') || is_punct(first, '!')) && is_punct(eq, '=') =>
+        {
+            flag_hit(context, flag)
+        }
         _ => None,
     }
 }
 
-fn harness_var(name: &str, path: &str) -> bool {
-    let titania_crate = folder_names(path).iter().any(|folder| folder.starts_with("titania"));
-    HARNESS.contains(&name)
-        || HARNESS_PREFIX.iter().any(|prefix| name.starts_with(*prefix))
-        || (name.starts_with("TITANIA_") && !titania_crate)
+fn flag_hit(context: &Context<'_>, flag: &TokenTree) -> Option<Hit> {
+    let text = literal_text(flag)?;
+    let message =
+        "comparing an argument with a test-runner flag detects the test harness; remove the branch";
+    (context.production && HARNESS_FLAGS.contains(&text.as_str()))
+        .then(|| (Rule::TestDetection, line(flag), message.to_owned()))
 }
 
-fn feature_exempt(path: &str, args: &str) -> bool {
-    components(path).contains(&"fixtures")
-        || (args.contains("rustc_private")
-            && folder_names(path).iter().any(|folder| folder.ends_with("-dylint")))
-}
-
-fn name_reason(path: &str, name: &str, args: &str) -> Option<&'static str> {
+fn macro_hit(context: &Context<'_>, line: u32, name: &str, args: TokenStream) -> Option<Hit> {
+    let args = args.into_iter().collect::<Vec<_>>();
+    let text = args.first().and_then(literal_text);
     match name {
-        "automatically_derived" => {
+        "include" => load_hit(context, line, "include!", text.as_deref()),
+        "include_str" | "include_bytes" => {
+            let message = format!(
+                "{name}! reads a .rs file as data, so production code can look at source or tests; remove it"
+            );
+            let shipped = context.production && context.place != Place::Attribute;
+            (shipped && text.is_some_and(|text| is_rust(&text))).then_some((
+                Rule::HiddenSource,
+                line,
+                message,
+            ))
+        }
+        "env" | "option_env" => {
+            let text = joined_text(&args)?;
+            (context.production && harness_var(&text, context.path)).then(|| env_hit(line, &text))
+        }
+        _ if ASSEMBLY.contains(&name) => Some(linker_hit(line, name)),
+        _ => None,
+    }
+}
+
+fn joined_text(args: &[TokenTree]) -> Option<String> {
+    match args {
+        [name, bang, TokenTree::Group(parts), ..]
+            if is_ident(name, "concat") && is_punct(bang, '!') =>
+        {
+            Some(parts.stream().into_iter().filter_map(|tree| literal_text(&tree)).collect())
+        }
+        [first, ..] => literal_text(first),
+        [] => None,
+    }
+}
+
+fn env_hit(line: u32, name: &str) -> Hit {
+    let message = format!(
+        "production code reads {name} to learn it runs under a test harness; remove that check"
+    );
+    (Rule::TestDetection, line, message)
+}
+
+fn linker_hit(line: u32, name: &str) -> Hit {
+    let message = format!(
+        "{name} hands code straight to the linker or assembler, where it can run before the test harness; remove it"
+    );
+    (Rule::HiddenSource, line, message)
+}
+
+fn module_hit(context: &Context<'_>, line: u32, name: &str, next: &TokenTree) -> Option<Hit> {
+    let loads_file = match next {
+        TokenTree::Group(body) => has_ident(&body.stream().into_iter().collect::<Vec<_>>(), "mod"),
+        _ => is_punct(next, ';'),
+    };
+    let folder = [folder_names(context.path), vec![name, "mod.rs"]].concat().join("/");
+    let reason = if name == "target" {
+        "a module named target is skipped by scanners; rename it"
+    } else if loads_file && is_test_path(&folder) {
+        "this module loads production code from a test folder; rename it"
+    } else {
+        return None;
+    };
+    context.production.then(|| (Rule::HiddenSource, line, reason.to_owned()))
+}
+
+fn renamed_imports(context: &Context<'_>, trees: &[TokenTree]) -> Vec<Hit> {
+    if !context.production || !has_ident(trees, "use") {
+        return Vec::new();
+    }
+    walk(vec![trees.iter().cloned().collect()])
+        .iter()
+        .flat_map(|level| tails(&level.trees).filter_map(renamed_import).collect::<Vec<_>>())
+        .collect()
+}
+
+fn renamed_import(tail: &[TokenTree]) -> Option<Hit> {
+    let [real, keyword, alias, ..] = tail else { return None };
+    let name = ident(real).filter(|_| is_ident(keyword, "as"))?;
+    let hides_macro = WATCHED_MACROS.contains(&name.as_str());
+    let poses_as_test = is_test_attribute_name(&ident(alias)?) && !name.contains("test");
+    let message = format!(
+        "importing {name} as {alias} hides what this code does from the scanners; use its real name"
+    );
+    (hides_macro || poses_as_test).then_some((Rule::HiddenSource, line(real), message))
+}
+
+fn attribute_hits(context: &Context<'_>, written: &Written) -> Vec<Hit> {
+    let Written { line, inner, meta } = written;
+    let lint_setting = matches!(meta.name.as_str(), "allow" | "expect");
+    if lint_setting && context.place == Place::Macro && !is_test_path(context.path) {
+        let message = format!(
+            "{} written inside a macro hides lints from review; delete the attribute",
+            meta.name
+        );
+        return vec![(Rule::Suppression, *line, message)];
+    }
+    if meta.name != "cfg_attr" {
+        return meta_hit(context, *line, meta).into_iter().collect();
+    }
+    let first_is_visible = !inner && (context.place != Place::Macro || is_test_path(context.path));
+    split_commas(meta.args.clone())
+        .into_iter()
+        .map(Meta::read)
+        .enumerate()
+        .skip(1)
+        .filter_map(|(index, part)| {
+            conditional_hit(context, *line, &part, index == 1 && first_is_visible)
+        })
+        .collect()
+}
+
+fn conditional_hit(context: &Context<'_>, line: u32, meta: &Meta, visible: bool) -> Option<Hit> {
+    let hidden =
+        matches!(meta.name.as_str(), "cfg_attr" | "expect") || (meta.name == "allow" && !visible);
+    if hidden {
+        let message =
+            "cfg_attr that nests or sets allow or expect hides lints from review; delete it";
+        return Some((Rule::Suppression, line, message.to_owned()));
+    }
+    meta_hit(context, line, meta)
+}
+
+fn meta_hit(context: &Context<'_>, line: u32, meta: &Meta) -> Option<Hit> {
+    if meta.name == "path" {
+        let value = meta.value.clone()?.into_iter().collect::<Vec<_>>();
+        let text = value.first().and_then(literal_text);
+        return load_hit(context, line, "module path", text.as_deref());
+    }
+    if LINKER_ATTRIBUTES.contains(&meta.name.as_str()) && !linker_exempt(context.path, &meta.name) {
+        return Some(linker_hit(line, &meta.name));
+    }
+    suppression_reason(context, meta).map(|reason| (Rule::Suppression, line, reason.to_owned()))
+}
+
+fn in_dylint_crate(path: &str) -> bool {
+    folder_names(path).iter().any(|folder| folder.ends_with("-dylint"))
+}
+
+fn linker_exempt(path: &str, name: &str) -> bool {
+    name == "no_mangle" && (in_dylint_crate(path) || path.starts_with("fuzz/"))
+}
+
+fn all_named(meta: &Meta, honest: impl Fn(&str) -> bool) -> bool {
+    split_commas(meta.args.clone()).into_iter().all(|part| honest(&Meta::read(part).name))
+}
+
+fn suppression_reason(context: &Context<'_>, meta: &Meta) -> Option<&'static str> {
+    let path = context.path;
+    match meta.name.as_str() {
+        "automatically_derived" if context.place != Place::Macro => {
             Some("hand-written automatically_derived hides generated code from review; delete it")
         }
         "rustfmt::skip" => Some("rustfmt::skip hides code from formatting checks; delete it"),
         "mutants::skip" => Some("mutants::skip hides code from mutation testing; delete it"),
-        "coverage" if args.contains("off") => {
+        "coverage" if all_named(meta, |name| name == "off") => {
             Some("coverage(off) hides code from coverage checks; delete it")
         }
-        "feature" if !feature_exempt(path, args) => {
+        "feature" if meta.value.is_some() => None,
+        "feature"
+            if !(components(path).contains(&"fixtures")
+                || (in_dylint_crate(path) && all_named(meta, |name| name == "rustc_private"))) =>
+        {
             Some("feature gates are not allowed here; delete the attribute")
         }
-        "warn" if !args.contains("rustdoc") => {
+        "warn"
+            if !all_named(meta, |name| {
+                name.starts_with("rustdoc::") || HONEST_WARNINGS.contains(&name)
+            }) =>
+        {
             Some("warn lowers a deny lint to a warning; use deny or delete it")
         }
-        _ if name.starts_with("clippy::") => {
+        name if name.starts_with("clippy::") => {
             Some("clippy:: tool attributes change lint settings inside code; delete it")
         }
         _ => None,
     }
 }
 
-fn is_thread_current(expr: &Expr) -> bool {
-    match expr {
-        Expr::Call(call) => {
-            matches!(&*call.func, Expr::Path(func) if names_end(&func.path, "thread::current"))
-        }
-        _ => false,
-    }
+fn scope_hits(path: &str, production: bool, levels: &[Level]) -> Vec<Hit> {
+    let scopes = levels
+        .iter()
+        .filter(|level| production && !level.test)
+        .filter_map(|level| level.scope.map(|scope| (scope, level)))
+        .fold(BTreeMap::<usize, Vec<&Level>>::new(), |mut scopes, (scope, level)| {
+            scopes.entry(scope).or_default().push(level);
+            scopes
+        });
+    scopes.values().flat_map(|levels| scope_hit(path, levels)).collect()
 }
 
-struct Scan<'a> {
-    path: &'a str,
-    depth: usize,
-    scope: usize,
-    found: Vec<Violation>,
-}
-
-impl Scan<'_> {
-    fn report(&mut self, hit: bool, rule: Rule, line: u32, message: impl Into<String>) {
-        let path = self.path;
-        self.found.extend(hit.then(|| Violation::new(rule, path, line, message)));
-    }
-
-    fn production(&self) -> bool {
-        self.scope == 0
-            && !is_test_path(self.path)
-            && components(self.path).last() != Some(&"build.rs")
-    }
-
-    fn enter(&mut self, test: bool) {
-        self.scope = self.scope.saturating_add(usize::from(test));
-    }
-
-    fn leave(&mut self, test: bool) {
-        self.scope = self.scope.saturating_sub(usize::from(test));
-    }
-}
-
-fn scan_tokens(scan: &mut Scan<'_>, toks: &[Flat]) {
-    for window in toks.windows(WINDOW) {
-        check_window(scan, window);
-    }
-}
-
-fn check_window(scan: &mut Scan<'_>, window: &[Flat]) {
-    let [first, second, third, fourth, fifth] = window else { return };
-    let line = first.line;
-    match (&first.tok, &second.tok, &third.tok, &fourth.tok, &fifth.tok) {
-        (Tok::Id(name), Tok::P('!'), Tok::Open, Tok::Str(text), Tok::Close) => {
-            literal_macro(scan, line, name, text);
-        }
-        (Tok::Id(name), Tok::P('!'), Tok::Open, _, _) if name == "include" => {
-            include(scan, line, None);
-        }
-        (Tok::P('#'), Tok::Open, Tok::Id(name), _, _)
-        | (Tok::P('#'), Tok::P('!'), Tok::Open, Tok::Id(name), _)
-            if matches!(name.as_str(), "allow" | "expect") && !is_test_path(scan.path) =>
-        {
-            let message = format!(
-                "{name} written inside a macro hides lints from review; delete the attribute"
-            );
-            scan.report(true, Rule::Suppression, line, message);
-        }
-        _ => {}
-    }
-}
-
-fn literal_macro(scan: &mut Scan<'_>, line: u32, name: &str, text: &str) {
-    match name {
-        "include" => include(scan, line, Some(text)),
-        "env" | "option_env" => check_env(scan, line, text),
-        _ => {}
-    }
-}
-
-fn include(scan: &mut Scan<'_>, line: u32, literal: Option<&str>) {
-    let reason = match literal {
-        None => Some("takes a generated path"),
-        Some(text) => escape_reason(text, scan.depth),
-    };
-    let message = format!(
-        "include! {}; use a plain string literal ending in .rs inside the repository",
-        reason.map_or("", |text| text)
-    );
-    scan.report(reason.is_some(), Rule::HiddenSource, line, message);
-}
-
-fn check_env(scan: &mut Scan<'_>, line: u32, name: &str) {
-    let hit = scan.production() && harness_var(name, scan.path);
-    let message = format!(
-        "production code reads {name} to learn it runs under a test harness; remove that check"
-    );
-    scan.report(hit, Rule::TestDetection, line, message);
-}
-
-fn check_module(scan: &mut Scan<'_>, module: &ItemMod) {
-    let hit = module.ident == "target" && scan.production();
-    scan.report(
-        hit,
-        Rule::HiddenSource,
-        line_of_node(module),
-        "a module named target is skipped by scanners; rename it",
-    );
-}
-
-fn check_exe(scan: &mut Scan<'_>, line: u32, block: &Block) {
-    let probe = probe_block(block);
-    let hit = scan.production() && probe.exe && probe.literal;
-    let message =
+fn scope_hit(path: &str, levels: &[&Level]) -> Vec<Hit> {
+    let tails = levels.iter().flat_map(|level| tails(&level.trees)).collect::<Vec<_>>();
+    let named = |word: &&str| levels.iter().any(|level| has_ident(&level.trees, word));
+    let texts = levels
+        .iter()
+        .filter(|level| level.place != Place::Attribute)
+        .flat_map(|level| tails_text(&level.trees))
+        .collect::<Vec<_>>();
+    let start = levels.first().and_then(|level| level.trees.first()).map_or(0, line);
+    let reads_env = ENV_READERS.iter().any(named);
+    let finds_exe =
+        named(&"current_exe") || texts.iter().any(|(_, text)| EXE_FILES.contains(&text.as_str()));
+    let exe = finds_exe && texts.iter().any(|(_, text)| names_test_binary(text));
+    let exe_message =
         "current_exe next to a deps or test string detects the test harness; remove that branch";
-    scan.report(hit, Rule::TestDetection, line, message);
+    let thread_message = "thread::current().name() reveals the test runner's threads; remove it from production code";
+    let reads_name = tails.iter().any(|tail| starts(tail, ". name ()"));
+    texts
+        .iter()
+        .filter(|(_, text)| reads_env && harness_var(text, path))
+        .map(|(line, text)| env_hit(*line, text))
+        .chain(exe.then(|| (Rule::TestDetection, start, exe_message.to_owned())))
+        .chain(
+            tails
+                .iter()
+                .filter(|tail| reads_name && starts(tail, "thread : : current ()"))
+                .filter(|tail| !starts(tail, "thread : : current () . id"))
+                .filter_map(|tail| tail.first())
+                .map(|tree| (Rule::TestDetection, line(tree), thread_message.to_owned())),
+        )
+        .collect()
 }
 
-fn check_path(scan: &mut Scan<'_>, meta: &Meta, line: u32) {
-    let literal = match meta {
-        Meta::NameValue(pair) => str_of(&pair.value),
-        _ => None,
-    };
-    let Some(literal) = literal else { return };
-    let folder =
-        scan.production() && components(&literal).iter().any(|part| TEST_FOLDERS.contains(part));
-    let folder_reason =
-        folder.then_some("loads production code from a test, bench, example or fixture folder");
-    if let Some(reason) = escape_reason(&literal, scan.depth).or(folder_reason) {
-        let message = format!(
-            "module path {literal:?} {reason}; keep module files under src, named from this file"
-        );
-        scan.report(true, Rule::HiddenSource, line, message);
-    }
+fn tails_text(trees: &[TokenTree]) -> Vec<(u32, String)> {
+    tails(trees)
+        .filter_map(|tail| {
+            let first = tail.first()?;
+            joined_text(tail).map(|text| (line(first), text))
+        })
+        .collect()
 }
 
-fn check_attr(scan: &mut Scan<'_>, meta: &Meta, line: u32) {
-    let name = path_names(meta.path());
-    if name == "path" {
-        check_path(scan, meta, line);
-    } else if let Some(reason) = name_reason(scan.path, &name, &tokens(meta)) {
-        scan.report(true, Rule::Suppression, line, reason);
-    }
+fn names_test_binary(text: &str) -> bool {
+    !text.contains(char::is_whitespace)
+        && text
+            .split(|c: char| !c.is_alphanumeric())
+            .any(|word| matches!(word, "deps" | "test" | "tests"))
 }
 
-fn check_cfg_arg(scan: &mut Scan<'_>, meta: &Meta, index: usize, inner: bool, line: u32) {
-    let name = path_names(meta.path());
-    let positional = name == "allow" && (index >= 2 || inner);
-    if name == "cfg_attr" || name == "expect" || positional {
-        let message =
-            "cfg_attr that nests or sets allow or expect hides lints from review; delete it";
-        scan.report(true, Rule::Suppression, line, message);
-    } else {
-        check_attr(scan, meta, line);
-    }
-}
-
-fn check_attribute(scan: &mut Scan<'_>, attr: &Attribute) {
-    let line = line_of_node(attr);
-    check_attr(scan, &attr.meta, line);
-    if attr.path().is_ident("cfg_attr") {
-        check_cfg(scan, attr, line);
-    }
-}
-
-fn check_cfg(scan: &mut Scan<'_>, attr: &Attribute, line: u32) {
-    let inner = matches!(attr.style, AttrStyle::Inner(_));
-    let args = attr.parse_args_with(Punctuated::<Meta, Token![,]>::parse_terminated);
-    for (index, meta) in args.into_iter().flatten().enumerate().skip(1) {
-        check_cfg_arg(scan, &meta, index, inner, line);
-    }
-}
-
-fn check_call(scan: &mut Scan<'_>, call: &ExprCall) {
-    let reads = match &*call.func {
-        Expr::Path(func) => {
-            names_end(&func.path, "env::var") || names_end(&func.path, "env::var_os")
-        }
-        _ => false,
-    };
-    let name = call.args.first().and_then(str_of);
-    if let (true, Some(name)) = (reads, name) {
-        check_env(scan, line_of_node(call), &name);
-    }
-}
-
-fn check_thread_name(scan: &mut Scan<'_>, call: &ExprMethodCall) {
-    let hit = call.method == "name" && is_thread_current(&call.receiver) && scan.production();
-    let message = "thread::current().name() reveals the test runner's threads; remove it from production code";
-    scan.report(hit, Rule::TestDetection, line_of_node(call), message);
-}
-
-fn check_harness_flag(scan: &mut Scan<'_>, binary: &ExprBinary) {
-    let equality = matches!(binary.op, BinOp::Eq(_) | BinOp::Ne(_));
-    let flag = [str_of(&binary.left), str_of(&binary.right)]
-        .into_iter()
-        .flatten()
-        .any(|text| HARNESS_FLAGS.contains(&text.as_str()));
-    let message =
-        "comparing an argument with a test-runner flag detects the test harness; remove the branch";
-    scan.report(
-        equality && flag && scan.production(),
-        Rule::TestDetection,
-        line_of_node(binary),
-        message,
-    );
-}
-
-fn check_macro(scan: &mut Scan<'_>, mac: &Macro) {
-    let name =
-        mac.path.segments.last().map_or_else(String::new, |segment| segment.ident.to_string());
-    let toks = wrapped(&name, line_of_node(mac), mac.tokens.clone());
-    scan_tokens(scan, &toks);
-}
-
-#[derive(Default)]
-struct ExeProbe {
-    exe: bool,
-    literal: bool,
-}
-
-fn probe_block(block: &Block) -> ExeProbe {
-    let mut probe = ExeProbe::default();
-    probe.visit_block(block);
-    probe
-}
-
-fn calls_current_exe(call: &ExprCall) -> bool {
-    match &*call.func {
-        Expr::Path(func) => {
-            func.path.segments.last().is_some_and(|segment| segment.ident == "current_exe")
-        }
-        _ => false,
-    }
-}
-
-impl<'ast> Visit<'ast> for ExeProbe {
-    fn visit_expr_call(&mut self, call: &'ast ExprCall) {
-        self.exe |= calls_current_exe(call);
-        syn::visit::visit_expr_call(self, call);
-    }
-
-    fn visit_lit_str(&mut self, lit: &'ast LitStr) {
-        let text = lit.value();
-        self.literal |= text.contains("deps") || text.contains("test");
-    }
-}
-
-impl<'ast> Visit<'ast> for Scan<'_> {
-    fn visit_item_mod(&mut self, module: &'ast ItemMod) {
-        check_module(self, module);
-        let test = is_test_module(&module.attrs);
-        self.enter(test);
-        syn::visit::visit_item_mod(self, module);
-        self.leave(test);
-    }
-
-    fn visit_item_fn(&mut self, function: &'ast ItemFn) {
-        let test = function.attrs.iter().any(is_test_attribute);
-        self.enter(test);
-        check_exe(self, line_of_node(function), &function.block);
-        syn::visit::visit_item_fn(self, function);
-        self.leave(test);
-    }
-
-    fn visit_impl_item_fn(&mut self, method: &'ast ImplItemFn) {
-        let test = method.attrs.iter().any(is_test_attribute);
-        self.enter(test);
-        check_exe(self, line_of_node(method), &method.block);
-        syn::visit::visit_impl_item_fn(self, method);
-        self.leave(test);
-    }
-
-    fn visit_expr_call(&mut self, call: &'ast ExprCall) {
-        check_call(self, call);
-        syn::visit::visit_expr_call(self, call);
-    }
-
-    fn visit_expr_method_call(&mut self, call: &'ast ExprMethodCall) {
-        check_thread_name(self, call);
-        syn::visit::visit_expr_method_call(self, call);
-    }
-
-    fn visit_expr_binary(&mut self, binary: &'ast ExprBinary) {
-        check_harness_flag(self, binary);
-        syn::visit::visit_expr_binary(self, binary);
-    }
-
-    fn visit_attribute(&mut self, attr: &'ast Attribute) {
-        check_attribute(self, attr);
-    }
-
-    fn visit_macro(&mut self, mac: &'ast Macro) {
-        check_macro(self, mac);
-    }
+fn starts(tail: &[TokenTree], text: &str) -> bool {
+    let mut words = text.split(' ');
+    let mut trees = tail.iter();
+    words.all(|word| trees.next().is_some_and(|tree| tree.to_string() == word))
 }
 
 #[cfg(test)]
@@ -1047,5 +947,244 @@ mod tests {
     fn allow_inside_macro_in_test_path_is_fine() {
         let text = "macro_rules! m {\n    () => {\n        #[allow(dead_code)]\n        fn g() {}\n    };\n}\n";
         assert_eq!(found("crates/app/tests/t.rs", text), vec![]);
+    }
+
+    fn all(rule: Rule, lines: &[u32]) -> Vec<(Rule, u32)> {
+        lines.iter().map(|line| (rule, *line)).collect()
+    }
+
+    #[test]
+    fn include_from_a_test_folder_is_reported_in_production() {
+        for folder in ["tests/fixtures", "tests", "examples", "fixtures"] {
+            let text = format!("include!(\"../{folder}/first.rs\");\n");
+            assert_eq!(found(SRC, &text), all(Rule::HiddenSource, &[1]));
+        }
+        assert_eq!(found("crates/app/tests/t.rs", "include!(\"fixtures/first.rs\");\n"), vec![]);
+        assert_eq!(
+            found(SRC, "#[cfg(test)]\nmod tests {\n    include!(\"../tests/h.rs\");\n}\n"),
+            vec![]
+        );
+    }
+
+    #[test]
+    fn folders_that_stay_under_src_or_only_look_like_target_are_fine() {
+        assert_eq!(found(SRC, "include!(\"fixtures/table.rs\");\n"), vec![]);
+        assert_eq!(found(SRC, "#[path = \"tests/env.rs\"]\nmod env;\n"), vec![]);
+        assert_eq!(found(SRC, "include!(\"my_target/foo.rs\");\n"), vec![]);
+        assert_eq!(found("examples/a.rs", "#[path = \"b.rs\"]\nmod b;\n"), vec![]);
+    }
+
+    #[test]
+    fn hidden_folder_is_reported() {
+        assert_eq!(found(SRC, "include!(\"../.x/a.rs\");\n"), all(Rule::HiddenSource, &[1]));
+        assert_eq!(found(SRC, "#[path = \".x/a.rs\"]\nmod a;\n"), all(Rule::HiddenSource, &[1]));
+    }
+
+    #[test]
+    fn macro_bodies_and_macro_calls_get_the_same_checks() {
+        let body = "        #[path = \"../tests/evil.rs\"]\n        mod evil;\n        mod target;\n        fn a() { std::env::var(\"CI\"); }\n        fn b() { std::env::var_os(\"NEXTEST\"); }\n        fn c() { std::thread::current().name(); }\n        #[rustfmt::skip]\n";
+        let expected = vec![
+            (Rule::HiddenSource, 3),
+            (Rule::HiddenSource, 5),
+            (Rule::TestDetection, 6),
+            (Rule::TestDetection, 7),
+            (Rule::TestDetection, 8),
+            (Rule::Suppression, 9),
+        ];
+        assert_eq!(
+            found(SRC, &format!("macro_rules! m {{\n    () => {{\n{body}    }};\n}}\n")),
+            expected
+        );
+        assert_eq!(found(SRC, &format!("make! {{\n\n{body}}}\n")), expected);
+        assert_eq!(
+            found("crates/app/tests/t.rs", "make! {\n    fn a() { std::env::var(\"CI\"); }\n}\n"),
+            vec![]
+        );
+    }
+
+    #[test]
+    fn honest_macro_code_is_fine() {
+        let text = "macro_rules! m {\n    ($name:ident) => {\n        #[derive(Debug)]\n        #[automatically_derived]\n        #[path = \"inner.rs\"]\n        mod $name;\n        fn home() { std::env::var(\"HOME\"); std::thread::current().id(); }\n    };\n}\n";
+        assert_eq!(found(SRC, text), vec![]);
+    }
+
+    #[test]
+    fn path_attribute_built_by_a_macro_is_reported() {
+        let text = "macro_rules! m {\n    ($p:literal) => {\n        #[path = $p]\n        mod a;\n    };\n}\n";
+        assert_eq!(found(SRC, text), all(Rule::HiddenSource, &[3]));
+    }
+
+    #[test]
+    fn fragment_that_is_not_a_whole_file_is_checked() {
+        let text = "{\n    let a = std::env::var(\"CI\");\n    include!(\"x.txt\");\n    a\n}\n";
+        assert_eq!(found(SRC, text), vec![(Rule::TestDetection, 2), (Rule::HiddenSource, 3)]);
+    }
+
+    #[test]
+    fn file_that_is_not_rust_tokens_is_reported_in_production_only() {
+        assert_eq!(found(SRC, "fn a() { \"\n"), all(Rule::HiddenSource, &[0]));
+        assert_eq!(found("crates/app/tests/ui/bad.rs", "fn a() { \"\n"), vec![]);
+    }
+
+    #[test]
+    fn imported_and_indirect_environment_reads_are_reported() {
+        for line in [
+            "var(\"CI\").is_ok()",
+            "std::env::vars().any(|(name, _)| name == \"CI\")",
+            "std::env::var(concat!(\"NEX\", \"TEST\")).is_ok()",
+            "[\"CI\"].iter().any(|name| std::env::var(name).is_ok())",
+            "option_env!(\"CI\", ).is_some()",
+            "env!(\"CI\", \"message\").is_empty()",
+        ] {
+            assert_eq!(
+                found(SRC, &format!("fn a() -> bool {{\n    {line}\n}}\n")),
+                all(Rule::TestDetection, &[2])
+            );
+        }
+    }
+
+    #[test]
+    fn honest_environment_use_is_fine() {
+        let text = "fn a() {\n    let all = std::env::vars();\n    let home = std::env::var(\"HOME\");\n}\nfn b() {\n    command.env(\"CI\", \"1\");\n}\n";
+        assert_eq!(found(SRC, text), vec![]);
+    }
+
+    #[test]
+    fn stored_thread_and_executable_paths_are_reported() {
+        let thread = "fn a() {\n    let t = std::thread::current();\n    let n = t.name();\n}\n";
+        assert_eq!(found(SRC, thread), all(Rule::TestDetection, &[2]));
+        let exe = "fn a() {\n    let f = current_exe;\n    f().contains(b\"deps\")\n}\n";
+        assert_eq!(found(SRC, exe), all(Rule::TestDetection, &[1]));
+        let file = "fn a() {\n    read(\"/proc/self/cmdline\").contains(\"test\")\n}\n";
+        assert_eq!(found(SRC, file), all(Rule::TestDetection, &[1]));
+    }
+
+    #[test]
+    fn current_exe_beside_ordinary_words_is_fine() {
+        let text =
+            "fn a() {\n    current_exe().contains(\"latest\");\n    log(\"no test found\");\n}\n";
+        assert_eq!(found(SRC, text), vec![]);
+    }
+
+    #[test]
+    fn renamed_imports_that_blind_the_scanner_are_reported() {
+        for line in [
+            "use std::include as load;",
+            "use std::{fmt, include as load};",
+            "use tokio::main as test;",
+            "pub use tokio::main as r#test;",
+            "use std::cfg as choose;",
+        ] {
+            assert_eq!(found(SRC, &format!("{line}\n")), all(Rule::HiddenSource, &[1]));
+        }
+    }
+
+    #[test]
+    fn ordinary_renamed_imports_and_casts_are_fine() {
+        let text = "use std::env as stdenv;\nuse wasm_bindgen_test::wasm_bindgen_test as test;\nuse a::b as c;\nfn a(cfg: u8) -> u32 { cfg as u32 }\n";
+        assert_eq!(found(SRC, text), vec![]);
+    }
+
+    #[test]
+    fn test_attribute_inside_a_macro_call_does_not_hide_production_code() {
+        let text = "keep! {\n    #[test]\n    fn run() { std::env::var(\"CI\"); }\n}\n";
+        assert_eq!(found(SRC, text), all(Rule::TestDetection, &[3]));
+    }
+
+    #[test]
+    fn linker_attributes_and_assembly_are_reported_everywhere() {
+        for line in [
+            "#[link_section = \".init_array\"]",
+            "#[unsafe(link_section = \".init_array\")]",
+            "#[unsafe(no_mangle)]",
+            "#[export_name = \"main\"]",
+            "#[used]",
+            "#[ctor::ctor]",
+            "#[cfg_attr(unix, unsafe(no_mangle))]",
+            "core::arch::global_asm!(\"nop\");",
+        ] {
+            for path in [SRC, "crates/app/tests/t.rs"] {
+                assert_eq!(found(path, &format!("{line}\n")), all(Rule::HiddenSource, &[1]));
+            }
+        }
+        let export = "#[unsafe(no_mangle)]\npub fn a() {}\n";
+        assert_eq!(found("crates/a-dylint/src/lib.rs", export), vec![]);
+        assert_eq!(found("fuzz/fuzz_targets/a.rs", export), vec![]);
+    }
+
+    #[test]
+    fn the_one_file_the_pattern_rules_skip_is_reported() {
+        assert_eq!(found(super::EXEMPT_FILE, "fn a() {}\n"), all(Rule::HiddenSource, &[0]));
+        assert_eq!(
+            found("crates/titania-lanes/src/ast_grep_lane/rules/filters.rs", "fn a() {}\n"),
+            vec![]
+        );
+        assert_eq!(found("crates/app/src/rules/a.rs", "fn a() {}\n"), vec![]);
+    }
+
+    #[test]
+    fn rust_source_read_as_data_is_reported_in_production() {
+        assert_eq!(
+            found(SRC, "const A: &str = include_str!(\"../tests/api.rs\");\n"),
+            all(Rule::HiddenSource, &[1])
+        );
+        assert_eq!(
+            found(SRC, "const A: &[u8] = include_bytes!(\"lib.rs\");\n"),
+            all(Rule::HiddenSource, &[1])
+        );
+        assert_eq!(found(SRC, "const A: &str = include_str!(\"catalog.tsv\");\n"), vec![]);
+        assert_eq!(found(SRC, "#![doc = include_str!(\"../examples/a.rs\")]\n"), vec![]);
+        assert_eq!(
+            found("crates/app/tests/t.rs", "const A: &str = include_str!(\"../src/lib.rs\");\n"),
+            vec![]
+        );
+    }
+
+    #[test]
+    fn module_that_loads_files_from_a_test_folder_is_reported() {
+        for text in ["mod tests;\n", "mod tests { mod evil; }\n"] {
+            assert_eq!(found("crates/app/lib.rs", text), all(Rule::HiddenSource, &[1]));
+        }
+        assert_eq!(found("crates/app/lib.rs", "#[cfg(test)]\nmod tests;\n"), vec![]);
+        assert_eq!(found("crates/app/lib.rs", "mod tests { fn a() {} }\n"), vec![]);
+        assert_eq!(found(SRC, "mod tests;\n"), vec![]);
+    }
+
+    #[test]
+    fn warn_of_lints_the_policy_leaves_open_is_fine() {
+        assert_eq!(found(SRC, "#![warn(missing_docs, rustdoc::all, reason = \"x\")]\n"), vec![]);
+        assert_eq!(
+            found(SRC, "#[warn(clippy::all, rustdoc::all)]\nfn a() {}\n"),
+            all(Rule::Suppression, &[1])
+        );
+    }
+
+    #[test]
+    fn second_feature_beside_rustc_private_is_reported() {
+        assert_eq!(
+            found("crates/lint-dylint/src/lib.rs", "#![feature(rustc_private, never_type)]\n"),
+            all(Rule::Suppression, &[1])
+        );
+    }
+
+    #[test]
+    fn raw_invisible_character_literal_is_only_hidden_text() {
+        assert_eq!(found(SRC, "const A: char = '\u{200b}';\n"), all(Rule::HiddenText, &[1]));
+        assert_eq!(found(SRC, "// \u{e9}\u{FE0F}\u{FE0F}\n"), vec![]);
+    }
+
+    #[test]
+    fn thread_id_beside_an_unrelated_name_is_fine() {
+        let text = "fn a() {\n    log(std::thread::current().id(), user.name());\n}\n";
+        assert_eq!(found(SRC, text), vec![]);
+        assert_eq!(found(SRC, "m! {\n    #![feature = \"fs\"]\n}\n"), vec![]);
+    }
+
+    #[test]
+    fn control_characters_and_stacked_selectors_are_reported() {
+        for text in ["// a\u{8}b\n", "// a\rb\n", "// \u{2028}\n", "// \u{e9}\u{FE0F}\u{FE01}\n"] {
+            assert_eq!(found(SRC, text), all(Rule::HiddenText, &[1]));
+        }
+        assert_eq!(found(SRC, "fn a() {}\r\n\tfn b() {}\r\n"), vec![]);
     }
 }

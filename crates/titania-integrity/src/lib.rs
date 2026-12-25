@@ -15,6 +15,7 @@ pub mod proofs;
 pub mod protected;
 pub mod rule;
 pub mod source;
+pub mod token_walk;
 
 pub use rule::{Rule, Violation};
 
@@ -65,6 +66,7 @@ pub fn review(changes: &[Change<'_>], unchanged: &[Change<'_>]) -> Vec<Violation
         .iter()
         .flat_map(|change| FILE_CHECKS.iter().flat_map(|check| check(change)))
         .chain(hardcoded::review(&[changes, unchanged].concat()))
+        .chain(manifest::review_tree(changes, unchanged))
         .collect()
 }
 

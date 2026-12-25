@@ -1,5 +1,6 @@
 use std::{
     collections::{BTreeSet, HashMap},
+    env::consts::{DLL_PREFIX, DLL_SUFFIX},
     io,
     path::{Path, PathBuf},
     process::{Command, Output, Stdio},
@@ -21,6 +22,7 @@ use crate::{
 };
 
 const JUDGE_TOOL: &str = "titania-judge";
+const DYLINT_LIB_ENV: &str = "TITANIA_DYLINT_LIB";
 const WORKER_COMMAND: &str = "judge-worker";
 const GIT_SAFETY: &[&str] = &["-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null"];
 const NEVER_COMMITTED: &[&str] = &["target", ".titania/out", ".titania/hermetic"];
@@ -144,6 +146,7 @@ fn run_worker(options: &JudgeOptions, root: &Path, base_root: &Path) -> Result<O
         return Err(JudgeError::Internal(String::from_utf8_lossy(&hermetic.stderr).into_owned()));
     }
     let homes = root.join(".titania").join("hermetic");
+    let own_library = program.with_file_name(format!("{DLL_PREFIX}titania_dylint{DLL_SUFFIX}"));
     Command::new(&program)
         .args([WORKER_COMMAND, "--scope", options.scope.name(), "--base-root"])
         .arg(base_root)
@@ -152,6 +155,7 @@ fn run_worker(options: &JudgeOptions, root: &Path, base_root: &Path) -> Result<O
         .env(APPROVE_ENV, options.approvals.join("\n"))
         .env("CARGO_HOME", homes.join("cargo-home"))
         .env("RUSTUP_HOME", homes.join("rustup-home"))
+        .envs(own_library.is_file().then_some((DYLINT_LIB_ENV, own_library)))
         .stdin(Stdio::null())
         .stderr(Stdio::inherit())
         .output()

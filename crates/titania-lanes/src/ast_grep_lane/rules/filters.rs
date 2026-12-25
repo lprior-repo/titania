@@ -4,6 +4,8 @@ use titania_core::WorkspacePath;
 
 use super::{RuleDef, RuleFamily, RuleScope};
 
+const EXEMPT_FILE: &str = "crates/titania-lanes/src/ast_grep_lane/rules/detector_tests.rs";
+
 const CRATE_ROOT_EXCLUDED_DIRS: &[&str] = &["tests/", "benches/", "examples/"];
 
 #[derive(Debug, Clone, Copy)]
@@ -19,7 +21,7 @@ pub(super) fn rule_applies(
 ) -> bool {
     let path = workspace_path.as_str();
     is_rust_source(path)
-        && !is_meta_code_path(path)
+        && !(path == EXEMPT_FILE && is_meta_code_path(path))
         && !is_rule_ignored(rule.id, path)
         && scope_matches(rule.scope, path)
         && !(rule.family == RuleFamily::Structural && is_structural_exclusion_path(path, roots))

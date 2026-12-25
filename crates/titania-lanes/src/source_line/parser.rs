@@ -37,10 +37,17 @@ fn count_hashes(chars: &mut Peekable<Chars<'_>>) -> u8 {
     hash_count
 }
 
+fn skip_char_literal(chars: &mut Peekable<Chars<'_>>) -> bool {
+    match chars.next() {
+        Some('\\') => chars.skip(1).any(|ch| ch == '\''),
+        _ => chars.next() == Some('\''),
+    }
+}
+
 #[derive(Clone, Copy)]
 enum InternalState {
     Code,
-    BlockComment(u8),
+    BlockComment(u16),
     String(StringMode),
     RawString(u8),
 }
@@ -98,7 +105,7 @@ impl<'a> SourceLineParser<'a> {
         }
     }
 
-    fn consume_block_comment(&mut self, ch: char, depth: u8) -> ScanStep {
+    fn consume_block_comment(&mut self, ch: char, depth: u16) -> ScanStep {
         let _updated = self
             .block_comment_opens(ch)
             .then(|| self.open_nested_block_comment(depth))
@@ -114,12 +121,12 @@ impl<'a> SourceLineParser<'a> {
         ch == '*' && self.chars.peek().is_some_and(|next| *next == '/')
     }
 
-    fn open_nested_block_comment(&mut self, depth: u8) {
+    fn open_nested_block_comment(&mut self, depth: u16) {
         let _star = self.chars.next();
         self.state = InternalState::BlockComment(depth.saturating_add(1));
     }
 
-    fn close_block_comment(&mut self, depth: u8) {
+    fn close_block_comment(&mut self, depth: u16) {
         let _slash = self.chars.next();
         self.state = decremented_block_state(depth);
     }
@@ -129,13 +136,25 @@ impl<'a> SourceLineParser<'a> {
     }
 
     fn consume_code(&mut self, ch: char) -> ScanStep {
-        self.try_enter_raw_string(ch).map_or_else(
+        self.try_enter_raw_string(ch).or_else(|| self.try_skip_char_literal(ch)).map_or_else(
             || CodeToken::read(ch, self.chars.peek()).apply(self),
             |()| ScanStep::Continue,
         )
     }
 
+    fn try_skip_char_literal(&mut self, first: char) -> Option<()> {
+        (first == '\'').then_some(())?;
+        let mut probe = self.chars.clone();
+        skip_char_literal(&mut probe).then_some(())?;
+        self.chars = probe;
+        self.code.push(' ');
+        Some(())
+    }
+
     fn try_enter_raw_string(&mut self, first: char) -> Option<()> {
+        let glued =
+            self.code.chars().next_back().is_some_and(|ch| ch.is_alphanumeric() || ch == '_');
+        (!glued).then_some(())?;
         let mut probe = self.chars.clone();
         let hash_count = Self::parse_raw_prefix(first, &mut probe)?;
         self.chars = probe;
@@ -147,7 +166,7 @@ impl<'a> SourceLineParser<'a> {
     fn parse_raw_prefix(first: char, chars: &mut Peekable<Chars<'a>>) -> Option<u8> {
         match first {
             'r' => Self::parse_raw_after_r(chars),
-            'b' => Self::parse_byte_raw(chars),
+            'b' | 'c' => Self::parse_byte_raw(chars),
             _ => None,
         }
     }
@@ -313,14 +332,14 @@ impl StringToken {
     }
 }
 
-const fn from_nested(depth: u8) -> InternalState {
+const fn from_nested(depth: u16) -> InternalState {
     match depth {
         0 | 1 => InternalState::BlockComment(2),
         n => InternalState::BlockComment(n),
     }
 }
 
-const fn decremented_block_state(depth: u8) -> InternalState {
+const fn decremented_block_state(depth: u16) -> InternalState {
     match depth {
         0 | 1 => InternalState::Code,
         n => InternalState::BlockComment(n.saturating_sub(1)),

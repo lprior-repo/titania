@@ -93,7 +93,7 @@ fn scan_path(
     exceptions: &[(RuleId, String)],
     roots: CrateRoots<'_>,
 ) -> Result<Vec<Finding>, AstGrepLaneError> {
-    let source = read_source(path)?;
+    let source = crate::rust_syntax::plain_identifiers(&read_source(path)?);
     let workspace_path = workspace_path(path)?;
     let engine = engine::AstEngine::new(&source);
     let offsets = engine.line_offsets();
@@ -103,10 +103,7 @@ fn scan_path(
         .filter(|rule| rule_enabled(catalog, rule.id))
         .filter(|rule| rule_applies(rule, &workspace_path, roots))
         .flat_map(|rule| {
-            detect_sites(rule, &engine, &source)
-                .into_iter()
-                .map(move |site| (rule, site))
-                .collect::<Vec<_>>()
+            rule.detect.run(&engine).into_iter().map(move |site| (rule, site)).collect::<Vec<_>>()
         })
         .map(|(rule, site)| finding(rule, site, &source, offsets, &workspace_path))
         .collect::<Result<Vec<_>, _>>()
@@ -172,10 +169,6 @@ fn finding(
             repair,
         ),
     })
-}
-
-fn detect_sites(rule: RuleDef, engine: &engine::AstEngine, source: &str) -> Vec<span::MatchSite> {
-    rule.detect.run(engine, source)
 }
 
 fn checked_line_number(index: usize) -> Result<u32, AstGrepLaneError> {
