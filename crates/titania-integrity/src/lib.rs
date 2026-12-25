@@ -42,10 +42,10 @@ pub fn scan_file(path: &str, source: &str) -> Vec<Violation> {
 }
 
 #[must_use]
-pub fn review(changes: &[Change<'_>]) -> Vec<Violation> {
+pub fn review(changes: &[Change<'_>], unchanged: &[Change<'_>]) -> Vec<Violation> {
     changes
         .iter()
         .flat_map(|change| FILE_CHECKS.iter().flat_map(|check| check(change)))
-        .chain(hardcoded::review(changes))
+        .chain(hardcoded::review(&[changes, unchanged].concat()))
         .collect()
 }

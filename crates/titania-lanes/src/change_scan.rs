@@ -1,4 +1,7 @@
-use std::path::Path;
+use std::{
+    collections::HashSet,
+    path::{Path, PathBuf},
+};
 
 use thiserror::Error;
 use titania_core::TargetProject;
@@ -65,6 +68,12 @@ struct ChangedFile {
     after: Option<String>,
 }
 
+impl ChangedFile {
+    fn as_change(&self) -> Change<'_> {
+        Change { path: &self.path, before: self.before.as_deref(), after: self.after.as_deref() }
+    }
+}
+
 #[derive(Debug)]
 struct RawChange {
     path: String,
@@ -100,13 +109,13 @@ impl Trust {
 
 pub fn scan(
     target: &TargetProject,
-    files: &[std::path::PathBuf],
+    files: &[PathBuf],
     trust: &Trust,
     report: &mut LaneReport,
 ) -> Result<(), ChangeScanError> {
     let whole_tree = scan_files(target.as_std_path(), files)?;
     let changed = match resolve_base(target, trust.base.as_deref())? {
-        Base::Known(commit) => review_since(target, &commit)?,
+        Base::Known(commit) => review_since(target, &commit, files)?,
         Base::Unknown => Vec::new(),
         Base::Unusable(reason) => vec![Violation::new(Rule::BaseUnusable, "", 0, reason)],
     };
@@ -145,16 +154,15 @@ fn commit_id(target: &TargetProject, revision: &str) -> Result<Option<String>, C
     }
 }
 
-fn review_since(target: &TargetProject, base: &str) -> Result<Vec<Violation>, ChangeScanError> {
+fn review_since(
+    target: &TargetProject,
+    base: &str,
+    sources: &[PathBuf],
+) -> Result<Vec<Violation>, ChangeScanError> {
     let files = changed_files(target, base)?;
-    let changes = files
-        .iter()
-        .map(|file| Change {
-            path: &file.path,
-            before: file.before.as_deref(),
-            after: file.after.as_deref(),
-        })
-        .collect::<Vec<_>>();
+    let changes = files.iter().map(ChangedFile::as_change).collect::<Vec<_>>();
+    let unchanged = unchanged_files(target.as_std_path(), sources, &files)?;
+    let unchanged = unchanged.iter().map(ChangedFile::as_change).collect::<Vec<_>>();
     let special = files.iter().filter(|file| !REGULAR_MODES.contains(&file.mode.as_str()));
     Ok(special
         .map(|file| {
@@ -162,8 +170,27 @@ fn review_since(target: &TargetProject, base: &str) -> Result<Vec<Violation>, Ch
                 "links and submodules can point the checks at other code; commit the file itself";
             Violation::new(Rule::SpecialFile, &file.path, 0, message)
         })
-        .chain(titania_integrity::review(&changes))
+        .chain(titania_integrity::review(&changes, &unchanged))
         .collect())
+}
+
+fn unchanged_files(
+    root: &Path,
+    sources: &[PathBuf],
+    changed: &[ChangedFile],
+) -> Result<Vec<ChangedFile>, ChangeScanError> {
+    let changed = changed.iter().map(|file| file.path.as_str()).collect::<HashSet<_>>();
+    sources
+        .iter()
+        .map(|file| file.strip_prefix(root).map_or(file.as_path(), |path| path))
+        .filter(|file| !changed.contains(file.to_string_lossy().as_ref()))
+        .map(|file| {
+            let text = read(&root.join(file))?;
+            let path = file.to_string_lossy().into_owned();
+            let mode = String::from("100644");
+            Ok(ChangedFile { path, mode, before: Some(text.clone()), after: Some(text) })
+        })
+        .collect()
 }
 
 fn changed_files(target: &TargetProject, base: &str) -> Result<Vec<ChangedFile>, ChangeScanError> {
@@ -234,10 +261,7 @@ fn read(path: &Path) -> Result<String, ChangeScanError> {
         .map_err(|source| ChangeScanError::Read { path: path.display().to_string(), source })
 }
 
-fn scan_files(
-    root: &Path,
-    files: &[std::path::PathBuf],
-) -> Result<Vec<Violation>, ChangeScanError> {
+fn scan_files(root: &Path, files: &[PathBuf]) -> Result<Vec<Violation>, ChangeScanError> {
     files.iter().try_fold(Vec::new(), |mut found, file| {
         let relative = file.strip_prefix(root).map_or(file.as_path(), |path| path);
         let source = read(&root.join(relative))?;
