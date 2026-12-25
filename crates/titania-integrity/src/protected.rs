@@ -8,6 +8,9 @@ const PROTECTED_FOLDERS: &[(&str, &str)] = &[
     (".github", "CI workflow"),
     (".git", "git metadata"),
     ("supply-chain", "supply-chain policy"),
+    (".agents", "agent instructions"),
+    (".claude", "agent instructions"),
+    (".codex", "agent instructions"),
 ];
 
 const SCRIPT_FOLDER: &[(&str, &str)] = &[("scripts", "gate script")];
@@ -32,6 +35,10 @@ const PROTECTED_FILES: &[(&str, &str)] = &[
     (".ignore", "ignore list"),
     (".rgignore", "ignore list"),
     ("proof_obligations.yaml", "proof obligations"),
+    ("dylint.toml", "lint policy"),
+    ("kani.toml", "proof tool config"),
+    ("agents.md", "agent instructions"),
+    ("claude.md", "agent instructions"),
 ];
 
 fn components(path: &str) -> Vec<String> {
@@ -48,9 +55,9 @@ fn lookup(table: &[(&str, &'static str)], key: &str) -> Option<&'static str> {
 fn protected_kind(path: &str) -> Option<&'static str> {
     let parts = components(path);
     let (name, folders) = parts.split_last()?;
-    folders
+    parts
         .iter()
-        .find_map(|folder| lookup(PROTECTED_FOLDERS, folder))
+        .find_map(|part| lookup(PROTECTED_FOLDERS, part))
         .or_else(|| {
             let outside_source = folders.iter().take_while(|folder| *folder != "src");
             outside_source.into_iter().find_map(|folder| lookup(SCRIPT_FOLDER, folder))
@@ -107,6 +114,15 @@ mod tests {
                 "This change {verb} the {kind} at {path}; it needs approval from the person who owns the policy, so undo the change to {path}."
             ),
         )]
+    }
+
+    #[test]
+    fn a_file_that_replaces_a_protected_folder_is_flagged() {
+        assert_eq!(add(".titania"), flagged(".titania", "adds", "exceptions and baselines"));
+        assert_eq!(
+            edit("docs/AGENTS.md"),
+            flagged("docs/AGENTS.md", "edits", "agent instructions")
+        );
     }
 
     #[test]

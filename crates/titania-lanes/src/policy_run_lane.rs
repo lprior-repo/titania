@@ -8,16 +8,11 @@ use thiserror::Error;
 
 use titania_core::{ManifestStatus, TargetProject, classify_manifest};
 
-use titania_policy::Exception;
-
 use crate::{
-    Finding, LaneReport, RuleIdError, SourceWalkError,
+    LaneReport, RuleIdError, SourceWalkError,
     change_scan::{self, ChangeScanError, Trust},
     collect_rust_sources,
-    policy_scan::{
-        exceptions::{finding_is_excepted, load_exceptions},
-        scan_policy_inputs_with_exceptions,
-    },
+    policy_scan::{exceptions::load_exceptions, scan_policy_inputs_with_exceptions},
 };
 
 const MANIFEST_NAME: &str = "Cargo.toml";
@@ -41,18 +36,9 @@ pub(super) fn run(target: &TargetProject) -> Result<LaneReport, PolicyRunError> 
         &mut report,
         process_env.iter().map(|(name, value)| (name.as_str(), value.as_str())),
     )?;
-    let mut changes = LaneReport::new();
     let files = [collect_rust_sources(root)?, manifests].concat();
-    change_scan::scan(target, &files, &Trust::from_env(), &mut changes)?;
-    report.extend_finding(
-        changes.findings().iter().filter(|finding| !excepted(finding, &exceptions)).cloned(),
-    );
+    change_scan::scan(target, &files, &Trust::from_env(), &mut report)?;
     Ok(report)
-}
-
-fn excepted(finding: &Finding, exceptions: &[Exception]) -> bool {
-    finding.rule().as_str() != titania_integrity::Rule::ProtectedFile.id()
-        && finding_is_excepted(finding, exceptions)
 }
 
 fn process_env_pairs() -> Vec<(String, String)> {

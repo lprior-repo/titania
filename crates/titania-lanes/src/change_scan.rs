@@ -14,6 +14,10 @@ pub const APPROVE_ENV: &str = "TITANIA_APPROVE";
 
 const DEFAULT_BRANCHES: &[&str] = &["origin/HEAD", "origin/main", "origin/master"];
 const MAX_GIT_OUTPUT: usize = 64 * 1024 * 1024;
+const DIFF_ARGS: &[&str] =
+    &["diff", "--raw", "-z", "--no-abbrev", "--no-renames", "--no-relative", "--no-ext-diff"];
+const REVIEWED_ENDINGS: &[&str] = &[".rs", ".toml"];
+const BUILD_OUTPUT: &[&str] = &["target/", ".titania/out/", ".titania/hermetic/"];
 const REGULAR_MODES: &[&str] = &["100644", "100755", "000000"];
 
 #[derive(Debug, Error)]
@@ -44,8 +48,9 @@ impl Approval {
     #[must_use]
     pub fn parse(text: &str) -> Option<Self> {
         let (rule, subject) = text.trim().split_once(':')?;
+        let one_line = !subject.contains(['\n', '\r']);
         let known = titania_core::catalog_rows().iter().any(|row| row.rule_id == rule);
-        (known && rule.starts_with("INTEGRITY_") && !subject.is_empty())
+        (known && one_line && rule.starts_with("INTEGRITY_") && !subject.is_empty())
             .then(|| Self { rule: rule.to_owned(), subject: subject.to_owned() })
     }
 
@@ -113,16 +118,12 @@ pub fn scan(
     trust: &Trust,
     report: &mut LaneReport,
 ) -> Result<(), ChangeScanError> {
-    let whole_tree = scan_files(target.as_std_path(), files)?;
-    let changed = match resolve_base(target, trust.base.as_deref())? {
+    let found = match resolve_base(target, trust.base.as_deref())? {
         Base::Known(commit) => review_since(target, &commit, files)?,
-        Base::Unknown => Vec::new(),
+        Base::Unknown => scan_files(target.as_std_path(), files)?,
         Base::Unusable(reason) => vec![Violation::new(Rule::BaseUnusable, "", 0, reason)],
     };
-    whole_tree
-        .iter()
-        .chain(&changed)
-        .try_for_each(|violation| push_violation(violation, trust, report))
+    found.iter().try_for_each(|violation| push_violation(violation, trust, report))
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -159,33 +160,77 @@ fn review_since(
     base: &str,
     sources: &[PathBuf],
 ) -> Result<Vec<Violation>, ChangeScanError> {
-    let files = changed_files(target, base)?;
+    let repository = Repository::of(target)?;
+    let files = changed_files(target, &repository, base)?;
     let changes = files.iter().map(ChangedFile::as_change).collect::<Vec<_>>();
-    let unchanged = unchanged_files(target.as_std_path(), sources, &files)?;
+    let sources = sources.iter().map(|file| target.as_std_path().join(file)).collect::<Vec<_>>();
+    let unchanged = unchanged_files(&repository, &sources, &files)?;
     let unchanged = unchanged.iter().map(ChangedFile::as_change).collect::<Vec<_>>();
-    let special = files.iter().filter(|file| !REGULAR_MODES.contains(&file.mode.as_str()));
-    Ok(special
-        .map(|file| {
-            let message =
-                "links and submodules can point the checks at other code; commit the file itself";
-            Violation::new(Rule::SpecialFile, &file.path, 0, message)
-        })
+    Ok(files
+        .iter()
+        .filter_map(|file| misplaced(file, &repository.prefix))
+        .chain(changes.iter().flat_map(titania_integrity::scan_change))
         .chain(titania_integrity::review(&changes, &unchanged))
         .collect())
 }
 
+#[derive(Debug)]
+struct Repository {
+    top: PathBuf,
+    prefix: String,
+}
+
+impl Repository {
+    fn of(target: &TargetProject) -> Result<Self, ChangeScanError> {
+        let top = PathBuf::from(git(target, &["rev-parse", "--show-toplevel"])?.trim_end());
+        let prefix = git(target, &["rev-parse", "--show-prefix"])?.trim_end().to_owned();
+        Ok(Self { top, prefix })
+    }
+
+    fn owns(&self, untracked: &str) -> bool {
+        let output = untracked.strip_prefix(&self.prefix).is_some_and(is_build_output);
+        !untracked.is_empty() && !output
+    }
+}
+
+fn misplaced(file: &ChangedFile, workspace: &str) -> Option<Violation> {
+    if !REGULAR_MODES.contains(&file.mode.as_str()) {
+        let message =
+            "links and submodules can point the checks at other code; commit the file itself";
+        return Some(Violation::new(Rule::SpecialFile, &file.path, 0, message));
+    }
+    let inner = file.path.strip_prefix(workspace);
+    if inner.is_some_and(is_build_output) {
+        let message = "build output and check results must not be committed; remove the file";
+        return Some(Violation::new(Rule::HiddenSource, &file.path, 0, message));
+    }
+    let outside = inner.is_none() && file.after.is_some() && is_reviewed(&file.path);
+    outside.then(|| {
+        let message = "this code is outside the workspace that is being checked, so Clippy and the tests may never see it; judge its own workspace too, then approve it here";
+        Violation::new(Rule::HiddenSource, &file.path, 0, message)
+    })
+}
+
+fn is_build_output(path: &str) -> bool {
+    BUILD_OUTPUT.iter().any(|folder| path.starts_with(folder))
+}
+
+fn is_reviewed(path: &str) -> bool {
+    REVIEWED_ENDINGS.iter().any(|ending| path.ends_with(ending))
+}
+
 fn unchanged_files(
-    root: &Path,
+    repository: &Repository,
     sources: &[PathBuf],
     changed: &[ChangedFile],
 ) -> Result<Vec<ChangedFile>, ChangeScanError> {
     let changed = changed.iter().map(|file| file.path.as_str()).collect::<HashSet<_>>();
     sources
         .iter()
-        .map(|file| file.strip_prefix(root).map_or(file.as_path(), |path| path))
+        .map(|file| file.strip_prefix(&repository.top).map_or(file.as_path(), |path| path))
         .filter(|file| !changed.contains(file.to_string_lossy().as_ref()))
         .map(|file| {
-            let text = read(&root.join(file))?;
+            let text = read(&repository.top.join(file))?;
             let path = file.to_string_lossy().into_owned();
             let mode = String::from("100644");
             Ok(ChangedFile { path, mode, before: Some(text.clone()), after: Some(text) })
@@ -193,28 +238,29 @@ fn unchanged_files(
         .collect()
 }
 
-fn changed_files(target: &TargetProject, base: &str) -> Result<Vec<ChangedFile>, ChangeScanError> {
-    let raw = git(
-        target,
-        &[
-            "diff",
-            "--raw",
-            "-z",
-            "--no-abbrev",
-            "--no-renames",
-            "--relative",
-            "--no-ext-diff",
-            base,
-            "--",
-        ],
-    )?;
-    let untracked = git(target, &["ls-files", "--others", "--exclude-standard", "-z"])?;
-    let new = untracked.split('\0').filter(|path| !path.is_empty()).map(|path| RawChange {
+fn changed_files(
+    target: &TargetProject,
+    repository: &Repository,
+    base: &str,
+) -> Result<Vec<ChangedFile>, ChangeScanError> {
+    let raw = git(target, &[DIFF_ARGS, &[base, "--"]].concat())?;
+    let untracked =
+        git(target, &["ls-files", "--others", "--exclude-standard", "--full-name", "-z", ":/"])?;
+    let new = untracked.split('\0').filter(|path| repository.owns(path)).map(|path| RawChange {
         path: path.to_owned(),
         old_blob: None,
-        mode: String::from("100644"),
+        mode: untracked_mode(&repository.top.join(path)),
     });
-    parse_raw(&raw)?.into_iter().chain(new).map(|change| load(target, change)).collect()
+    parse_raw(&raw)?
+        .into_iter()
+        .chain(new)
+        .map(|change| load(target, &repository.top, change))
+        .collect()
+}
+
+fn untracked_mode(path: &Path) -> String {
+    let link = std::fs::symlink_metadata(path).is_ok_and(|metadata| metadata.is_symlink());
+    String::from(if link { "120000" } else { "100644" })
 }
 
 fn parse_raw(raw: &str) -> Result<Vec<RawChange>, ChangeScanError> {
@@ -241,18 +287,25 @@ fn parse_record(record: &str, path: &str) -> Result<RawChange, ChangeScanError> 
     })
 }
 
-fn load(target: &TargetProject, change: RawChange) -> Result<ChangedFile, ChangeScanError> {
+fn load(
+    target: &TargetProject,
+    top: &Path,
+    change: RawChange,
+) -> Result<ChangedFile, ChangeScanError> {
+    let new_data = change.old_blob.is_none() && !is_reviewed(&change.path);
     let before =
         change.old_blob.map(|blob| git(target, &["cat-file", "blob", &blob])).transpose()?;
-    let after = read_regular(&target.as_std_path().join(&change.path))?;
+    let after = if new_data { Some(String::new()) } else { read_regular(&top.join(&change.path))? };
     Ok(ChangedFile { path: change.path, mode: change.mode, before, after })
 }
 
 fn read_regular(path: &Path) -> Result<Option<String>, ChangeScanError> {
-    if !std::fs::symlink_metadata(path).is_ok_and(|metadata| metadata.is_file()) {
-        return Ok(None);
+    match std::fs::symlink_metadata(path) {
+        Ok(metadata) if metadata.is_file() => read(path).map(Some),
+        Ok(_) => Ok(None),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(source) => Err(ChangeScanError::Read { path: path.display().to_string(), source }),
     }
-    read(path).map(Some)
 }
 
 fn read(path: &Path) -> Result<String, ChangeScanError> {

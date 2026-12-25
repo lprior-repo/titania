@@ -34,12 +34,24 @@ pub(crate) struct ReportJson {
     status: ReportStatus,
 }
 
+fn covers_scope(entries: &[serde_json::Value], scope: GateScope) -> bool {
+    let ran = entries.iter().map(|entry| entry.get("lane").and_then(serde_json::Value::as_str));
+    ran.eq(scope.lanes().iter().map(|lane| Some(lane.name())))
+}
+
 impl ReportJson {
     #[must_use]
-    pub(crate) fn from_worker(json: String, status: ReportStatus) -> Option<Self> {
+    pub(crate) fn from_worker(
+        json: String,
+        status: ReportStatus,
+        scope: GateScope,
+    ) -> Option<Self> {
         let parsed = serde_json::from_str::<serde_json::Value>(&json).ok()?;
         let variant = parsed.get("variant")?.as_str()?;
-        (variant == format!("{status:?}")).then_some(Self { json, status })
+        let ran = parsed.get("per_lane").and_then(serde_json::Value::as_array);
+        let complete = ran.is_some_and(|entries| covers_scope(entries, scope));
+        let trusted = complete || status == ReportStatus::PolicyError;
+        (trusted && variant == format!("{status:?}")).then_some(Self { json, status })
     }
 
     #[must_use]
@@ -147,10 +159,15 @@ fn gate_failure_lines(parsed: &serde_json::Value) -> Vec<String> {
 }
 
 fn gate_failure_reason((i, gate): (usize, &serde_json::Value)) -> Option<String> {
-    gate.get("InfraFailure")
-        .and_then(|f| f.get("reason"))
-        .and_then(|r| r.as_str())
-        .map(|reason_str| format!("  gate failure {i}: {}", reason_str.trim()))
+    let (kind, details) = gate.as_object()?.iter().next()?;
+    let text = ["reason", "evidence", "tool"]
+        .iter()
+        .find_map(|field| details.get(field).and_then(serde_json::Value::as_str));
+    match (kind.as_str(), text) {
+        ("InfraFailure", Some(reason)) => Some(format!("  gate failure {i}: {}", reason.trim())),
+        (kind, Some(text)) => Some(format!("  gate failure {i}: {kind}: {}", text.trim())),
+        (kind, None) => Some(format!("  gate failure {i}: {kind}")),
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -388,7 +405,7 @@ fn source_tree_digest(target_root: &Path) -> Result<Digest, AggregateError> {
     Ok(Digest::from_bytes(payload.as_bytes()))
 }
 
-pub(crate) fn source_digest_files(target_root: &Path) -> Result<Vec<PathBuf>, AggregateError> {
+fn source_digest_files(target_root: &Path) -> Result<Vec<PathBuf>, AggregateError> {
     let mut files = Vec::new();
     collect_source_digest_files(target_root, target_root, &mut files)?;
     files.sort();
@@ -416,7 +433,7 @@ fn collect_source_digest_entry(
         return Ok(());
     }
     let path = entry.path();
-    if file_type.is_dir() && !skip_source_digest_dir(&path) {
+    if file_type.is_dir() && !skip_source_digest_dir(target_root, &path) {
         return collect_source_digest_files(target_root, &path, files);
     }
     if file_type.is_file() && include_source_digest_file(&path) {
@@ -425,9 +442,12 @@ fn collect_source_digest_entry(
     Ok(())
 }
 
-fn skip_source_digest_dir(path: &Path) -> bool {
+fn skip_source_digest_dir(target_root: &Path, path: &Path) -> bool {
+    let inner = path.strip_prefix(target_root).map_or(path, |inner| inner);
+    let below_source = inner.components().any(|part| part.as_os_str() == "src");
     path.file_name().and_then(|name| name.to_str()).is_some_and(|name| {
-        matches!(name, ".beads" | ".git" | ".moon" | ".titania" | ".worktrees" | "target")
+        matches!(name, ".beads" | ".git" | ".moon" | ".titania" | ".worktrees")
+            || (name == "target" && !below_source)
     })
 }
 

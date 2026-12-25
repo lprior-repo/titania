@@ -98,7 +98,7 @@ fn run_judge(options: &args::JudgeOptions) -> CliDisposition {
         Ok(root) => root,
         Err(error) => return current_dir_error(&error),
     };
-    match judge::run(options, &cwd).and_then(|output| judge::verdict(&output)) {
+    match judge::run(options, &cwd).and_then(|output| judge::verdict(&output, options.scope)) {
         Ok(report) => report_with_opts(&report, options.emit(), options.out()),
         Err(error) => judge_error(error),
     }
@@ -190,6 +190,11 @@ fn setup_hermetic() -> CliDisposition {
     };
 
     let hermetic_dir = root.join(".titania").join("hermetic");
+    if root.join(".titania").is_symlink() || hermetic_dir.is_symlink() {
+        return CliDisposition::input_error(String::from(
+            "InputError: .titania and .titania/hermetic must be real folders, not links",
+        ));
+    }
     if let Err(error) = std::fs::create_dir_all(&hermetic_dir) {
         return CliDisposition::internal_error(format!(
             "InternalError: cannot create hermetic dir: {error}"

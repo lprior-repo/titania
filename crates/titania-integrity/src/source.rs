@@ -1,6 +1,9 @@
 use proc_macro2::Span;
 use quote::ToTokens;
-use syn::{Attribute, File, ItemFn, ItemMod, spanned::Spanned as _, visit::Visit};
+use syn::{
+    Attribute, File, ItemFn, ItemMod, Meta, MetaList, Token, punctuated::Punctuated,
+    spanned::Spanned as _, visit::Visit,
+};
 
 const TEST_ATTRIBUTES: &[&str] = &["test", "rstest", "test_case", "quickcheck", "proptest"];
 const TEST_DIRECTORIES: &[&str] = &["tests", "benches", "fuzz", "verification"];
@@ -58,7 +61,29 @@ pub fn is_test_attribute(attribute: &Attribute) -> bool {
 
 #[must_use]
 pub fn is_test_module(attributes: &[Attribute]) -> bool {
-    attributes.iter().any(|attribute| tokens(attribute) == "# [cfg (test)]")
+    attributes.iter().filter(|attribute| attribute.path().is_ident("cfg")).any(|attribute| {
+        attribute.parse_args::<Meta>().is_ok_and(|predicate| requires_test(&predicate))
+    })
+}
+
+fn requires_test(predicate: &Meta) -> bool {
+    let mut pending = vec![predicate.clone()];
+    let mut found = false;
+    while let Some(next) = pending.pop() {
+        found |= next.path().is_ident("test") && matches!(next, Meta::Path(_));
+        pending.extend(members_of_all(&next));
+    }
+    found
+}
+
+fn members_of_all(predicate: &Meta) -> Vec<Meta> {
+    let list = predicate.require_list().ok().filter(|list| list.path.is_ident("all"));
+    list.map_or_else(Vec::new, members)
+}
+
+fn members(list: &MetaList) -> Vec<Meta> {
+    list.parse_args_with(Punctuated::<Meta, Token![,]>::parse_terminated)
+        .map_or_else(|_| Vec::new(), |parsed| parsed.into_iter().collect())
 }
 
 struct TestFinder {
@@ -77,6 +102,7 @@ impl<'ast> Visit<'ast> for TestFinder {
         let is_test = function.attrs.iter().any(is_test_attribute);
         let test = TestFn { module: self.module.concat(), item: function.clone() };
         self.found.extend(is_test.then_some(test));
+        syn::visit::visit_item_fn(self, function);
     }
 }
 
@@ -106,6 +132,22 @@ mod tests {
         assert_eq!(found, ["tests::one@3", "two@7"]);
         let syn::Item::Mod(module) = &file.items[0] else { panic!("module expected") };
         assert!(is_test_module(&module.attrs));
+    }
+
+    #[test]
+    fn a_module_is_test_code_only_when_it_needs_test() {
+        let verdict = |predicate: &str| {
+            let file = parse(&format!("#[cfg({predicate})]\nmod m {{}}\n")).expect("valid source");
+            let syn::Item::Mod(module) = &file.items[0] else { panic!("module expected") };
+            is_test_module(&module.attrs)
+        };
+        assert!(verdict("test"));
+        assert!(verdict("all(test, unix)"));
+        assert!(verdict("all(unix, all(not(miri), test))"));
+        assert!(!verdict("any(test, unix)"));
+        assert!(!verdict("not(test)"));
+        assert!(!verdict("all(any(test, unix), unix)"));
+        assert!(!verdict("foo::test"));
     }
 
     #[test]

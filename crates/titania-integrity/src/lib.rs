@@ -45,10 +45,46 @@ pub fn scan_file(path: &str, source: &str) -> Vec<Violation> {
 }
 
 #[must_use]
+pub fn scan_change(change: &Change<'_>) -> Vec<Violation> {
+    let known = change.before.map_or_else(Vec::new, |text| scan_file(change.path, text));
+    let mut known = known.into_iter().map(|old| (old.rule, old.message)).collect::<Vec<_>>();
+    let found = change.after.map_or_else(Vec::new, |text| scan_file(change.path, text));
+    found.into_iter().filter(|new| !take(&mut known, new)).collect()
+}
+
+fn take(known: &mut Vec<(Rule, String)>, violation: &Violation) -> bool {
+    let same =
+        |(rule, message): &(Rule, String)| *rule == violation.rule && *message == violation.message;
+    let position = known.iter().position(same);
+    position.map(|index| known.swap_remove(index)).is_some()
+}
+
+#[must_use]
 pub fn review(changes: &[Change<'_>], unchanged: &[Change<'_>]) -> Vec<Violation> {
     changes
         .iter()
         .flat_map(|change| FILE_CHECKS.iter().flat_map(|check| check(change)))
         .chain(hardcoded::review(&[changes, unchanged].concat()))
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Change, Rule, scan_change};
+
+    const HIDDEN: &str = "#[cfg(not(clippy))]\nfn a() {}\n";
+
+    #[test]
+    fn only_new_problems_are_reported() {
+        let twice = format!("{HIDDEN}{HIDDEN}");
+        let grown = Change { path: "src/lib.rs", before: Some(HIDDEN), after: Some(&twice) };
+        assert_eq!(
+            scan_change(&grown).iter().map(|v| v.rule).collect::<Vec<_>>(),
+            [Rule::HiddenCfg]
+        );
+        let kept = Change { path: "src/lib.rs", before: Some(HIDDEN), after: Some(HIDDEN) };
+        assert!(scan_change(&kept).is_empty());
+        let new = Change { path: "src/lib.rs", before: None, after: Some(HIDDEN) };
+        assert_eq!(scan_change(&new).len(), 1);
+    }
 }
