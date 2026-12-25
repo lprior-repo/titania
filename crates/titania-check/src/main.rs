@@ -374,7 +374,7 @@ fn report_with_opts(
 }
 
 fn write_report(
-    path: &std::path::PathBuf,
+    path: &std::path::Path,
     content: &str,
     status: aggregate::ReportStatus,
 ) -> CliDisposition {
