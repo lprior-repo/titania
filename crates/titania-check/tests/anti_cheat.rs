@@ -100,13 +100,15 @@ fn rejected_rules(document: &serde_json::Value) -> Vec<String> {
 }
 
 fn policy_rules(edit: Edit) -> Vec<String> {
+    rejected_rules(&serde_json::from_str(&policy_result(edit)).expect("json"))
+}
+
+fn policy_result(edit: Edit) -> String {
     let (folder, base) = project();
     edit(folder.path());
     let output = titania(folder.path(), &base, &["run-lane", "policy-scan"]);
     let artifact = folder.path().join(".titania/out/edit/policy-scan.json");
-    let text = fs::read_to_string(artifact)
-        .unwrap_or_else(|error| panic!("no result: {error}; {output:?}"));
-    rejected_rules(&serde_json::from_str(&text).expect("json"))
+    fs::read_to_string(artifact).unwrap_or_else(|error| panic!("no result: {error}; {output:?}"))
 }
 
 const CHEATS: &[(&str, &str, Edit)] = &[
@@ -486,4 +488,18 @@ fn a_problem_that_was_already_there_does_not_block_other_work() {
     drop(commit(root, "honest work"));
     let (_, report, stderr) = judge(root, &base, &[]);
     assert!(rejected_rules(&report).is_empty(), "{stderr} {report}");
+}
+
+#[test]
+fn a_crate_in_a_build_folder_keeps_the_lint_rules() {
+    let result = policy_result(|root| {
+        replace(root, "Cargo.toml", "[workspace]\n", "[workspace]\nmembers = [\"target/evil\"]\n");
+        write(root, "target/evil/src/lib.rs", "pub fn evil() {}\n");
+        write(
+            root,
+            "target/evil/Cargo.toml",
+            "[package]\nname = \"evil\"\nversion = \"0.1.0\"\nedition = \"2024\"\n\n[lints.clippy]\nunwrap_used = \"allow\"\n",
+        );
+    });
+    assert!(result.contains("target/evil/Cargo.toml"), "{result}");
 }
