@@ -32,6 +32,7 @@ pub fn scan_policy_inputs_with_exceptions<'a>(
         .map(|manifest_path| normalize_manifest_path(root, manifest_path))
         .collect::<Vec<_>>();
     normalized_manifests.iter().try_for_each(|manifest_path| {
+        cargo_lints::scan_broken_manifest(root, manifest_path, &mut raw_report)?;
         cargo_lints::scan_cargo_lints_weakening(root, manifest_path, &mut raw_report).map(|_| ())
     })?;
     env_vars::scan_env_vars_with_target(&mut raw_report, env, root)?;

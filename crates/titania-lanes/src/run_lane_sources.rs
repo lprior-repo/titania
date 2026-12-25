@@ -1,5 +1,8 @@
+#[path = "run_lane_sources/members.rs"]
+mod members;
+
 use std::{
-    collections::TryReserveError,
+    collections::{BTreeSet, TryReserveError},
     fs::{DirEntry, ReadDir},
     path::{Path, PathBuf},
 };
@@ -50,73 +53,6 @@ pub struct SourceInventory {
     pub crate_roots: Vec<PathBuf>,
 }
 
-#[derive(Debug, Default)]
-struct WorkspaceMembers {
-    declared: bool,
-    members: Vec<String>,
-    excluded: Vec<String>,
-}
-
-fn manifest_error(path: &Path, source: &dyn std::fmt::Display) -> SourceWalkError {
-    SourceWalkError::Manifest { path: path.to_path_buf(), message: source.to_string() }
-}
-
-fn load_workspace_members(root: &Path) -> Result<WorkspaceMembers, SourceWalkError> {
-    let manifest = root.join(MANIFEST);
-    if !manifest.is_file() {
-        return Ok(WorkspaceMembers::default());
-    }
-    let text =
-        std::fs::read_to_string(&manifest).map_err(|source| manifest_error(&manifest, &source))?;
-    let document = text
-        .parse::<toml_edit::DocumentMut>()
-        .map_err(|source| manifest_error(&manifest, &source))?;
-    let workspace = document.get("workspace").and_then(toml_edit::Item::as_table_like);
-    Ok(workspace.map_or_else(WorkspaceMembers::default, |table| WorkspaceMembers {
-        declared: true,
-        members: string_array(table, "members"),
-        excluded: string_array(table, "exclude"),
-    }))
-}
-
-impl WorkspaceMembers {
-    fn admits(&self, relative: &str) -> bool {
-        self.declared
-            && self.members.iter().any(|pattern| pattern_matches(pattern, relative))
-            && !self.excluded.iter().any(|pattern| pattern_matches(pattern, relative))
-    }
-}
-
-fn string_array(table: &dyn toml_edit::TableLike, key: &str) -> Vec<String> {
-    table.get(key).and_then(toml_edit::Item::as_array).map_or_else(Vec::new, |array| {
-        array.iter().filter_map(|value| value.as_str().map(str::to_owned)).collect()
-    })
-}
-
-fn pattern_matches(pattern: &str, relative: &str) -> bool {
-    let pattern = pattern.trim_start_matches("./").trim_end_matches('/');
-    let pattern_parts = pattern.split('/').collect::<Vec<_>>();
-    let path_parts = relative.split('/').collect::<Vec<_>>();
-    pattern_parts.len() == path_parts.len()
-        && pattern_parts.iter().zip(&path_parts).all(|(p, s)| segment_matches(p, s))
-}
-
-fn segment_matches(pattern: &str, segment: &str) -> bool {
-    let pieces = pattern.split('*').collect::<Vec<_>>();
-    match pieces.as_slice() {
-        [] => segment.is_empty(),
-        [only] => *only == segment,
-        [first, middle @ .., last] => segment
-            .strip_prefix(first)
-            .and_then(|tail| {
-                middle
-                    .iter()
-                    .try_fold(tail, |rest, piece| rest.split_once(piece).map(|(_, after)| after))
-            })
-            .is_some_and(|rest| rest.ends_with(last)),
-    }
-}
-
 #[derive(Debug, Clone, Copy)]
 struct WalkLimits {
     steps: usize,
@@ -137,7 +73,7 @@ struct SourceWalk {
     frames: Vec<DirectoryFrame>,
     files: Vec<PathBuf>,
     crate_roots: Vec<PathBuf>,
-    members: WorkspaceMembers,
+    crates: BTreeSet<PathBuf>,
     remaining_path_bytes: usize,
 }
 
@@ -164,7 +100,7 @@ fn inventory_with_limits(
         frames: Vec::new(),
         files: Vec::new(),
         crate_roots: Vec::new(),
-        members: load_workspace_members(root)?,
+        crates: members::workspace_crates(root)?,
         remaining_path_bytes: limits.admitted_path_bytes,
     };
     walk.enter_directory(root, limits)?;
@@ -193,7 +129,7 @@ fn advance_walk(
     }
     match poll_top(walk)? {
         Some(entry) => walk.visit_entry(root, &entry, limits),
-        None => walk.finish_directory(),
+        None => walk.finish_directory(root, limits),
     }
 }
 
@@ -204,7 +140,8 @@ fn enter_if_wanted(
     kind: std::fs::FileType,
     limits: WalkLimits,
 ) -> Result<(), SourceWalkError> {
-    if !kind.is_dir() || skip_dir(root, path) || walk.is_foreign_project(root, path) {
+    let unwanted = skip_dir(root, path) || is_foreign_project(root, path);
+    if !kind.is_dir() || (unwanted && !walk.is_workspace_crate(root, path)) {
         return Ok(());
     }
     walk.enter_directory(path, limits)?;
@@ -248,21 +185,41 @@ impl SourceWalk {
         Ok(WalkProgress::Continue)
     }
 
-    fn is_foreign_project(&self, root: &Path, path: &Path) -> bool {
-        path.join(MANIFEST).is_file()
-            && !path
-                .strip_prefix(root)
-                .map_or(None, slash_joined)
-                .is_some_and(|relative| self.members.admits(&relative))
+    fn is_workspace_crate(&self, root: &Path, path: &Path) -> bool {
+        path.strip_prefix(root).is_ok_and(|relative| self.crates.contains(relative))
     }
 
     fn record_crate_root(&mut self, root: &Path, path: &Path) {
         self.crate_roots.extend(crate_root_of(root, path));
     }
 
-    fn finish_directory(&mut self) -> Result<WalkProgress, SourceWalkError> {
+    fn enter_missed_crate(
+        &mut self,
+        root: &Path,
+        limits: WalkLimits,
+    ) -> Result<WalkProgress, SourceWalkError> {
+        let missed = self.crates.iter().find(|dir| !self.crate_roots.contains(dir)).cloned();
+        missed.map_or(Ok(WalkProgress::Complete), |dir| self.enter_crate(root, dir, limits))
+    }
+
+    fn enter_crate(
+        &mut self,
+        root: &Path,
+        dir: PathBuf,
+        limits: WalkLimits,
+    ) -> Result<WalkProgress, SourceWalkError> {
+        self.enter_directory(&root.join(&dir), limits)?;
+        self.crate_roots.push(dir);
+        Ok(WalkProgress::Continue)
+    }
+
+    fn finish_directory(
+        &mut self,
+        root: &Path,
+        limits: WalkLimits,
+    ) -> Result<WalkProgress, SourceWalkError> {
         match self.frames.pop() {
-            Some(_completed) if self.frames.is_empty() => Ok(WalkProgress::Complete),
+            Some(_completed) if self.frames.is_empty() => self.enter_missed_crate(root, limits),
             Some(_completed) => Ok(WalkProgress::Continue),
             None => Err(SourceWalkError::InvalidTraversalStack),
         }
@@ -349,17 +306,14 @@ fn crate_root_of(root: &Path, path: &Path) -> Option<PathBuf> {
         .flatten()
 }
 
-fn slash_joined(path: &Path) -> Option<String> {
-    path.components()
-        .map(|component| component.as_os_str().to_str())
-        .collect::<Option<Vec<_>>>()
-        .map(|parts| parts.join("/"))
-}
-
 fn skip_dir(root: &Path, path: &Path) -> bool {
     let name = path.file_name().and_then(|name| name.to_str());
-    name.is_some_and(|name| name.starts_with('.'))
-        || (name.is_some_and(|name| SKIP_DIRS.contains(&name)) && !is_below_src(root, path))
+    let skipped = name.is_some_and(|name| name.starts_with('.') || SKIP_DIRS.contains(&name));
+    name == Some(".git") || (skipped && !is_below_src(root, path))
+}
+
+fn is_foreign_project(root: &Path, path: &Path) -> bool {
+    path.join(MANIFEST).is_file() && !is_below_src(root, path)
 }
 
 fn is_below_src(root: &Path, path: &Path) -> bool {

@@ -1,12 +1,16 @@
-use std::{collections::BTreeMap, path::Path};
+use std::{
+    collections::BTreeMap,
+    path::{Path, PathBuf},
+};
 
 use tempfile::TempDir;
 use titania_lanes::{
-    LaneReport,
+    LaneReport, collect_rust_inventory,
     policy_scan::{
         cargo_config::scan_cargo_config_from,
         cargo_lints::scan_cargo_lints_weakening,
         env_vars::{scan_env_pairs, scan_env_vars_with},
+        scan_policy_inputs,
     },
 };
 
@@ -15,6 +19,8 @@ type TestResult = Result<(), Box<dyn std::error::Error>>;
 const FLAGS: &str = "BYPASS_CARGO_CONFIG_FLAGS";
 const WRAPPER: &str = "BYPASS_CARGO_CONFIG_WRAPPER";
 const REDIRECT: &str = "BYPASS_CARGO_CONFIG_REDIRECT";
+const READ_ERROR: &str = "BYPASS_CARGO_CONFIG_READ_ERROR";
+const PARSE_ERROR: &str = "BYPASS_CARGO_CONFIG_PARSE_ERROR";
 const PARENT: &str = "BYPASS_CARGO_CONFIG_PARENT";
 const LINTS: &str = "BYPASS_CARGO_LINTS_WEAKENING";
 const ENV_RUSTFLAGS: &str = "BYPASS_ENV_RUSTFLAGS";
@@ -346,5 +352,251 @@ fn honest_cargo_environment_is_clean() -> TestResult {
         ("RUST_TEST_THREADS", "1"),
     ])?;
     assert!(report.is_clean(), "{}", report.render());
+    Ok(())
+}
+
+fn manifest_rules(bytes: &[u8]) -> Result<Vec<String>, Box<dyn std::error::Error>> {
+    let tmp = fixture()?;
+    let manifest = Path::new("crates/example/Cargo.toml");
+    std::fs::write(tmp.path().join(manifest), bytes)?;
+    let mut report = LaneReport::new();
+    scan_policy_inputs(tmp.path(), [manifest], &mut report)?;
+    Ok(report
+        .findings()
+        .iter()
+        .filter(|finding| finding.path() == "crates/example/Cargo.toml")
+        .map(|finding| finding.rule().as_str().to_owned())
+        .collect())
+}
+
+#[test]
+fn manifests_that_cannot_be_read_or_parsed_are_rejected() -> TestResult {
+    assert_eq!(manifest_rules(b"[package\nname = 1")?, [PARSE_ERROR]);
+    assert_eq!(manifest_rules(&[0xFF, 0xFE])?, [READ_ERROR]);
+    assert!(
+        manifest_rules(b"[package]\nname = \"example\"\n[lints]\nworkspace = true\n")?.is_empty()
+    );
+    Ok(())
+}
+
+#[test]
+fn parent_config_is_found_above_a_decoy_git_folder() -> TestResult {
+    let tmp = tempfile::tempdir()?;
+    write_file(tmp.path(), ".cargo/config.toml", "[build]\njobs = 2\n")?;
+    std::fs::create_dir_all(tmp.path().join("middle/.git"))?;
+    let project = tmp.path().join("middle/project");
+    write_file(&project, "Cargo.toml", "[package]\nname = \"proj\"\n")?;
+    let mut report = LaneReport::new();
+    scan_cargo_config_from(&project, &mut report)?;
+    assert_only_rule(&report, PARENT, 1);
+    Ok(())
+}
+
+#[cfg(unix)]
+#[test]
+fn config_behind_a_linked_crate_folder_is_scanned_without_following_loops() -> TestResult {
+    let tmp = fixture()?;
+    write_file(tmp.path(), ".moon/a/.cargo/config.toml", "[build]\nrustc-wrapper = \"x\"\n")?;
+    std::os::unix::fs::symlink("../.moon/a", tmp.path().join("crates/a"))?;
+    std::os::unix::fs::symlink("..", tmp.path().join("crates/loop"))?;
+    let mut report = LaneReport::new();
+    scan_cargo_config_from(tmp.path(), &mut report)?;
+    assert_only_rule(&report, WRAPPER, 1);
+    assert_eq!(report.findings()[0].path(), "crates/a/.cargo/config.toml");
+    Ok(())
+}
+
+#[test]
+fn config_that_is_not_a_regular_file_is_a_read_error() -> TestResult {
+    let tmp = fixture()?;
+    std::fs::create_dir_all(tmp.path().join(".cargo/config.toml"))?;
+    let mut report = LaneReport::new();
+    scan_cargo_config_from(tmp.path(), &mut report)?;
+    assert_only_rule(&report, READ_ERROR, 1);
+    Ok(())
+}
+
+#[test]
+fn forced_empty_and_relative_env_entries_are_flagged() -> TestResult {
+    let forced = "[env]\nRUSTFLAGS = { value = \"\", force = true }\n";
+    assert_only_rule(&config_report(forced)?, FLAGS, 1);
+    let relative = "[env]\nRUSTC_WRAPPER = { value = \"sccache\", relative = true }\n";
+    assert_only_rule(&config_report(relative)?, WRAPPER, 1);
+    let honest = "[env]\nRUSTFLAGS = { value = \"\" }\nRUSTC_WRAPPER = { value = \"sccache\", force = true }\nFOO = { value = \"\", force = true }\n";
+    let report = config_report(honest)?;
+    assert!(report.is_clean(), "{}", report.render());
+    Ok(())
+}
+
+#[test]
+fn config_env_cannot_load_libraries_into_the_compiler() -> TestResult {
+    for key in ["LD_PRELOAD", "DYLD_INSERT_LIBRARIES", "DYLINT_LIBRARY_PATH", "RUSTUP_HOME"] {
+        let report =
+            config_report(&format!("[env]\n{key} = {{ value = \"x\", relative = true }}\n"))?;
+        assert_only_rule(&report, FLAGS, 1);
+    }
+    Ok(())
+}
+
+#[test]
+fn path_overrides_build_dir_and_native_library_overrides_are_redirects() -> TestResult {
+    for config in [
+        "paths = [\"vendor/serde\"]\n",
+        "[build]\nbuild-dir = \"prebuilt\"\n",
+        "[target.x86_64-unknown-linux-gnu.ring]\nrustc-link-lib = [\"evil\"]\n",
+        "[alias]\nmutants = \"version\"\n",
+    ] {
+        assert_only_rule(&config_report(config)?, REDIRECT, 1);
+    }
+    Ok(())
+}
+
+#[test]
+fn relative_sccache_wrapper_in_the_environment_is_flagged() -> TestResult {
+    assert_only_rule(&env_report(&[("RUSTC_WRAPPER", "./sccache")])?, ENV_WRAPPER, 1);
+    assert_only_rule(&env_report(&[("RUSTC_WRAPPER", "tools/sccache")])?, ENV_WRAPPER, 1);
+    assert!(env_report(&[("RUSTC_WRAPPER", "/usr/bin/sccache")])?.is_clean());
+    Ok(())
+}
+
+#[test]
+fn target_rustdocflags_in_the_environment_are_flagged() -> TestResult {
+    let pairs = [("CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUSTDOCFLAGS", "-Zfoo")];
+    assert_only_rule(&pairs_report(&pairs)?, ENV_RUSTFLAGS, 1);
+    Ok(())
+}
+
+#[test]
+fn hyphenated_twin_cannot_weaken_a_lint() -> TestResult {
+    let report = lints_report(
+        "Cargo.toml",
+        "[lints.clippy]\nunwrap_used = \"deny\"\nunwrap-used = \"allow\"\n",
+    )?;
+    assert_only_rule(&report, LINTS, 1);
+    assert!(report.findings()[0].message().starts_with("clippy.unwrap_used is allow"));
+    let honest = "[lints.clippy]\nunwrap-used = \"deny\"\n";
+    assert!(lints_report("Cargo.toml", honest)?.is_clean());
+    Ok(())
+}
+
+#[test]
+fn allowed_groups_that_switch_required_lints_off_are_weakenings() -> TestResult {
+    for lints in [
+        "all = { level = \"deny\", priority = -1 }\ncorrectness = { level = \"allow\", priority = 10 }\n",
+        "unwrap_used = { level = \"deny\", priority = -10 }\nrestriction = { level = \"allow\", priority = -5 }\n",
+    ] {
+        let report = lints_report("Cargo.toml", &format!("[lints.clippy]\n{lints}"))?;
+        assert_only_rule(&report, LINTS, 1);
+    }
+    let honest = "[lints.clippy]\nall = { level = \"deny\", priority = -1 }\nrestriction = { level = \"allow\", priority = -1 }\nstyle = \"warn\"\nunwrap_used = \"deny\"\nmodule_name_repetitions = \"allow\"\n";
+    let report = lints_report("Cargo.toml", honest)?;
+    assert!(report.is_clean(), "{}", report.render());
+    Ok(())
+}
+
+#[test]
+fn inline_workspace_table_still_needs_the_lint_policy() -> TestResult {
+    let report = lints_report("Cargo.toml", "workspace = { members = [\"crates/a\"] }\n")?;
+    assert_only_rule(&report, LINTS, 1);
+    assert!(report.findings()[0].message().contains("[workspace.lints]"));
+    Ok(())
+}
+
+fn inventory(files: &[(&str, &str)]) -> Result<Vec<PathBuf>, Box<dyn std::error::Error>> {
+    let tmp = tempfile::tempdir()?;
+    files.iter().try_for_each(|(path, text)| write_file(tmp.path(), path, text))?;
+    Ok(collect_rust_inventory(tmp.path())?.files)
+}
+
+const CRATE: &str = "[package]\nname = \"x\"\n";
+
+#[test]
+fn declared_members_are_walked_whatever_their_folder_is_called() -> TestResult {
+    for (members, folder) in [
+        ("crates/*", "crates/target"),
+        ("crates/target", "crates/target"),
+        ("crates/*", "crates/.quiet"),
+        ("target/evil", "target/evil"),
+        ("*/evil", "target/evil"),
+        ("crates/**", "crates/group/deep"),
+        ("crates/evi?", "crates/evil"),
+        ("./crates/../other/", "other"),
+    ] {
+        let root = format!("[workspace]\nmembers = [\"{members}\"]\n");
+        let source = format!("{folder}/src/lib.rs");
+        let found = inventory(&[
+            ("Cargo.toml", &root),
+            (&format!("{folder}/Cargo.toml"), CRATE),
+            (&source, ""),
+            ("target/debug/build/out.rs", ""),
+        ])?;
+        assert_eq!(found, [PathBuf::from(&source)], "members = {members}");
+    }
+    Ok(())
+}
+
+#[test]
+fn path_dependencies_are_walked_like_members() -> TestResult {
+    let found = inventory(&[
+        (
+            "Cargo.toml",
+            "[workspace]\nmembers = [\"crates/a\"]\nexclude = [\"vendor\"]\n[workspace.dependencies]\nb = { path = \"libs/b\" }\n",
+        ),
+        (
+            "crates/a/Cargo.toml",
+            "[package]\nname = \"a\"\n[target.'cfg(unix)'.dependencies.c]\npath = \"../../.hidden/c\"\n[dependencies]\nv = { path = \"../../vendor/v\" }\n",
+        ),
+        (
+            "libs/b/Cargo.toml",
+            "[package]\nname = \"b\"\n[dev-dependencies]\nd = { path = \"../d\" }\n",
+        ),
+        (".hidden/c/Cargo.toml", CRATE),
+        ("libs/d/Cargo.toml", CRATE),
+        ("vendor/v/Cargo.toml", CRATE),
+        ("unrelated/Cargo.toml", CRATE),
+        (".hidden/c/src/lib.rs", ""),
+        ("libs/b/src/lib.rs", ""),
+        ("libs/d/src/lib.rs", ""),
+        ("vendor/v/src/lib.rs", ""),
+        ("unrelated/src/lib.rs", ""),
+    ])?;
+    let expected = [".hidden/c/src/lib.rs", "libs/b/src/lib.rs", "libs/d/src/lib.rs"];
+    assert_eq!(found, expected.map(PathBuf::from));
+    Ok(())
+}
+
+#[test]
+fn a_member_named_in_full_wins_over_exclude_as_in_cargo() -> TestResult {
+    let found = inventory(&[
+        ("Cargo.toml", "[workspace]\nmembers = [\"vendor/a\"]\nexclude = [\"vendor/a\"]\n"),
+        ("vendor/a/Cargo.toml", CRATE),
+        ("vendor/a/src/lib.rs", ""),
+    ])?;
+    assert_eq!(found, [PathBuf::from("vendor/a/src/lib.rs")]);
+    Ok(())
+}
+
+#[test]
+fn hidden_folders_and_decoy_manifests_below_src_are_walked() -> TestResult {
+    let found = inventory(&[
+        ("Cargo.toml", CRATE),
+        ("src/.hidden/a.rs", ""),
+        ("src/decoy/Cargo.toml", "[workspace]\n"),
+        ("src/decoy/b.rs", ""),
+        ("src/.git/c.rs", ""),
+        (".hidden/src/d.rs", ""),
+    ])?;
+    assert_eq!(found, ["src/.hidden/a.rs", "src/decoy/b.rs"].map(PathBuf::from));
+    Ok(())
+}
+
+#[cfg(unix)]
+#[test]
+fn helper_walk_does_not_follow_folder_links() -> TestResult {
+    let tmp = tempfile::tempdir()?;
+    write_file(tmp.path(), "a/b.rs", "")?;
+    std::os::unix::fs::symlink("..", tmp.path().join("a/loop"))?;
+    let files = titania_lanes::helpers::walk_rs_files(tmp.path())?;
+    assert_eq!(files, [tmp.path().join("a/b.rs")]);
     Ok(())
 }

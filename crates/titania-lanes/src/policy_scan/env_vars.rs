@@ -106,7 +106,7 @@ fn prefixed_policy(name: &str) -> Option<PrefixedPolicy> {
 }
 
 fn target_triple_policy(rest: &str) -> Option<PrefixedPolicy> {
-    if rest.ends_with("_RUSTFLAGS") {
+    if rest.ends_with("_RUSTFLAGS") || rest.ends_with("_RUSTDOCFLAGS") {
         return Some(PrefixedPolicy { rule: RULE_RUSTFLAGS, message: FLAGS_MESSAGE });
     }
     if rest.ends_with("_RUNNER") || rest.ends_with("_LINKER") {
@@ -304,13 +304,10 @@ fn env_value_violates(value: &str, policy: EnvValuePolicy) -> bool {
 }
 
 fn is_sccache_wrapper(value: &str) -> bool {
-    value == "sccache"
-        || Path::new(value).file_name().and_then(|file_name| file_name.to_str()) == Some("sccache")
+    let path = Path::new(value);
+    value == "sccache" || (path.is_absolute() && path.ends_with("sccache"))
 }
 
 pub(crate) fn real_env(name: &str) -> Option<String> {
-    let Ok(value) = std::env::var(name) else {
-        return None;
-    };
-    Some(value)
+    std::env::var_os(name).map(|value| value.to_string_lossy().into_owned())
 }
