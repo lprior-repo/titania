@@ -84,7 +84,8 @@ pub fn custom_harness_names(manifest: &str) -> BTreeSet<String> {
     };
     let targets = TARGET_KINDS
         .iter()
-        .filter_map(|kind| document.get(kind)?.clone().into_array_of_tables().ok())
+        .filter_map(|kind| document.get(kind))
+        .flat_map(|item| item.clone().into_array_of_tables())
         .flatten()
         .filter(|target| has_custom_harness(target))
         .filter_map(|target| program_name(&target));

@@ -230,13 +230,17 @@ fn production_paths_are_not_exempt_from_structural_rules() -> TestResult {
 }
 
 #[test]
-fn only_titanias_own_rule_folder_is_exempt() -> TestResult {
+fn only_one_of_titanias_own_test_files_is_exempt() -> TestResult {
     let source = "#[allow(dead_code)]\nfn f() { loop {} }\n";
-    for path in ["src/ast_grep_lane/rules/evil.rs", "crates/x/src/ast_grep_lane/rules/evil.rs"] {
+    for path in [
+        "src/ast_grep_lane/rules/evil.rs",
+        "crates/titania-lanes/src/ast_grep_lane/rules/x.rs",
+        "crates/x/src/ast_grep_lane/rules/detector_tests.rs",
+    ] {
         let expected = vec![(LOOP.to_owned(), 2), (ALLOW.to_owned(), 1)];
         assert_eq!(hits(path, source)?, expected, "{path}");
     }
-    let own = "crates/titania-lanes/src/ast_grep_lane/rules/x.rs";
+    let own = "crates/titania-lanes/src/ast_grep_lane/rules/detector_tests.rs";
     assert_eq!(hits(own, source)?, Vec::new());
     Ok(())
 }

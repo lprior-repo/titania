@@ -46,7 +46,9 @@ impl ReportJson {
         status: ReportStatus,
         scope: GateScope,
     ) -> Option<Self> {
-        let parsed = serde_json::from_str::<serde_json::Value>(&json).ok()?;
+        let Ok(parsed) = serde_json::from_str::<serde_json::Value>(&json) else {
+            return None;
+        };
         let variant = parsed.get("variant")?.as_str()?;
         let ran = parsed.get("per_lane").and_then(serde_json::Value::as_array);
         let complete = ran.is_some_and(|entries| covers_scope(entries, scope));

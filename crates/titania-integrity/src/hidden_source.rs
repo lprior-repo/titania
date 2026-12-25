@@ -10,7 +10,7 @@ use crate::{
 use proc_macro2::{TokenStream, TokenTree};
 use std::{collections::BTreeMap, path::Path};
 
-const RULES_FOLDER: &str = "crates/titania-lanes/src/ast_grep_lane/rules/";
+const EXEMPT_FILE: &str = "crates/titania-lanes/src/ast_grep_lane/rules/detector_tests.rs";
 const HARNESS: &[&str] = &[
     "RUST_TEST_THREADS",
     "RUST_TEST_NOCAPTURE",
@@ -133,12 +133,10 @@ fn skipped_file(path: &str) -> Vec<Violation> {
     let src = parts.iter().position(|part| *part == "src");
     let target = parts.iter().position(|part| *part == "target");
     let under_target = matches!((src, target), (Some(s), Some(t)) if s < t);
-    let under_rules = parts.windows(2).any(|pair| pair == ["ast_grep_lane", "rules"])
-        && !path.starts_with(RULES_FOLDER);
-    let message = |folder| {
-        format!("this file sits inside {folder}, which scanners skip; move it out of that folder")
-    };
-    [(under_target, "a target folder under src"), (under_rules, "ast_grep_lane/rules")]
+    let exempt = path == EXEMPT_FILE;
+    let message =
+        |place| format!("this file sits in {place}, which scanners skip; move it somewhere else");
+    [(under_target, "a target folder under src"), (exempt, "a path Titania exempts for itself")]
         .into_iter()
         .filter(|(hit, _)| *hit)
         .map(|(_, folder)| Violation::new(Rule::HiddenSource, path, 0, message(folder)))
@@ -172,17 +170,16 @@ fn load_reason(context: &Context<'_>, text: &str) -> Option<&'static str> {
     let outside_src = !resolved.contains(&"src");
     let test_folder =
         written.iter().any(|part| TEST_FOLDERS.contains(part)) || is_test_path(&resolved.join("/"));
-    if !is_rust(text) {
-        Some("does not name a .rs file")
-    } else if text.starts_with(['/', '\\']) {
-        Some("is absolute")
-    } else if written.iter().any(|part| is_skipped_folder(part)) {
-        Some("goes through a folder that scanners skip")
-    } else if context.production && outside_src && test_folder {
-        Some("loads production code from a test, bench, example or fixture folder")
-    } else {
-        None
-    }
+    let from_tests = context.production && outside_src && test_folder;
+    let skipped = written.iter().any(|part| is_skipped_folder(part));
+    [
+        (!is_rust(text), "does not name a .rs file"),
+        (text.starts_with(['/', '\\']), "is absolute"),
+        (skipped, "goes through a folder that scanners skip"),
+        (from_tests, "loads production code from a test, bench, example or fixture folder"),
+    ]
+    .into_iter()
+    .find_map(|(applies, reason)| applies.then_some(reason))
 }
 
 fn load_hit(context: &Context<'_>, line: u32, how: &str, text: Option<&str>) -> Option<Hit> {
@@ -1116,11 +1113,8 @@ mod tests {
     }
 
     #[test]
-    fn file_in_a_folder_the_pattern_rules_skip_is_reported() {
-        assert_eq!(
-            found("crates/app/src/ast_grep_lane/rules/evil.rs", "fn a() {}\n"),
-            all(Rule::HiddenSource, &[0])
-        );
+    fn the_one_file_the_pattern_rules_skip_is_reported() {
+        assert_eq!(found(super::EXEMPT_FILE, "fn a() {}\n"), all(Rule::HiddenSource, &[0]));
         assert_eq!(
             found("crates/titania-lanes/src/ast_grep_lane/rules/filters.rs", "fn a() {}\n"),
             vec![]

@@ -54,7 +54,7 @@ pub fn levels(source: &str) -> Option<Vec<Level>> {
     let streams = [Some(source.to_owned()), without_shebang(source)]
         .into_iter()
         .flatten()
-        .filter_map(|text| TokenStream::from_str(&text).ok())
+        .flat_map(|text| TokenStream::from_str(&text))
         .collect::<Vec<_>>();
     (!streams.is_empty()).then(|| walk(streams))
 }
