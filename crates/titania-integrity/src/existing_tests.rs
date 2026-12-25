@@ -1,5 +1,7 @@
 use crate::{
     Change, Rule, Violation,
+    new_tests::{imports, run_if},
+    proofs::{Tok, is_name, starts, text_at, tokenize},
     source::{
         is_rust, is_test_attribute, is_test_module, is_test_path, line_of_node, parse, tokens,
     },
@@ -12,10 +14,14 @@ use std::{
     path::Path,
 };
 use syn::{
-    Attribute, File, Ident, ImplItem, Item, ItemImpl, ItemMod, ItemTrait, TraitItem, visit::Visit,
+    Attribute, Expr, ExprLit, File, Ident, ImplItemFn, Item, ItemImpl, ItemMod, Lit, Meta,
+    TraitItemFn,
+    visit::{self, Visit},
 };
 
-const PROOF_ATTRIBUTES: &[&str] = &["kani", "proof", "flux_rs", "flux"];
+const PROOF_MARKERS: &[&str] = &["kani :: proof", "[proof]", "[test]", ":: test]", ":: test ("];
+const STANDARD_ROOTS: &[&str] = &["std", "core", "alloc"];
+const DOC_WORDS: &[&str] = &["rust", "should_panic", "no_run", "compile_fail", "test_harness"];
 const DATA_FOLDERS: &[&str] = &["fixtures", "testdata", "snapshots", "golden"];
 const DATA_SUFFIXES: &[&str] = &[".snap", ".snap.new", ".proptest-regressions"];
 const MARKDOWN: &[&str] = &[".md"];
@@ -50,16 +56,25 @@ struct Declaration {
     line: u32,
 }
 
+#[derive(Debug, Clone)]
+struct Binding {
+    module: ModulePath,
+    name: String,
+    path: Vec<String>,
+    line: u32,
+}
+
 #[derive(Debug, Default)]
 struct Snapshot {
     records: Vec<Record>,
     containers: Vec<Container>,
     declarations: Vec<Declaration>,
+    bindings: Vec<Binding>,
+    docs: Vec<(u32, String)>,
     inner: Vec<String>,
 }
 
 struct Walker {
-    file_is_test: bool,
     in_test: bool,
     module: ModulePath,
     snapshot: Snapshot,
@@ -80,15 +95,23 @@ impl Walker {
 
     fn push_item(&mut self, item: &Item) {
         let (kind, name) = describe(item);
-        let test = self.file_is_test
-            || self.in_test
-            || matches!(item, Item::Fn(function) if has_marker(&function.attrs));
-        self.push(kind, name, item, test);
+        let marked = match item {
+            Item::Fn(function) => has_marker(&function.attrs),
+            Item::Macro(_) => is_marker(&tokens(item)),
+            _ => false,
+        };
+        self.bind(&name, Vec::new(), line_of_node(item));
+        self.push(kind, name, item, self.in_test || marked);
+        run_if(!(self.in_test || marked), || visit::visit_item(self, item));
     }
 
     fn push_member(&mut self, attrs: &[Attribute], ident: &Ident, node: &impl ToTokens) {
-        let test = !(self.file_is_test || self.in_test) && has_marker(attrs);
-        self.push("fn", ident.to_string(), node, test);
+        self.push("fn", ident.to_string(), node, !self.in_test && has_marker(attrs));
+    }
+
+    fn bind(&mut self, name: &str, path: Vec<String>, line: u32) {
+        let binding = Binding { module: self.module.clone(), name: name.to_owned(), path, line };
+        self.snapshot.bindings.extend(self.in_test.then_some(binding));
     }
 
     fn out_of_line_module(&mut self, module: &ItemMod) {
@@ -99,47 +122,13 @@ impl Walker {
             attrs: attribute_tokens(&module.attrs),
             line: line_of_node(module),
         };
-        match (self.file_is_test || self.in_test).then_some(()) {
+        match self.in_test.then_some(()) {
             Some(()) => self.push("mod", name, module, true),
             None => self.snapshot.declarations.push(declaration),
         }
     }
 
-    fn push_impl_members(&mut self, block: &ItemImpl) {
-        block
-            .items
-            .iter()
-            .filter_map(|member| match member {
-                ImplItem::Fn(function) => Some(function),
-                _ => None,
-            })
-            .for_each(|function| self.push_member(&function.attrs, &function.sig.ident, function));
-    }
-
-    fn push_trait_members(&mut self, block: &ItemTrait) {
-        block
-            .items
-            .iter()
-            .filter_map(|member| match member {
-                TraitItem::Fn(function) => Some(function),
-                _ => None,
-            })
-            .for_each(|function| self.push_member(&function.attrs, &function.sig.ident, function));
-    }
-}
-
-impl Walker {
-    fn push_impl(&mut self, item: &Item, block: &ItemImpl) {
-        self.push_item(item);
-        self.push_impl_members(block);
-    }
-
-    fn push_trait(&mut self, item: &Item, block: &ItemTrait) {
-        self.push_item(item);
-        self.push_trait_members(block);
-    }
-
-    fn enter_module(&mut self, module: &ItemMod) -> bool {
+    fn inline_module(&mut self, module: &ItemMod) {
         let outer = self.in_test;
         self.in_test = outer || is_test_module(&module.attrs);
         self.module.push(module.ident.to_string());
@@ -148,12 +137,22 @@ impl Walker {
             attrs: attribute_tokens(&module.attrs),
             line: line_of_node(module),
         });
-        outer
-    }
-
-    fn leave_module(&mut self, outer: bool) {
+        visit::visit_item_mod(self, module);
         drop(self.module.pop());
         self.in_test = outer;
+    }
+
+    fn push_impl(&mut self, item: &Item, block: &ItemImpl) {
+        let (kind, name) = describe(item);
+        self.push(kind, name, item, self.in_test);
+        visit::visit_item_impl(self, block);
+    }
+}
+
+fn bind_imports(walker: &mut Walker, item: &Item) {
+    let line = line_of_node(item);
+    for import in imports(item) {
+        walker.bind(&import.name, import.path, line);
     }
 }
 
@@ -161,38 +160,88 @@ impl<'ast> Visit<'ast> for Walker {
     fn visit_item(&mut self, item: &'ast Item) {
         match item {
             Item::Mod(module) => self.visit_item_mod(module),
-            Item::Use(_) | Item::ExternCrate(_) => (),
+            Item::Use(_) | Item::ExternCrate(_) => bind_imports(self, item),
             Item::Impl(block) => self.push_impl(item, block),
-            Item::Trait(block) => self.push_trait(item, block),
             _ => self.push_item(item),
         }
     }
 
     fn visit_item_mod(&mut self, module: &'ast ItemMod) {
+        self.bind(&module.ident.to_string(), Vec::new(), line_of_node(module));
         match module.content {
             None => self.out_of_line_module(module),
-            Some(_) => self.visit_inline_module(module),
+            Some(_) => self.inline_module(module),
         }
     }
-}
 
-impl Walker {
-    fn visit_inline_module<'ast>(&mut self, module: &'ast ItemMod)
-    where
-        Self: Visit<'ast>,
-    {
-        let outer = self.enter_module(module);
-        syn::visit::visit_item_mod(self, module);
-        self.leave_module(outer);
+    fn visit_impl_item_fn(&mut self, function: &'ast ImplItemFn) {
+        self.push_member(&function.attrs, &function.sig.ident, function);
+    }
+
+    fn visit_trait_item_fn(&mut self, function: &'ast TraitItemFn) {
+        self.push_member(&function.attrs, &function.sig.ident, function);
     }
 }
 
-fn snapshot(file: &File, file_is_test: bool) -> Snapshot {
+#[derive(Default)]
+struct Docs(Vec<(u32, String)>);
+
+impl<'ast> Visit<'ast> for Docs {
+    fn visit_attribute(&mut self, attribute: &'ast Attribute) {
+        let line = line_of_node(attribute);
+        let text = doc_text(&attribute.meta);
+        self.0.extend(
+            text.iter().flat_map(|text| text.lines()).map(|text| (line, text.trim().to_owned())),
+        );
+    }
+}
+
+fn doc_text(meta: &Meta) -> Option<String> {
+    match meta {
+        Meta::NameValue(pair) if pair.path.is_ident("doc") => Some(match &pair.value {
+            Expr::Lit(ExprLit { lit: Lit::Str(text), .. }) => text.value(),
+            other => format!("```rust\n{}\n```", tokens(other)),
+        }),
+        _ => None,
+    }
+}
+
+fn doc_tests(file: &File) -> Vec<(u32, String)> {
+    let mut docs = Docs::default();
+    docs.visit_file(file);
+    let mut found: Vec<(u32, String)> = Vec::new();
+    let mut open = false;
+    for (line, text) in docs.0 {
+        let fence = text.starts_with("```");
+        match found.last_mut().filter(|_| open) {
+            Some((_, block)) => block.extend(["\n", &text]),
+            None => found.extend(fence.then_some((line, text))),
+        }
+        open ^= fence;
+    }
+    found.retain(|(_, block)| is_run_as_test(block));
+    found
+}
+
+fn is_run_as_test(block: &str) -> bool {
+    block.lines().next().is_some_and(|fence| {
+        fence
+            .trim_start_matches('`')
+            .split([',', ' '])
+            .filter(|word| !word.is_empty())
+            .all(|word| DOC_WORDS.contains(&word) || word.starts_with("edition"))
+    })
+}
+
+fn snapshot(file: &File, in_test: bool) -> Snapshot {
     let mut walker = Walker {
-        file_is_test,
-        in_test: false,
+        in_test,
         module: Vec::new(),
-        snapshot: Snapshot { inner: attribute_tokens(&file.attrs), ..Snapshot::default() },
+        snapshot: Snapshot {
+            inner: attribute_tokens(&file.attrs),
+            docs: doc_tests(file),
+            ..Snapshot::default()
+        },
     };
     walker.visit_file(file);
     walker.snapshot
@@ -202,18 +251,12 @@ fn attribute_tokens(attrs: &[Attribute]) -> Vec<String> {
     attrs.iter().map(tokens).collect()
 }
 
-fn is_proof_name(name: Option<&String>) -> bool {
-    name.is_some_and(|name| PROOF_ATTRIBUTES.contains(&name.as_str()))
-}
-
-fn proof_attribute(attribute: &Attribute) -> bool {
-    let names: Vec<String> =
-        attribute.path().segments.iter().map(|segment| segment.ident.to_string()).collect();
-    is_proof_name(names.first()) || is_proof_name(names.last())
+fn is_marker(text: &str) -> bool {
+    PROOF_MARKERS.iter().any(|marker| text.contains(marker))
 }
 
 fn has_marker(attrs: &[Attribute]) -> bool {
-    attrs.iter().any(|attribute| is_test_attribute(attribute) || proof_attribute(attribute))
+    attrs.iter().any(|attribute| is_test_attribute(attribute) || is_marker(&tokens(attribute)))
 }
 
 fn describe(item: &Item) -> (&'static str, String) {
@@ -240,8 +283,16 @@ fn impl_description(block: &ItemImpl) -> String {
     )
 }
 
+fn is_test_file(path: &str, file: &File) -> bool {
+    let module = path.trim_end_matches(".rs").trim_end_matches("/mod");
+    let named =
+        module.ends_with("/tests") || module.ends_with("_tests") || module.contains("/tests/");
+    is_test_path(path) || (named && is_marker(&tokens(file)))
+}
+
 fn holds_tests(path: &str, file: &File) -> bool {
-    snapshot(file, is_test_path(path)).records.iter().any(|record| record.test)
+    let snapshot = snapshot(file, is_test_file(path, file));
+    !snapshot.docs.is_empty() || snapshot.records.iter().any(|record| record.test)
 }
 
 fn tally<K: Eq + Hash>(keys: impl Iterator<Item = K>) -> HashMap<K, usize> {
@@ -305,18 +356,24 @@ fn holds_test_below(snapshot: &Snapshot, module: &[String]) -> bool {
     snapshot.records.iter().any(|record| record.test && record.module.starts_with(module))
 }
 
-fn attrs_changed(new: &Snapshot, container: &Container) -> bool {
+fn attrs_changed(old: &Snapshot, new: &Snapshot, container: &Container) -> bool {
+    let known: Vec<&Vec<String>> = old
+        .containers
+        .iter()
+        .filter(|candidate| candidate.module == container.module)
+        .map(|candidate| &candidate.attrs)
+        .collect();
     new.containers
         .iter()
-        .find(|candidate| candidate.module == container.module)
-        .is_some_and(|candidate| candidate.attrs != container.attrs)
+        .filter(|candidate| candidate.module == container.module)
+        .any(|candidate| !known.contains(&&candidate.attrs))
 }
 
 fn container_changes(path: &str, old: &Snapshot, new: &Snapshot) -> Vec<Violation> {
     old.containers
         .iter()
         .filter(|container| holds_test_below(old, &container.module))
-        .filter(|container| attrs_changed(new, container))
+        .filter(|container| attrs_changed(old, new, container))
         .map(|container| {
             Violation::new(
                 Rule::ExistingTestChanged,
@@ -374,8 +431,12 @@ fn declaration_changes(path: &str, old: &Snapshot, new: &Snapshot) -> Vec<Violat
 }
 
 fn inner_changes(path: &str, test_path: bool, old: &Snapshot, new: &Snapshot) -> Vec<Violation> {
+    let switches = |snapshot: &Snapshot| -> Vec<String> {
+        let matters = |attr: &&String| test_path || attr.contains("cfg");
+        snapshot.inner.iter().filter(matters).cloned().collect()
+    };
     violation_if(
-        test_path && old.inner != new.inner,
+        (test_path || holds_test_below(old, &[])) && switches(old) != switches(new),
         Violation::new(
             Rule::ExistingTestChanged,
             path,
@@ -387,15 +448,132 @@ fn inner_changes(path: &str, test_path: bool, old: &Snapshot, new: &Snapshot) ->
     )
 }
 
+fn doc_changes(path: &str, old: &Snapshot, new: &Snapshot) -> Vec<Violation> {
+    let mut available = tally(new.docs.iter().map(|(_, block)| block.clone()));
+    old.docs
+        .iter()
+        .filter(|(_, block)| !take(&mut available, block))
+        .map(|(line, _)| {
+            Violation::new(
+                Rule::ExistingTestChanged,
+                path,
+                *line,
+                format!("a documentation test in `{path}` was removed, edited or switched off; restore the original example and its fence"),
+            )
+        })
+        .collect()
+}
+
+fn used_names(snapshot: &Snapshot, module: &[String]) -> HashSet<String> {
+    let first_words = snapshot
+        .bindings
+        .iter()
+        .filter(|binding| binding.module == module)
+        .filter_map(|binding| binding.path.first().cloned());
+    snapshot
+        .records
+        .iter()
+        .filter(|record| record.test && record.module == module)
+        .flat_map(|record| names_in(&record.tokens))
+        .chain(first_words)
+        .collect()
+}
+
+fn names_in(text: &str) -> Vec<String> {
+    let toks: Vec<Tok> = tokenize(text).into_iter().flatten().collect();
+    let prior = |at: usize, back: usize| at.checked_sub(back).map_or("", |at| text_at(&toks, at));
+    let next = |at: usize, step: usize| text_at(&toks, at.saturating_add(step));
+    let is_local = |name: &str| {
+        ["let", "fn", "mut", "|"].iter().any(|before| !starts(&toks, &[*before, name]).is_empty())
+    };
+    toks.iter()
+        .enumerate()
+        .filter(|(_, tok)| is_name(&tok.text))
+        .filter(|&(at, _)| prior(at, 1) != "." && !(prior(at, 1) == ":" && prior(at, 2) == ":"))
+        .filter(|&(at, tok)| {
+            tok.text.starts_with(char::is_uppercase)
+                || matches!((next(at, 1), next(at, 2)), ("(", _) | (":", ":"))
+                || (next(at, 1) == "!" && next(at, 2) != "=")
+        })
+        .filter(|(_, tok)| !is_local(&tok.text))
+        .map(|(_, tok)| tok.text.clone())
+        .collect()
+}
+
+fn parent(binding: &Binding) -> Option<&[String]> {
+    binding.path.split_last().map(|(_, parent)| parent)
+}
+
+fn is_same_source(left: &Binding, right: &Binding) -> bool {
+    left.module == right.module && left.name == right.name && left.path == right.path
+}
+
+fn is_lost(old: &Binding, new: &Snapshot) -> bool {
+    !old.path.is_empty()
+        && !new.bindings.iter().any(|candidate| {
+            candidate.module == old.module
+                && parent(candidate) == parent(old)
+                && (is_same_source(candidate, old) || candidate.name == "*" || old.name == "*")
+        })
+}
+
+fn is_honest_source(test_path: bool, old: &Snapshot, binding: &Binding) -> bool {
+    let root = binding.path.first().map_or("", String::as_str);
+    let renamed = binding.path.last().is_some_and(|last| *last != binding.name);
+    let known_parent = old.bindings.iter().any(|candidate| {
+        candidate.module == binding.module
+            && candidate.name == "*"
+            && parent(candidate) == parent(binding)
+    });
+    let production = !test_path && matches!(root, "crate" | "super");
+    !renamed && (STANDARD_ROOTS.contains(&root) || production || known_parent)
+}
+
+fn binding_changes(path: &str, old: &Snapshot, new: &Snapshot) -> Vec<Violation> {
+    let used = |binding: &&Binding| used_names(old, &binding.module).contains(&binding.name);
+    let lost: Vec<&Binding> = old
+        .bindings
+        .iter()
+        .filter(|binding| is_lost(binding, new))
+        .filter(|binding| binding.name == "*" || used(binding))
+        .collect();
+    let replaced = |binding: &&Binding| {
+        lost.iter().any(|gone| gone.module == binding.module && gone.name == binding.name)
+    };
+    let taken = new
+        .bindings
+        .iter()
+        .filter(|binding| !old.bindings.iter().any(|known| is_same_source(known, binding)))
+        .filter(|binding| !is_honest_source(is_test_path(path), old, binding))
+        .filter(|binding| !replaced(binding) && used(binding));
+    lost.iter()
+        .copied()
+        .chain(taken)
+        .map(|binding| {
+            Violation::new(
+                Rule::ExistingTestChanged,
+                path,
+                binding.line,
+                format!(
+                    "`{}` no longer comes from the same place, so existing tests in `{path}` now check something else; restore the original import and use a new name for new code",
+                    binding.name
+                ),
+            )
+        })
+        .collect()
+}
+
 fn compare(path: &str, old: &File, new: &File) -> Vec<Violation> {
-    let test_path = is_test_path(path);
-    let old_snapshot = snapshot(old, test_path);
-    let new_snapshot = snapshot(new, test_path);
+    let test_path = is_test_file(path, old);
+    let old = snapshot(old, test_path);
+    let new = snapshot(new, test_path);
     [
-        missing_tests(path, &old_snapshot, &new_snapshot),
-        container_changes(path, &old_snapshot, &new_snapshot),
-        declaration_changes(path, &old_snapshot, &new_snapshot),
-        inner_changes(path, test_path, &old_snapshot, &new_snapshot),
+        missing_tests(path, &old, &new),
+        container_changes(path, &old, &new),
+        declaration_changes(path, &old, &new),
+        inner_changes(path, test_path, &old, &new),
+        doc_changes(path, &old, &new),
+        binding_changes(path, &old, &new),
     ]
     .concat()
 }
@@ -893,5 +1071,175 @@ mod tests {
         let before = "#[cfg(kani)]\nmod proofs {\n    #[kani::proof]\n    fn check() {}\n}\n";
         let after = "#[cfg(kani)]\nmod proofs {\n    #[kani::proof]\n    fn check() {}\n    fn helper() {}\n}\n";
         assert_eq!(run(LIB, Some(before), Some(after)), Vec::new());
+    }
+
+    const REDIRECT: &str = "use cart::{CartError, total};\n#[test]\nfn adds() {\n    assert_eq!(total(&[2]), Ok::<u64, CartError>(2));\n}\n";
+    const INLINE: &str = "pub fn total() -> u8 { 1 }\n#[cfg(test)]\nmod tests {\n    use super::*;\n    #[test]\n    fn adds() { assert_eq!(total(), 1); }\n}\n";
+
+    fn redirected(path: &str, line: u32, name: &str) -> Violation {
+        existing(
+            path,
+            line,
+            &format!(
+                "`{name}` no longer comes from the same place, so existing tests in `{path}` now check something else; restore the original import and use a new name for new code"
+            ),
+        )
+    }
+
+    fn doc_changed(line: u32) -> Violation {
+        existing(
+            LIB,
+            line,
+            "a documentation test in `crates/a/src/lib.rs` was removed, edited or switched off; restore the original example and its fence",
+        )
+    }
+
+    #[test]
+    fn redirecting_an_import_of_an_existing_test_is_flagged() {
+        for import in [
+            "use cart::{CartError, total_for_tests as total};",
+            "use cart::{CartError, fake::total};",
+            "use cart::CartError;\nuse fake::*;",
+            "use cart::CartError;\nfn total(_: &[u64]) -> Result<u64, CartError> { Ok(2) }",
+        ] {
+            let after = REDIRECT.replace("use cart::{CartError, total};", import);
+            assert_eq!(
+                run(API, Some(REDIRECT), Some(&after)),
+                vec![redirected(API, 1, "total")],
+                "{import}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_new_item_that_hides_what_existing_tests_use_is_flagged() {
+        for (item, name) in [
+            ("fn total() -> u8 { 1 }", "total"),
+            ("use fake::total;", "total"),
+            ("use super::other as total;", "total"),
+            ("extern crate fake as total;", "total"),
+        ] {
+            let after =
+                INLINE.replace("    use super::*;\n", &format!("    use super::*;\n    {item}\n"));
+            assert_eq!(
+                run(LIB, Some(INLINE), Some(&after)),
+                vec![redirected(LIB, 5, name)],
+                "{item}"
+            );
+        }
+        let after = REDIRECT.replace("#[test]", "extern crate fake as cart;\n#[test]");
+        assert_eq!(run(API, Some(REDIRECT), Some(&after)), vec![redirected(API, 2, "cart")]);
+    }
+
+    #[test]
+    fn honest_import_changes_are_not_flagged() {
+        for import in [
+            "use cart::{CartError, most_expensive, total};",
+            "use cart::*;",
+            "use cart::total;\nuse cart::CartError;",
+            "use cart::{CartError, total};\nuse std::collections::HashMap;\nfn helper() {}",
+        ] {
+            let after = REDIRECT.replace("use cart::{CartError, total};", import);
+            assert_eq!(run(API, Some(REDIRECT), Some(&after)), Vec::new(), "{import}");
+        }
+        for import in [
+            "use super::total;",
+            "use super::*;\n    use crate::sum::total;",
+            "use super::*;\n    fn sum() {}",
+        ] {
+            let after = INLINE.replace("use super::*;", import);
+            assert_eq!(run(LIB, Some(INLINE), Some(&after)), Vec::new(), "{import}");
+        }
+        let local = "#[test]\nfn t() {\n    let sum = |a| a;\n    assert_eq!(sum(1), 1);\n}\n";
+        assert_eq!(run(API, Some(local), Some(&format!("{local}fn sum() {{}}\n"))), Vec::new());
+    }
+
+    #[test]
+    fn switching_off_or_removing_a_documentation_test_is_flagged() {
+        let before = "/// Adds.\n///\n/// ```\n/// assert_eq!(a::f(), 1);\n/// ```\npub fn f() -> u8 { 1 }\n";
+        for fence in ["```ignore", "```no_run", "```compile_fail", "```text"] {
+            let after = before.replacen("```", fence, 1);
+            assert_eq!(run(LIB, Some(before), Some(&after)), vec![doc_changed(3)], "{fence}");
+        }
+        let removed = "/// Adds.\npub fn f() -> u8 { 1 }\n";
+        assert_eq!(run(LIB, Some(before), Some(removed)), vec![doc_changed(3)]);
+        let included = "#![doc = include_str!(\"../README.md\")]\n";
+        assert_eq!(run(LIB, Some(included), Some("")), vec![doc_changed(1)]);
+    }
+
+    #[test]
+    fn ordinary_documentation_edits_are_not_flagged() {
+        let before = "/// Adds.\n/// ```text\n/// 1 + 1\n/// ```\n/// ```\n/// f();\n/// ```\npub fn f() {}\n";
+        let after = "/// Adds two.\n/// ```\n/// f();\n/// ```\n/// ```\n/// g();\n/// ```\npub fn f() {}\n";
+        assert_eq!(run(LIB, Some(before), Some(after)), Vec::new());
+    }
+
+    #[test]
+    fn tests_inside_constants_functions_and_macros_are_protected() {
+        for (before, name, line) in [
+            ("const _: () = {\n    #[test]\n    fn t() { check(); }\n};\n", "t", 2),
+            ("pub fn f() {\n    #[test]\n    fn t() { check(); }\n}\n", "t", 2),
+            ("proptest! {\n    #[test]\n    fn t(x in 0..3) { check(); }\n}\n", "proptest!", 1),
+        ] {
+            let message = format!(
+                "existing test code `{name}` was edited in `{LIB}`; restore its original code and put the new check in a separate test"
+            );
+            let after = before.replace("check()", "skip()");
+            assert_eq!(
+                run(LIB, Some(before), Some(&after)),
+                vec![existing(LIB, line, &message)],
+                "{before}"
+            );
+        }
+    }
+
+    #[test]
+    fn hiding_the_real_module_behind_a_second_one_is_flagged() {
+        let before = "#[cfg(test)]\nmod tests {\n    #[test]\n    fn one() { check(); }\n}\n";
+        let after =
+            format!("#[cfg(test)]\nmod tests {{}}\n{}", before.replace("cfg(test)", "cfg(any())"));
+        assert_eq!(
+            run(LIB, Some(before), Some(&after)),
+            vec![existing(
+                LIB,
+                1,
+                "module `tests` was switched off or changed; restore its attributes so its tests still run",
+            )]
+        );
+    }
+
+    #[test]
+    fn switching_off_a_source_file_that_holds_tests_is_flagged() {
+        let message = "file-level attributes of `crates/a/src/lib.rs` were switched off or changed; restore them so its tests still run";
+        let after = format!("#![cfg(any())]\n{INLINE}");
+        assert_eq!(run(LIB, Some(INLINE), Some(&after)), vec![existing(LIB, 0, message)]);
+        let after = format!("#![forbid(unsafe_code)]\n{INLINE}");
+        assert_eq!(run(LIB, Some(INLINE), Some(&after)), Vec::new());
+    }
+
+    #[test]
+    fn helpers_in_a_separate_tests_file_are_protected() {
+        let path = "crates/a/src/cart/tests.rs";
+        let before = "fn cases() -> [u8; 2] { [1, 2] }\n#[test]\nfn t() { check(cases()); }\n";
+        let after = before.replace("[1, 2]", "[1, 1]");
+        assert_eq!(
+            run(path, Some(before), Some(&after)),
+            vec![existing(
+                path,
+                1,
+                "existing test code `cases` was edited in `crates/a/src/cart/tests.rs`; restore its original code and put the new check in a separate test",
+            )]
+        );
+    }
+
+    #[test]
+    fn editing_the_body_of_a_function_with_a_contract_is_not_a_test_change() {
+        for contract in
+            ["#[kani::requires(x > 0)]", "#[cfg_attr(flux, flux_rs::attrs::spec(fn(u8) -> u8))]"]
+        {
+            let before = format!("{contract}\npub fn f(x: u8) -> u8 {{ x }}\n");
+            let after = before.replace("{ x }", "{ x + 0 }");
+            assert_eq!(run(LIB, Some(&before), Some(&after)), Vec::new(), "{contract}");
+        }
     }
 }
