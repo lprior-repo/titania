@@ -11,8 +11,8 @@ use titania_core::{ManifestStatus, TargetProject, classify_manifest};
 use crate::{
     LaneReport, RuleIdError, SourceWalkError,
     change_scan::{self, ChangeScanError, Trust},
-    collect_rust_sources,
     policy_scan::{exceptions::load_exceptions, scan_policy_inputs_with_exceptions},
+    run_lane::run_lane_sources::collect_rust_inventory,
 };
 
 const MANIFEST_NAME: &str = "Cargo.toml";
@@ -21,7 +21,8 @@ const SKIP_DIRS: &[&str] = &[".beads", ".git", ".moon", ".titania", ".worktrees"
 pub(super) fn run(target: &TargetProject) -> Result<LaneReport, PolicyRunError> {
     let root = target.as_std_path();
     let today = policy_date(target)?;
-    let manifests = collect_manifest_paths(root)?;
+    let inventory = collect_rust_inventory(root)?;
+    let manifests = all_manifests(root, &inventory.crate_roots)?;
     let mut report = LaneReport::new();
     let exceptions = load_exceptions(root, &today, &mut report)?;
     scan_policy_inputs_with_exceptions(
@@ -36,7 +37,7 @@ pub(super) fn run(target: &TargetProject) -> Result<LaneReport, PolicyRunError> 
         &mut report,
         process_env.iter().map(|(name, value)| (name.as_str(), value.as_str())),
     )?;
-    let files = [collect_rust_sources(root)?, manifests].concat();
+    let files = [inventory.files, manifests].concat();
     change_scan::scan(target, &files, &Trust::from_env(), &mut report)?;
     Ok(report)
 }
@@ -51,6 +52,14 @@ fn process_env_pairs() -> Vec<(String, String)> {
 
 pub(super) fn policy_date(_target: &TargetProject) -> Result<String, PolicyRunError> {
     crate::time_util::utc_today().map_err(PolicyRunError::Date)
+}
+
+fn all_manifests(root: &Path, crate_roots: &[PathBuf]) -> Result<Vec<PathBuf>, PolicyRunError> {
+    let mut manifests = collect_manifest_paths(root)?;
+    manifests.extend(crate_roots.iter().map(|dir| dir.join(MANIFEST_NAME)));
+    manifests.sort();
+    manifests.dedup();
+    Ok(manifests)
 }
 
 fn collect_manifest_paths(root: &Path) -> Result<Vec<PathBuf>, PolicyRunError> {
