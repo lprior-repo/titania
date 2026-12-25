@@ -20,6 +20,7 @@ pub mod doctor;
 pub mod explain;
 pub mod filter_cmd;
 pub mod init_exception;
+pub mod judge;
 pub mod merge_cmd;
 pub mod moon;
 pub mod policy_audit;
@@ -66,6 +67,8 @@ fn dispatch(cli: Cli) -> CliDisposition {
         Command::Aggregate(options) => {
             aggregate_with_opts(options.scope, options.emit(), options.out())
         }
+        Command::Judge(options) => run_judge(&options),
+        Command::JudgeWorker(options) => run_judge_worker(&options),
         Command::RunLane { lane } => run_lane(lane),
         Command::Doctor(options) => doctor_scope(options.scope, options.emit()),
         Command::Explain { rule_id } => explain_rule(&rule_id),
@@ -87,6 +90,41 @@ fn dispatch(cli: Cli) -> CliDisposition {
         Command::Trend(options) => trend_cmd::run(&options),
         Command::SetupHermetic => setup_hermetic(),
         Command::VerifyProductionProofs => verify_production_proofs(),
+    }
+}
+
+fn run_judge(options: &args::JudgeOptions) -> CliDisposition {
+    let cwd = match env::current_dir() {
+        Ok(root) => root,
+        Err(error) => return current_dir_error(&error),
+    };
+    match judge::run(options, &cwd).and_then(|output| judge::verdict(&output)) {
+        Ok(report) => report_with_opts(&report, options.emit(), options.out()),
+        Err(error) => judge_error(error),
+    }
+}
+
+fn run_judge_worker(options: &args::JudgeWorkerOptions) -> CliDisposition {
+    let root = match env::current_dir() {
+        Ok(root) => root,
+        Err(error) => return current_dir_error(&error),
+    };
+    match judge::worker(&root, &options.base_root, options.scope) {
+        Ok(report) => {
+            CliDisposition::report(report.json().to_owned(), report_code(report.status()))
+        }
+        Err(error) => judge_error(error),
+    }
+}
+
+fn judge_error(error: judge::JudgeError) -> CliDisposition {
+    match error {
+        judge::JudgeError::Input(message) => {
+            CliDisposition::input_error(format!("InputError: {message}"))
+        }
+        judge::JudgeError::Internal(message) => {
+            CliDisposition::internal_error(format!("InternalError: {message}"))
+        }
     }
 }
 

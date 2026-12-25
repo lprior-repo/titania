@@ -36,6 +36,13 @@ pub(crate) struct ReportJson {
 
 impl ReportJson {
     #[must_use]
+    pub(crate) fn from_worker(json: String, status: ReportStatus) -> Option<Self> {
+        let parsed = serde_json::from_str::<serde_json::Value>(&json).ok()?;
+        let variant = parsed.get("variant")?.as_str()?;
+        (variant == format!("{status:?}")).then_some(Self { json, status })
+    }
+
+    #[must_use]
     pub(crate) fn json(&self) -> &str {
         &self.json
     }
@@ -170,6 +177,23 @@ pub(crate) fn report_json(
     target_root: &Path,
     scope: GateScope,
 ) -> Result<ReportJson, AggregateError> {
+    let outcomes = || read_lane_artifacts(target_root, scope).map_err(AggregateError::Read);
+    build_report(target_root, scope, outcomes)
+}
+
+pub(crate) fn report_from_outcomes(
+    target_root: &Path,
+    scope: GateScope,
+    outcomes: Vec<(Lane, LaneOutcome)>,
+) -> Result<ReportJson, AggregateError> {
+    build_report(target_root, scope, || Ok(outcomes))
+}
+
+fn build_report(
+    target_root: &Path,
+    scope: GateScope,
+    outcomes: impl FnOnce() -> Result<Vec<(Lane, LaneOutcome)>, AggregateError>,
+) -> Result<ReportJson, AggregateError> {
     let diagnostics = policy_diagnostics(target_root)?;
     if !diagnostics.is_empty() {
         let report = Report::policy_error(diagnostics);
@@ -178,7 +202,7 @@ pub(crate) fn report_json(
             .map(|json| ReportJson { json, status })
             .map_err(AggregateError::Serialize);
     }
-    let lane_artifacts = read_lane_artifacts(target_root, scope).map_err(AggregateError::Read)?;
+    let lane_artifacts = outcomes()?;
     let receipt = quality_receipt(target_root, scope, &lane_artifacts)?;
     let entries: Box<[_]> = lane_artifacts
         .into_iter()
@@ -357,7 +381,7 @@ fn receipt_digests(target_root: &Path) -> Result<ReceiptDigests, AggregateError>
     Ok(ReceiptDigests::new(source, lock, policy, toolchain))
 }
 
-fn source_tree_digest(target_root: &Path) -> Result<Digest, AggregateError> {
+pub(crate) fn source_tree_digest(target_root: &Path) -> Result<Digest, AggregateError> {
     let files = source_digest_files(target_root)?;
     let mut payload = String::new();
     files.iter().try_for_each(|path| append_source_file(target_root, path, &mut payload))?;

@@ -879,6 +879,7 @@ dependencies = [
  "tempfile",
  "titania-aggregate",
  "titania-core",
+ "titania-integrity",
  "titania-lanes",
  "titania-output",
  "titania-policy",

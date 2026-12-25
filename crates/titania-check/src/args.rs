@@ -16,6 +16,8 @@ pub enum Command {
     Check(CheckOptions),
     RunLane { lane: Lane },
     Aggregate(AggregateOptions),
+    Judge(JudgeOptions),
+    JudgeWorker(JudgeWorkerOptions),
     Doctor(DoctorOptions),
     Explain { rule_id: String },
     ListRules(ListRulesOptions),
@@ -67,6 +69,46 @@ impl AggregateOptions {
     pub const fn out(&self) -> Option<&PathBuf> {
         self.out.as_ref()
     }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct JudgeOptions {
+    pub base: String,
+    pub head: String,
+    pub scope: GateScope,
+    pub approvals: Vec<String>,
+    emit: EmitFormat,
+    out: Option<PathBuf>,
+}
+impl JudgeOptions {
+    #[must_use]
+    pub const fn emit(&self) -> EmitFormat {
+        self.emit
+    }
+
+    #[must_use]
+    pub const fn out(&self) -> Option<&PathBuf> {
+        self.out.as_ref()
+    }
+}
+
+impl Default for JudgeOptions {
+    fn default() -> Self {
+        Self {
+            base: String::new(),
+            head: String::from("HEAD"),
+            scope: GateScope::Release,
+            approvals: Vec::new(),
+            emit: EmitFormat::Json,
+            out: None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct JudgeWorkerOptions {
+    pub scope: GateScope,
+    pub base_root: PathBuf,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -484,6 +526,10 @@ USAGE:
     titania-check run-lane <lane-name>      Run a single lane and write findings artifact.
     titania-check aggregate --scope <s> [OPTIONS]
                                             Read existing lane artifacts and emit a report.
+    titania-check judge --base <commit> [--head <rev>] [--approve <rule>:<path>]... [OPTIONS]
+                                            Check a commit in a private copy against a trusted
+                                            commit. Trusts no file the change could have written.
+                                            Default scope: release.
     titania-check doctor [OPTIONS]          Report required tools and versions for a scope.
     titania-check explain <rule-id>         Print rule description and metadata.
     titania-check setup-hermetic            Create hermetic CARGO_HOME / RUSTUP_HOME symlinks.

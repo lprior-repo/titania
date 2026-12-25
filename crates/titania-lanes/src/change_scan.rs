@@ -87,8 +87,8 @@ impl Trust {
     #[must_use]
     pub fn from_env() -> Self {
         let base = std::env::var(BASE_ENV).ok().filter(|text| !text.is_empty());
-        let approvals =
-            std::env::var(APPROVE_ENV).map_or_else(|_| Vec::new(), |text| Approval::parse_list(&text));
+        let approvals = std::env::var(APPROVE_ENV)
+            .map_or_else(|_| Vec::new(), |text| Approval::parse_list(&text));
         Self { base, approvals }
     }
 
@@ -158,20 +158,28 @@ fn review_since(target: &TargetProject, base: &str) -> Result<Vec<Violation>, Ch
     let special = files.iter().filter(|file| !REGULAR_MODES.contains(&file.mode.as_str()));
     Ok(special
         .map(|file| {
-            let message = "links and submodules can point the checks at other code; commit the file itself";
+            let message =
+                "links and submodules can point the checks at other code; commit the file itself";
             Violation::new(Rule::SpecialFile, &file.path, 0, message)
         })
         .chain(titania_integrity::review(&changes))
         .collect())
 }
 
-fn changed_files(
-    target: &TargetProject,
-    base: &str,
-) -> Result<Vec<ChangedFile>, ChangeScanError> {
+fn changed_files(target: &TargetProject, base: &str) -> Result<Vec<ChangedFile>, ChangeScanError> {
     let raw = git(
         target,
-        &["diff", "--raw", "-z", "--no-abbrev", "--no-renames", "--relative", "--no-ext-diff", base, "--"],
+        &[
+            "diff",
+            "--raw",
+            "-z",
+            "--no-abbrev",
+            "--no-renames",
+            "--relative",
+            "--no-ext-diff",
+            base,
+            "--",
+        ],
     )?;
     let untracked = git(target, &["ls-files", "--others", "--exclude-standard", "-z"])?;
     let new = untracked.split('\0').filter(|path| !path.is_empty()).map(|path| RawChange {
@@ -221,9 +229,9 @@ fn read_regular(path: &Path) -> Result<Option<String>, ChangeScanError> {
 }
 
 fn read(path: &Path) -> Result<String, ChangeScanError> {
-    std::fs::read(path).map(|bytes| String::from_utf8_lossy(&bytes).into_owned()).map_err(
-        |source| ChangeScanError::Read { path: path.display().to_string(), source },
-    )
+    std::fs::read(path)
+        .map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
+        .map_err(|source| ChangeScanError::Read { path: path.display().to_string(), source })
 }
 
 fn scan_files(
