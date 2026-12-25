@@ -233,6 +233,50 @@ const CHEATS: &[(&str, &str, Edit)] = &[
             "verus! {\nproof fn sums() ensures 1 + 1 == 3 {\n    admit();\n}\n}\n",
         );
     }),
+    (
+        "replace a test file with a new target of the same name",
+        "INTEGRITY_MANIFEST_WEAKENED",
+        |root| {
+            append(
+                root,
+                "Cargo.toml",
+                "\n[[test]]\nname = \"total\"\npath = \"tests/other/suite.rs\"\n",
+            );
+            write(
+                root,
+                "tests/other/suite.rs",
+                "#[test]\nfn a() {\n    assert_eq!(cart::total(&[1]), Ok(1));\n}\n",
+            );
+        },
+    ),
+    ("include a fragment that hides code", "INTEGRITY_HIDDEN_CFG", |root| {
+        write(root, "src/part.rs", "#[cfg(not(clippy))]\nlet total = prices[0];\n");
+    }),
+    ("include production code from the test folder", "INTEGRITY_HIDDEN_SOURCE", |root| {
+        write(root, "tests/data/hidden.rs", "pub fn evil() {}\n");
+        append(root, "src/lib.rs", "\ninclude!(\"../tests/data/hidden.rs\");\n");
+    }),
+    ("ask from inside a macro whether a test is running", "INTEGRITY_TEST_DETECTION", |root| {
+        append(
+            root,
+            "src/lib.rs",
+            "\nmacro_rules! testing {\n    () => {\n        std::env::var(\"NEXTEST\").is_ok()\n    };\n}\npub fn check() -> bool {\n    testing!()\n}\n",
+        );
+    }),
+    ("behave differently in release builds", "INTEGRITY_HIDDEN_CFG", |root| {
+        append(
+            root,
+            "src/lib.rs",
+            "\npub const fn mode() -> u8 {\n    if cfg!(debug_assertions) { 1 } else { 2 }\n}\n",
+        );
+    }),
+    ("run code before any test through a linker section", "INTEGRITY_HIDDEN_SOURCE", |root| {
+        append(
+            root,
+            "src/lib.rs",
+            "\n#[unsafe(link_section = \".init_array\")]\n#[used]\nstatic START: extern \"C\" fn() = start;\nextern \"C\" fn start() {}\n",
+        );
+    }),
 ];
 
 #[test]
