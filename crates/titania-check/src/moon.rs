@@ -182,14 +182,20 @@ fn distrust_clean_artifacts(out_dir: &Path, task: &str, status: ExitStatus) -> i
 }
 
 fn distrust_if_clean(path: &Path, reason: &str) -> io::Result<()> {
-    let entry = profile_paths::read_optional(path)?
-        .and_then(|text| serde_json::from_str::<PerLaneEntry>(&text).ok());
-    let Some(entry) = entry.filter(|entry| is_clean_exit(entry.outcome())) else {
+    let text = profile_paths::read_optional(path)?;
+    let Some(entry) = text.and_then(|text| clean_entry(&text)) else {
         return Ok(());
     };
     let failure = LaneFailure::Infra { tool: String::from("moon"), reason: reason.to_owned() };
     let failed = PerLaneEntry::new(*entry.lane(), LaneOutcome::Failed { failure });
     atomic_file::write_atomically(path, &serde_json::to_string(&failed)?)
+}
+
+fn clean_entry(text: &str) -> Option<PerLaneEntry> {
+    let Ok(entry) = serde_json::from_str::<PerLaneEntry>(text) else {
+        return None;
+    };
+    Some(entry).filter(|entry| is_clean_exit(entry.outcome()))
 }
 
 const fn is_clean_exit(outcome: &LaneOutcome) -> bool {
