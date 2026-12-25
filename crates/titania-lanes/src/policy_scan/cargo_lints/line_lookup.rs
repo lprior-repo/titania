@@ -1,15 +1,25 @@
 #[must_use]
 pub(super) fn find_lint_line(content: &str, table_prefix: &str, category: &str, key: &str) -> u32 {
     let section = format!("[{table_prefix}.{category}]");
-    content
+    let key_line = content
         .lines()
         .enumerate()
         .scan(false, move |in_section, (line_index, line)| {
             Some(section_line(&section, in_section, line_index, line))
         })
         .flatten()
-        .find_map(|(line, trimmed)| line_matches_key(trimmed, key).then_some(line))
+        .find_map(|(line, trimmed)| line_matches_key(trimmed, key).then_some(line));
+    key_line
+        .or_else(|| header_line(content, &format!("[{table_prefix}.{category}.{key}]")))
         .map_or(0, |line| line)
+}
+
+fn header_line(content: &str, header: &str) -> Option<u32> {
+    content
+        .lines()
+        .enumerate()
+        .find(|(_, line)| line.trim() == header)
+        .map(|(line_index, _)| line_number(line_index))
 }
 
 fn section_line<'a>(

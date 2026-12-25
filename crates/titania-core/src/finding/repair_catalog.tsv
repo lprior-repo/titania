@@ -33,6 +33,7 @@ DYLINT_INFRA_FAILURE	dylint	Reject	RequiresHumanReview	dylint infrastructure fai
 BYPASS_CARGO_LINTS_WEAKENING	policy-scan	Reject	RequiresHumanReview	Cargo.toml [lints] weakening	Rejects Cargo lint policy weakening.
 BYPASS_CARGO_CONFIG_FLAGS	policy-scan	Reject	RequiresHumanReview	.cargo/config rustflags	Rejects unexpected Cargo rustflags.
 BYPASS_CARGO_CONFIG_WRAPPER	policy-scan	Reject	RequiresHumanReview	.cargo/config rustc-wrapper	Rejects unexpected rustc wrapper configuration.
+BYPASS_CARGO_CONFIG_REDIRECT	policy-scan	Reject	RequiresHumanReview	.cargo/config redirect	Rejects Cargo config that redirects sources, registries, aliases, targets, or runners.
 BYPASS_CARGO_CONFIG_PARENT	policy-scan	Reject	RequiresHumanReview	parent .cargo/config	Rejects inherited parent Cargo configuration.
 BYPASS_CARGO_CONFIG_PARSE_ERROR	policy-scan	Reject	RequiresHumanReview	.cargo/config parse error	Reports malformed Cargo configuration files.
 BYPASS_CARGO_CONFIG_READ_ERROR	policy-scan	Reject	RequiresHumanReview	.cargo/config read error	Reports unreadable Cargo configuration files.
@@ -43,6 +44,7 @@ BYPASS_ENV_RUSTC_WORKSPACE_WRAPPER	policy-scan	Reject	RequiresHumanReview	RUSTC_
 BYPASS_ENV_RUSTC_BOOTSTRAP	policy-scan	Reject	RequiresHumanReview	RUSTC_BOOTSTRAP	Rejects RUSTC_BOOTSTRAP bypasses.
 BYPASS_ENV_CARGO_HOME	policy-scan	Reject	RequiresHumanReview	CARGO_HOME	Rejects runtime CARGO_HOME bypasses.
 BYPASS_ENV_RUSTUP_HOME	policy-scan	Reject	RequiresHumanReview	RUSTUP_HOME	Rejects runtime RUSTUP_HOME bypasses.
+BYPASS_ENV_REDIRECT	policy-scan	Reject	RequiresHumanReview	CARGO_BUILD_TARGET and CARGO_TARGET_<TRIPLE>_RUNNER/_LINKER	Rejects runtime environment redirects of build output or the program cargo runs.
 POLICY_EXCEPTION_READ_ERROR	policy-scan	Reject	RequiresHumanReview	exceptions.toml read error	Reports unreadable policy exception ledgers.
 POLICY_EXCEPTION_EXPIRED	policy-scan	Reject	RequiresHumanReview	expired exception	Rejects expired policy exceptions.
 POLICY_EXCEPTION_INVALID_FIELD	policy-scan	Reject	RequiresHumanReview	invalid exception field	Rejects malformed policy exception fields.

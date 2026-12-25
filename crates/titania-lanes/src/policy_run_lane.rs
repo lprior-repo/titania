@@ -36,6 +36,11 @@ pub(super) fn run(target: &TargetProject) -> Result<LaneReport, PolicyRunError> 
         &crate::policy_scan::env_vars::real_env,
         &mut report,
     )?;
+    let process_env = process_env_pairs();
+    crate::policy_scan::env_vars::scan_env_pairs(
+        &mut report,
+        process_env.iter().map(|(name, value)| (name.as_str(), value.as_str())),
+    )?;
     let mut changes = LaneReport::new();
     let files = [collect_rust_sources(root)?, manifests].concat();
     change_scan::scan(target, &files, &Trust::from_env(), &mut changes)?;
@@ -48,6 +53,14 @@ pub(super) fn run(target: &TargetProject) -> Result<LaneReport, PolicyRunError> 
 fn excepted(finding: &Finding, exceptions: &[Exception]) -> bool {
     finding.rule().as_str() != titania_integrity::Rule::ProtectedFile.id()
         && finding_is_excepted(finding, exceptions)
+}
+
+fn process_env_pairs() -> Vec<(String, String)> {
+    std::env::vars_os()
+        .map(|(name, value)| {
+            (name.to_string_lossy().into_owned(), value.to_string_lossy().into_owned())
+        })
+        .collect()
 }
 
 pub(super) fn policy_date(_target: &TargetProject) -> Result<String, PolicyRunError> {
@@ -86,7 +99,7 @@ fn visit_dir_entry(
     let file_type = entry
         .file_type()
         .map_err(|source| PolicyRunError::ManifestWalk { path: path.clone(), source })?;
-    if file_type.is_dir() && !is_skipped_dir(&path) {
+    if file_type.is_dir() && !is_skipped_dir(root, parent, &path) {
         return collect_manifest_paths_into(root, &path, manifests);
     }
     if file_type.is_file()
@@ -110,8 +123,10 @@ fn push_manifest_path(
     Ok(())
 }
 
-fn is_skipped_dir(path: &Path) -> bool {
-    path.file_name().and_then(OsStr::to_str).is_some_and(|name| SKIP_DIRS.contains(&name))
+fn is_skipped_dir(root: &Path, parent: &Path, path: &Path) -> bool {
+    path.file_name()
+        .and_then(OsStr::to_str)
+        .is_some_and(|name| name == ".git" || (parent == root && SKIP_DIRS.contains(&name)))
 }
 
 fn is_workspace_boundary(manifest_path: &Path) -> bool {
@@ -182,6 +197,32 @@ mod tests {
         assert_eq!(
             manifests,
             vec![PathBuf::from("Cargo.toml"), PathBuf::from("crates/a/Cargo.toml")]
+        );
+    }
+
+    #[test]
+    fn manifest_walk_does_not_skip_build_named_member_dirs_below_root() {
+        let root = std::env::temp_dir().join(format!(
+            "titania-policy-walk-nested-{}-{}",
+            std::process::id(),
+            line!()
+        ));
+        drop(std::fs::remove_dir_all(&root));
+        write(&root, "Cargo.toml", "[workspace]\nmembers = [\"crates/target\"]\n");
+        write(&root, "crates/target/Cargo.toml", "[package]\nname = \"target\"\n");
+        write(&root, "crates/a/src/.moon/Cargo.toml", "[package]\nname = \"hidden\"\n");
+        write(&root, "target/debug/Cargo.toml", "[package]\nname = \"skipped\"\n");
+
+        let manifests = collect_manifest_paths(&root).expect("walk succeeds");
+        drop(std::fs::remove_dir_all(&root));
+
+        assert_eq!(
+            manifests,
+            vec![
+                PathBuf::from("Cargo.toml"),
+                PathBuf::from("crates/a/src/.moon/Cargo.toml"),
+                PathBuf::from("crates/target/Cargo.toml"),
+            ]
         );
     }
 }
