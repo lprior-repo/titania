@@ -93,18 +93,15 @@ impl AstEngine {
     }
 
     pub(super) fn detect_unbounded_loop(&self) -> Vec<MatchSite> {
-        let loop_pat = Pattern::new("loop { $$$BODY }", Rust);
-        let while_pat = Pattern::new("while $COND { $$$BODY }", Rust);
-        let loop_sites = self.match_sites_skipping_tests(&loop_pat);
-        let while_sites = self
+        let syntax = self
             .grep
             .root()
-            .find_all(&while_pat)
-            .filter(|node_match| !self.is_in_test_code(node_match.range().start))
-            .filter(|node_match| !is_while_let_match(node_match))
-            .map(|node_match| MatchSite::from_range(node_match.range()))
-            .collect::<Vec<_>>();
-        sorted_sites(loop_sites.into_iter().chain(while_sites).collect())
+            .dfs()
+            .filter(|node| is_unbounded_loop_node(node))
+            .map(|node| MatchSite::from_range(node.range()))
+            .collect();
+        let tokens = self.token_sites(loop_token_hits);
+        sorted_sites(self.outside_tests(merged(syntax, tokens)))
     }
 
     pub(super) fn detect_unbounded_iterator(&self) -> Vec<MatchSite> {
@@ -127,27 +124,72 @@ impl AstEngine {
     }
 
     pub(super) fn detect_print_stdout(&self) -> Vec<MatchSite> {
-        let print = Pattern::new("print!($$$ARGS)", Rust);
-        let println = Pattern::new("println!($$$ARGS)", Rust);
-        self.match_sites_any_skipping_tests([&print, &println])
+        let macros = self.macro_sites(&["print", "println"]);
+        let tokens = self.token_sites(stdout_token_hits);
+        sorted_sites(self.outside_tests(merged(macros, tokens)))
     }
 
     pub(super) fn detect_print_stderr(&self) -> Vec<MatchSite> {
-        let eprint = Pattern::new("eprint!($$$ARGS)", Rust);
-        let eprintln = Pattern::new("eprintln!($$$ARGS)", Rust);
-        self.match_sites_any_skipping_tests([&eprint, &eprintln])
+        let macros = self.macro_sites(&["eprint", "eprintln"]);
+        let tokens = self.token_sites(stderr_token_hits);
+        sorted_sites(self.outside_tests(merged(macros, tokens)))
     }
 
     pub(super) fn detect_wildcard_import(&self) -> Vec<MatchSite> {
-        let pat = Pattern::new("use $PATH::*;", Rust);
-        self.match_sites_skipping_tests(&pat)
+        let statements = self
+            .grep
+            .root()
+            .dfs()
+            .filter(|node| node.kind() == "use_declaration")
+            .filter(|node| use_declaration_is_wildcard(node))
+            .map(|node| MatchSite::from_range(node.range()))
+            .collect();
+        sorted_sites(self.outside_tests(statements))
     }
 
     pub(super) fn detect_unwrap_or(&self) -> Vec<MatchSite> {
         let or = Pattern::new("$VALUE.unwrap_or($DEFAULT)", Rust);
         let or_else = Pattern::new("$VALUE.unwrap_or_else($DEFAULT)", Rust);
         let or_default = Pattern::new("$VALUE.unwrap_or_default()", Rust);
-        self.match_sites_any_skipping_tests([&or, &or_else, &or_default])
+        let method_sites = self.match_sites_any_skipping_tests([&or, &or_else, &or_default]);
+        let calls = self.ufcs_unwrap_sites();
+        let tokens = self.token_sites(unwrap_token_hits);
+        sorted_sites(merged(merged(method_sites, calls), self.outside_tests(tokens)))
+    }
+
+    fn macro_sites(&self, names: &[&str]) -> Vec<MatchSite> {
+        self.grep
+            .root()
+            .dfs()
+            .filter(|node| node.kind() == "macro_invocation")
+            .filter(|node| macro_name(node).is_some_and(|name| names.contains(&name.as_str())))
+            .map(|node| MatchSite::from_range(node.range()))
+            .collect()
+    }
+
+    fn ufcs_unwrap_sites(&self) -> Vec<MatchSite> {
+        self.grep
+            .root()
+            .dfs()
+            .filter(|node| node.kind() == "call_expression")
+            .filter(|node| is_unwrap_call(node))
+            .filter(|node| !self.is_in_test_code(node.range().start))
+            .map(|node| MatchSite::from_range(node.range()))
+            .collect()
+    }
+
+    fn token_sites(&self, hits: TokenHits) -> Vec<MatchSite> {
+        self.grep
+            .root()
+            .dfs()
+            .filter(|node| node.kind() == "token_tree")
+            .flat_map(|tree| hits(&token_tree_items(&tree)))
+            .map(|node| MatchSite::from_range(node.range()))
+            .collect()
+    }
+
+    fn outside_tests(&self, sites: Vec<MatchSite>) -> Vec<MatchSite> {
+        sites.into_iter().filter(|site| !self.is_in_test_code(site.start_byte)).collect()
     }
 
     pub(super) fn detect_result_string(&self) -> Vec<MatchSite> {
@@ -182,27 +224,38 @@ impl AstEngine {
 
     pub(super) fn detect_allow_attr(&self) -> Vec<MatchSite> {
         let pat = Pattern::new("#[allow($$$LINTS)]", Rust);
-        self.match_sites(&pat)
+        let tokens = self.token_sites(allow_outer_hits);
+        sorted_sites(merged(self.match_sites(&pat), tokens))
     }
 
     pub(super) fn detect_expect_attr(&self) -> Vec<MatchSite> {
         let pat = Pattern::new("#[expect($$$LINTS)]", Rust);
-        self.match_sites(&pat)
+        let tokens = self.token_sites(expect_outer_hits);
+        sorted_sites(merged(self.match_sites(&pat), tokens))
     }
 
     pub(super) fn detect_cfg_attr_allow(&self) -> Vec<MatchSite> {
-        let pat = Pattern::new("#[cfg_attr($COND, allow($$$LINTS))]", Rust);
-        self.match_sites(&pat)
+        let items = self
+            .grep
+            .root()
+            .dfs()
+            .filter(|node| node.kind() == "attribute_item")
+            .filter(|node| cfg_attr_grants_allow(node))
+            .map(|node| MatchSite::from_range(node.range()))
+            .collect();
+        sorted_sites(merged(items, self.token_sites(cfg_attr_token_hits)))
     }
 
     pub(super) fn detect_crate_allow(&self) -> Vec<MatchSite> {
         let pat = Pattern::new("#![allow($$$LINTS)]", Rust);
-        self.match_sites(&pat)
+        let tokens = self.token_sites(allow_inner_hits);
+        sorted_sites(merged(self.match_sites(&pat), tokens))
     }
 
     pub(super) fn detect_crate_expect(&self) -> Vec<MatchSite> {
         let pat = Pattern::new("#![expect($$$LINTS)]", Rust);
-        self.match_sites(&pat)
+        let tokens = self.token_sites(expect_inner_hits);
+        sorted_sites(merged(self.match_sites(&pat), tokens))
     }
 
     pub(super) fn detect_inline_suppression(&self) -> Vec<MatchSite> {
@@ -581,13 +634,6 @@ fn many_include_sites(
         .collect()
 }
 
-fn is_while_let_match(node: &Node<'_, StrDoc<Rust>>) -> bool {
-    let text = node.text();
-    let trimmed = text.trim_start();
-    let after_while = trimmed.strip_prefix("while").map_or(trimmed, |rest| rest);
-    after_while.trim_start().starts_with("let")
-}
-
 fn path_non_empty(node: &Node<'_, StrDoc<Rust>>) -> bool {
     !node.text().trim().is_empty()
 }
@@ -766,8 +812,7 @@ fn is_result_with_string_error(node: &Node<'_, StrDoc<Rust>>) -> Option<()> {
     (args.kind() == "type_arguments").then_some(())?;
     let mut arg_children = args.children().filter(Node::is_named);
     let _first_arg = arg_children.next();
-    let second_is_string =
-        arg_children.next().is_some_and(|t| type_path_is_std(&t, STD_STRING_SPELLINGS));
+    let second_is_string = arg_children.next().is_some_and(|t| is_string_error_type(&t));
     let no_more_args = arg_children.next().is_none();
     (head_is_result && second_is_string && no_more_args).then_some(())
 }
@@ -944,9 +989,15 @@ fn is_cfg_test_attribute(node: &Node<'_, StrDoc<Rust>>) -> bool {
         return false;
     };
     let compact: String = args.text().chars().filter(|ch| !ch.is_whitespace()).collect();
+    cfg_requires_test(&compact)
+}
+
+fn cfg_requires_test(compact: &str) -> bool {
     compact == "(test)"
-        || compact.starts_with("(all(test,")
-        || compact.ends_with(",test))") && compact.starts_with("(all(")
+        || compact
+            .strip_prefix("(all(")
+            .and_then(|rest| rest.strip_suffix("))"))
+            .is_some_and(|inner| top_level_use_members(inner).contains(&"test"))
 }
 
 fn decorated_item_range(attr: &Node<'_, StrDoc<Rust>>) -> Option<(usize, usize)> {
@@ -955,6 +1006,219 @@ fn decorated_item_range(attr: &Node<'_, StrDoc<Rust>>) -> Option<(usize, usize)>
             !matches!(sibling.kind().as_ref(), "attribute_item" | "line_comment" | "block_comment")
         })
         .map(|item| (item.range().start, item.range().end))
+}
+
+type TokenNode<'r> = Node<'r, StrDoc<Rust>>;
+
+type TokenHits = for<'r> fn(&[TokenNode<'r>]) -> Vec<TokenNode<'r>>;
+
+const UNWRAP_FNS: &[&str] = &["unwrap_or", "unwrap_or_else", "unwrap_or_default"];
+
+const STD_BOX_STR_SPELLINGS: &[&str] =
+    &["Box<str>", "std::boxed::Box<str>", "alloc::boxed::Box<str>"];
+
+fn merged(mut first: Vec<MatchSite>, second: Vec<MatchSite>) -> Vec<MatchSite> {
+    first.extend(second);
+    first
+}
+
+fn is_unbounded_loop_node(node: &Node<'_, StrDoc<Rust>>) -> bool {
+    match node.kind().as_ref() {
+        "loop_expression" => true,
+        "while_expression" => !node.children().any(|child| child.kind() == "let_condition"),
+        _ => false,
+    }
+}
+
+fn macro_name(invocation: &Node<'_, StrDoc<Rust>>) -> Option<String> {
+    let path = invocation.children().find(Node::is_named)?;
+    path.text().trim().rsplit("::").next().map(|name| name.trim().to_owned())
+}
+
+fn is_unwrap_call(call: &Node<'_, StrDoc<Rust>>) -> bool {
+    call_path_last_segment(call).is_some_and(|name| UNWRAP_FNS.contains(&name.as_str()))
+}
+
+fn call_path_last_segment(call: &Node<'_, StrDoc<Rust>>) -> Option<String> {
+    let callee = call.children().find(|child| is_callee_kind(&child.kind()))?;
+    let peeled = peel_generic_function(&callee);
+    if peeled.kind() != "scoped_identifier" {
+        return None;
+    }
+    scoped_path_segments(&peeled).pop()
+}
+
+fn use_declaration_is_wildcard(statement: &Node<'_, StrDoc<Rust>>) -> bool {
+    use_statement_body(statement)
+        .is_some_and(|body| flattened_use_paths(&body).iter().any(|path| path.ends_with("::*")))
+}
+
+fn cfg_attr_grants_allow(item: &Node<'_, StrDoc<Rust>>) -> bool {
+    let Some(attr) = item.children().find(|child| child.kind() == "attribute") else {
+        return false;
+    };
+    let mut named = attr.children().filter(Node::is_named);
+    let is_cfg_attr = named.next().is_some_and(|head| head.text().trim() == "cfg_attr");
+    is_cfg_attr && named.next().is_some_and(|args| args_grant_allow(&token_tree_items(&args)))
+}
+
+fn args_grant_allow(items: &[TokenNode<'_>]) -> bool {
+    items.windows(2).any(|pair| {
+        matches!(pair, [name, body] if text_is(name, "allow") && body.kind() == "token_tree")
+    })
+}
+
+fn token_tree_items<'r>(tree: &TokenNode<'r>) -> Vec<TokenNode<'r>> {
+    tree.children()
+        .filter(|child| !matches!(child.kind().as_ref(), "line_comment" | "block_comment"))
+        .collect()
+}
+
+fn text_is(node: &TokenNode<'_>, text: &str) -> bool {
+    node.text().trim() == text
+}
+
+fn loop_token_hits<'r>(items: &[TokenNode<'r>]) -> Vec<TokenNode<'r>> {
+    items
+        .windows(2)
+        .filter_map(|pair| match pair {
+            [keyword, body] if text_is(keyword, "loop") && body.kind() == "token_tree" => {
+                Some(keyword.clone())
+            }
+            [keyword, condition] if text_is(keyword, "while") && !text_is(condition, "let") => {
+                Some(keyword.clone())
+            }
+            _ => None,
+        })
+        .collect()
+}
+
+fn unwrap_token_hits<'r>(items: &[TokenNode<'r>]) -> Vec<TokenNode<'r>> {
+    items
+        .windows(2)
+        .filter_map(|pair| match pair {
+            [scope, name]
+                if (text_is(scope, ".") || text_is(scope, "::"))
+                    && UNWRAP_FNS.contains(&name.text().trim()) =>
+            {
+                Some(name.clone())
+            }
+            _ => None,
+        })
+        .collect()
+}
+
+fn stdout_token_hits<'r>(items: &[TokenNode<'r>]) -> Vec<TokenNode<'r>> {
+    macro_bang_hits(items, &["print", "println"])
+}
+
+fn stderr_token_hits<'r>(items: &[TokenNode<'r>]) -> Vec<TokenNode<'r>> {
+    macro_bang_hits(items, &["eprint", "eprintln"])
+}
+
+fn macro_bang_hits<'r>(items: &[TokenNode<'r>], names: &[&str]) -> Vec<TokenNode<'r>> {
+    items
+        .windows(2)
+        .filter_map(|pair| match pair {
+            [name, bang]
+                if names.iter().any(|candidate| text_is(name, candidate)) && text_is(bang, "!") =>
+            {
+                Some(name.clone())
+            }
+            _ => None,
+        })
+        .collect()
+}
+
+fn allow_outer_hits<'r>(items: &[TokenNode<'r>]) -> Vec<TokenNode<'r>> {
+    outer_attr_hits(items, "allow")
+}
+
+fn expect_outer_hits<'r>(items: &[TokenNode<'r>]) -> Vec<TokenNode<'r>> {
+    outer_attr_hits(items, "expect")
+}
+
+fn allow_inner_hits<'r>(items: &[TokenNode<'r>]) -> Vec<TokenNode<'r>> {
+    inner_attr_hits(items, "allow")
+}
+
+fn expect_inner_hits<'r>(items: &[TokenNode<'r>]) -> Vec<TokenNode<'r>> {
+    inner_attr_hits(items, "expect")
+}
+
+fn outer_attr_hits<'r>(items: &[TokenNode<'r>], lint: &str) -> Vec<TokenNode<'r>> {
+    items
+        .windows(2)
+        .filter_map(|pair| match pair {
+            [hash, attr] if text_is(hash, "#") && attr_names_lint(attr, lint) => Some(hash.clone()),
+            _ => None,
+        })
+        .collect()
+}
+
+fn inner_attr_hits<'r>(items: &[TokenNode<'r>], lint: &str) -> Vec<TokenNode<'r>> {
+    items
+        .windows(3)
+        .filter_map(|triple| match triple {
+            [hash, bang, attr]
+                if text_is(hash, "#") && text_is(bang, "!") && attr_names_lint(attr, lint) =>
+            {
+                Some(hash.clone())
+            }
+            _ => None,
+        })
+        .collect()
+}
+
+fn cfg_attr_token_hits<'r>(items: &[TokenNode<'r>]) -> Vec<TokenNode<'r>> {
+    items
+        .windows(2)
+        .filter_map(|pair| match pair {
+            [hash, attr] if text_is(hash, "#") && attr_is_cfg_attr_allow(attr) => {
+                Some(hash.clone())
+            }
+            _ => None,
+        })
+        .collect()
+}
+
+fn attr_is_cfg_attr_allow(attr: &TokenNode<'_>) -> bool {
+    if attr.kind() != "token_tree" {
+        return false;
+    }
+    let compact: String = attr.text().chars().filter(|ch| !ch.is_whitespace()).collect();
+    compact
+        .strip_prefix("[cfg_attr(")
+        .is_some_and(|args| args.contains("(allow(") || args.contains(",allow("))
+}
+
+fn attr_names_lint(attr: &TokenNode<'_>, lint: &str) -> bool {
+    if attr.kind() != "token_tree" {
+        return false;
+    }
+    let compact: String = attr.text().chars().filter(|ch| !ch.is_whitespace()).collect();
+    compact
+        .strip_prefix('[')
+        .and_then(|rest| rest.strip_prefix(lint))
+        .is_some_and(|after| after.starts_with('(') || after.starts_with(']'))
+}
+
+fn is_string_error_type(node: &Node<'_, StrDoc<Rust>>) -> bool {
+    type_path_is_std(node, STD_STRING_SPELLINGS)
+        || type_path_is_std(node, STD_BOX_STR_SPELLINGS)
+        || is_str_reference(node)
+}
+
+fn is_str_reference(node: &Node<'_, StrDoc<Rust>>) -> bool {
+    node.kind() == "reference_type"
+        && node.text().trim().strip_prefix('&').is_some_and(is_str_target)
+}
+
+fn is_str_target(referent: &str) -> bool {
+    let without_lifetime = referent.trim_start().strip_prefix('\'').map_or(referent, |lifetime| {
+        lifetime.split_once(char::is_whitespace).map_or("", |(_, rest)| rest)
+    });
+    without_lifetime.trim() == "str"
 }
 
 #[cfg(test)]
