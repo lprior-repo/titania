@@ -1,14 +1,18 @@
-use std::{collections::HashSet, ops::ControlFlow};
+use std::collections::BTreeSet;
 
 use rustc_errors::DiagDecorator;
 use rustc_hir::{
-    Expr as HirExpr, ExprKind as HirExprKind, FieldDef, FnDecl, Item, ItemKind, LetStmt, PatKind,
-    Stmt, StmtKind, def::DefKind, intravisit::FnKind,
+    Expr as HirExpr, ExprKind as HirExprKind, FieldDef, FnDecl, HirId, Item, ItemKind, LetStmt,
+    LocalSource, Pat, PatKind, Stmt, StmtKind,
+    def::{DefKind, Res},
+    intravisit::FnKind,
 };
 use rustc_lint::{LateContext, LateLintPass, LintContext, LintStore};
-use rustc_middle::ty::{self, Ty, TyKind};
+use rustc_middle::ty::{self, GenericArg, Ty, TyKind, TypeckResults};
 use rustc_session::{declare_lint, impl_lint_pass};
-use rustc_span::{Span, def_id::LocalDefId, sym};
+use rustc_span::{Span, def_id::LocalDefId};
+
+use crate::test_scope::in_test_module;
 
 declare_lint! {
     pub OWNERSHIP_ARC_MUTEX,
@@ -54,7 +58,6 @@ declare_lint! {
 
 #[derive(Default)]
 struct OwnershipSurface {
-    test_module_depth: usize,
     loop_depth: usize,
 }
 
@@ -83,18 +86,11 @@ pub(crate) fn register(lint_store: &mut LintStore) {
 
 impl<'tcx> LateLintPass<'tcx> for OwnershipSurface {
     fn check_item(&mut self, cx: &LateContext<'tcx>, item: &'tcx Item<'tcx>) {
-        self.test_module_depth =
-            self.test_module_depth.saturating_add(usize::from(is_cfg_test_mod(cx, item)));
-    }
-
-    fn check_item_post(&mut self, cx: &LateContext<'tcx>, item: &'tcx Item<'tcx>) {
-        self.test_module_depth =
-            self.test_module_depth.saturating_sub(usize::from(is_cfg_test_mod(cx, item)));
+        check_static_or_const(cx, item);
     }
 
     fn check_field_def(&mut self, cx: &LateContext<'tcx>, field: &'tcx FieldDef<'tcx>) {
-        let _emitted =
-            outside_test_module(self.test_module_depth).then(|| check_field_type(cx, field));
+        check_declared_type(cx, field.def_id, field.hir_id, field.span);
     }
 
     fn check_fn(
@@ -106,21 +102,17 @@ impl<'tcx> LateLintPass<'tcx> for OwnershipSurface {
         span: Span,
         def_id: LocalDefId,
     ) {
-        let _emitted = outside_test_module(self.test_module_depth)
-            .then(|| check_fn_signature_types(cx, def_id, span));
+        check_fn_signature_types(cx, def_id, span);
     }
 
     fn check_stmt(&mut self, cx: &LateContext<'tcx>, stmt: &'tcx Stmt<'tcx>) {
-        let _emitted =
-            outside_test_module(self.test_module_depth).then(|| check_stmt_ownership(cx, stmt));
+        check_stmt_ownership(cx, stmt);
     }
 
     fn check_expr(&mut self, cx: &LateContext<'tcx>, expr: &'tcx HirExpr<'tcx>) {
         self.loop_depth =
             self.loop_depth.saturating_add(usize::from(matches!(expr.kind, HirExprKind::Loop(..))));
-        let depth = self.loop_depth;
-        let _emitted = outside_test_module(self.test_module_depth)
-            .then(|| check_expr_ownership(cx, expr, depth));
+        check_expr_ownership(cx, expr, self.loop_depth);
     }
 
     fn check_expr_post(&mut self, _cx: &LateContext<'tcx>, expr: &'tcx HirExpr<'tcx>) {
@@ -129,35 +121,38 @@ impl<'tcx> LateLintPass<'tcx> for OwnershipSurface {
     }
 }
 
-const fn outside_test_module(depth: usize) -> bool {
-    depth == 0
+fn check_static_or_const(cx: &LateContext<'_>, item: &Item<'_>) {
+    if matches!(item.kind, ItemKind::Static(..) | ItemKind::Const(..)) {
+        check_declared_type(cx, item.owner_id.def_id, item.hir_id(), item.span);
+    }
 }
 
-fn check_field_type<'tcx>(cx: &LateContext<'tcx>, field: &'tcx FieldDef<'tcx>) {
-    let ty = cx.tcx.type_of(field.def_id).instantiate_identity().skip_normalization();
-    check_disallowed_type(cx, ty, field.span);
-}
-
-fn check_stmt_ownership<'tcx>(cx: &LateContext<'tcx>, stmt: &'tcx Stmt<'tcx>) {
-    if let StmtKind::Let(local) = stmt.kind {
+fn check_stmt_ownership(cx: &LateContext<'_>, stmt: &Stmt<'_>) {
+    if let StmtKind::Let(local) = stmt.kind
+        && !in_test_module(cx, stmt.hir_id)
+    {
         check_let_stmt(cx, local);
     }
 }
 
-fn is_cfg_test_mod(cx: &LateContext<'_>, item: &Item<'_>) -> bool {
-    if !matches!(item.kind, ItemKind::Mod(..)) {
-        return false;
+fn check_expr_ownership<'tcx>(cx: &LateContext<'tcx>, expr: &HirExpr<'tcx>, loop_depth: usize) {
+    if let Some(call) = clone_call(cx, expr)
+        && !in_test_module(cx, expr.hir_id)
+    {
+        check_clone(cx, &call, loop_depth);
     }
-    cx.tcx.hir_attrs(item.hir_id()).iter().any(is_cfg_test_hir_attr)
 }
 
-fn is_cfg_test_hir_attr(attr: &rustc_hir::Attribute) -> bool {
-    attr.has_name(sym::cfg)
-        && attr.meta_item_list().into_iter().flatten().any(|inner| inner.has_name(sym::test))
+fn check_declared_type(cx: &LateContext<'_>, def_id: LocalDefId, hir_id: HirId, span: Span) {
+    if !in_test_module(cx, hir_id) {
+        let ty = cx.tcx.type_of(def_id).instantiate_identity().skip_normalization();
+        check_disallowed_type(cx, ty, span);
+    }
 }
 
 fn check_fn_signature_types(cx: &LateContext<'_>, def_id: LocalDefId, span: Span) {
-    if !matches!(cx.tcx.def_kind(def_id), DefKind::Fn | DefKind::AssocFn) {
+    let is_named_fn = matches!(cx.tcx.def_kind(def_id), DefKind::Fn | DefKind::AssocFn);
+    if !is_named_fn || in_test_module(cx, cx.tcx.local_def_id_to_hir_id(def_id)) {
         return;
     }
     let sig = cx.tcx.fn_sig(def_id).instantiate_identity().skip_binder();
@@ -174,138 +169,129 @@ fn check_let_stmt(cx: &LateContext<'_>, local: &LetStmt<'_>) {
     let Some(typeck) = cx.maybe_typeck_results() else {
         return;
     };
-    let init_ty = typeck.expr_ty(init);
-    check_disallowed_type(cx, init_ty, local.span);
-    if matches!(local.pat.kind, PatKind::Wild) && is_core_result(cx, init_ty) {
+    check_disallowed_type(cx, typeck.expr_ty(init), local.span);
+    if !matches!(local.source, LocalSource::AsyncFn) && discards_result(cx, typeck, local.pat) {
         emit_silent_result_drop(cx, local.span);
     }
 }
 
-fn check_expr_ownership(cx: &LateContext<'_>, expr: &HirExpr<'_>, loop_depth: usize) {
-    let HirExprKind::MethodCall(seg, receiver, _, _) = &expr.kind else {
-        return;
-    };
-    let name = seg.ident.name.as_str();
-    if !matches!(name, "clone" | "to_owned") {
-        return;
+fn discards_result<'tcx>(
+    cx: &LateContext<'tcx>,
+    typeck: &TypeckResults<'tcx>,
+    pat: &Pat<'_>,
+) -> bool {
+    let mut found = false;
+    pat.walk(|part| {
+        found = found || (ignores_value(cx, part) && is_core_result(cx, typeck.pat_ty(part)));
+        matches!(part.kind, PatKind::Tuple(..))
+    });
+    found
+}
+
+fn ignores_value(cx: &LateContext<'_>, pat: &Pat<'_>) -> bool {
+    match pat.kind {
+        PatKind::Wild => true,
+        PatKind::Binding(_, _, ident, _) => {
+            ident.as_str().starts_with('_') && !in_drop_impl(cx, pat.hir_id)
+        }
+        _ => false,
     }
+}
+
+fn in_drop_impl(cx: &LateContext<'_>, hir_id: HirId) -> bool {
+    cx.tcx
+        .trait_item_of(cx.tcx.hir_enclosing_body_owner(hir_id))
+        .and_then(|method| cx.tcx.trait_of_assoc(method))
+        .is_some_and(|parent| cx.tcx.lang_items().drop_trait() == Some(parent))
+}
+
+struct CloneCall<'tcx> {
+    receiver: &'tcx HirExpr<'tcx>,
+    span: Span,
+    is_clone: bool,
+}
+
+fn clone_call<'tcx>(cx: &LateContext<'tcx>, expr: &HirExpr<'tcx>) -> Option<CloneCall<'tcx>> {
+    match expr.kind {
+        HirExprKind::MethodCall(segment, receiver, _, _) => {
+            let name = segment.ident.name.as_str();
+            matches!(name, "clone" | "to_owned").then(|| CloneCall {
+                receiver,
+                span: segment.ident.span,
+                is_clone: name == "clone",
+            })
+        }
+        HirExprKind::Call(func, [receiver]) if !expr.span.in_derive_expansion() => {
+            let is_clone = path_clones(cx, func)?;
+            Some(CloneCall { receiver, span: func.span, is_clone })
+        }
+        _ => None,
+    }
+}
+
+fn path_clones(cx: &LateContext<'_>, func: &HirExpr<'_>) -> Option<bool> {
+    let HirExprKind::Path(qpath) = &func.kind else {
+        return None;
+    };
+    let Res::Def(DefKind::AssocFn, def_id) = cx.qpath_res(qpath, func.hir_id) else {
+        return None;
+    };
+    match cx.tcx.def_path_str(def_id).as_str() {
+        "std::clone::Clone::clone" | "core::clone::Clone::clone" => Some(true),
+        "std::borrow::ToOwned::to_owned" | "alloc::borrow::ToOwned::to_owned" => Some(false),
+        _ => None,
+    }
+}
+
+fn check_clone(cx: &LateContext<'_>, call: &CloneCall<'_>, loop_depth: usize) {
     let Some(typeck) = cx.maybe_typeck_results() else {
         return;
     };
-    let recv_ty = typeck.expr_ty(receiver).peel_refs();
-    if name == "clone" && cx.tcx.type_is_copy_modulo_regions(cx.typing_env(), recv_ty) {
-        emit_clone_on_copy(cx, seg.ident.span);
-        return;
-    }
-    if loop_depth > 0 {
-        emit_clone_in_loop(cx, seg.ident.span);
+    let cloned = typeck.expr_ty(call.receiver).peel_refs();
+    if call.is_clone && cx.tcx.type_is_copy_modulo_regions(cx.typing_env(), cloned) {
+        emit_clone_on_copy(cx, call.span);
+    } else if loop_depth > 0 {
+        emit_clone_in_loop(cx, call.span);
     }
 }
 
 const MAX_TYPE_WALK_NODES: usize = 4096;
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 enum DisallowedTypeHit {
     ArcMutex,
     RcRefCell,
     BoxDynError,
 }
 
-enum TypeVisit<'tcx> {
-    Hit(DisallowedTypeHit),
-    Descend(Vec<Ty<'tcx>>),
-}
-
-enum TypeWalkOutcome {
-    Complete(Vec<DisallowedTypeHit>),
-    Exhausted(Vec<DisallowedTypeHit>),
-}
-
-struct TypeWalk<'tcx> {
-    pending: Vec<Ty<'tcx>>,
-    visited: HashSet<Ty<'tcx>>,
-    hits: Vec<DisallowedTypeHit>,
-}
-
-impl<'tcx> TypeWalk<'tcx> {
-    fn start(ty: Ty<'tcx>) -> Self {
-        Self { pending: vec![ty], visited: HashSet::new(), hits: Vec::new() }
-    }
-
-    fn has_unvisited_work(&self) -> bool {
-        self.pending.iter().any(|ty| !self.visited.contains(ty))
-    }
-}
-
-fn finish_type_walk(walk: TypeWalk<'_>) -> TypeWalkOutcome {
-    if walk.has_unvisited_work() {
-        return TypeWalkOutcome::Exhausted(walk.hits);
-    }
-    TypeWalkOutcome::Complete(walk.hits)
-}
-
 fn check_disallowed_type<'tcx>(cx: &LateContext<'tcx>, ty: Ty<'tcx>, span: Span) {
-    match disallowed_type_hits(cx, ty) {
-        TypeWalkOutcome::Complete(hits) => emit_disallowed_types(cx, hits, span),
-        TypeWalkOutcome::Exhausted(hits) => {
-            emit_disallowed_types(cx, hits, span);
-            emit_type_too_large(cx, span);
-        }
-    }
-}
-
-fn emit_disallowed_types(cx: &LateContext<'_>, hits: Vec<DisallowedTypeHit>, span: Span) {
+    let nodes = ty
+        .walk()
+        .filter_map(GenericArg::as_type)
+        .take(MAX_TYPE_WALK_NODES.saturating_add(1))
+        .collect::<Vec<_>>();
+    let hits = nodes.iter().filter_map(|node| disallowed_type(cx, *node)).collect::<BTreeSet<_>>();
     for hit in hits {
         emit_disallowed_type(cx, hit, span);
     }
-}
-
-fn disallowed_type_hits<'tcx>(cx: &LateContext<'tcx>, ty: Ty<'tcx>) -> TypeWalkOutcome {
-    let walk = (0..MAX_TYPE_WALK_NODES)
-        .try_fold(TypeWalk::start(ty), |state, _| walk_type_step(cx, state));
-    match walk {
-        ControlFlow::Break(hits) => TypeWalkOutcome::Complete(hits),
-        ControlFlow::Continue(state) => finish_type_walk(state),
+    if nodes.len() > MAX_TYPE_WALK_NODES {
+        emit_type_too_large(cx, span);
     }
 }
 
-fn walk_type_step<'tcx>(
-    cx: &LateContext<'tcx>,
-    mut walk: TypeWalk<'tcx>,
-) -> ControlFlow<Vec<DisallowedTypeHit>, TypeWalk<'tcx>> {
-    let Some(current) = walk.pending.pop() else {
-        return ControlFlow::Break(walk.hits);
-    };
-    if !walk.visited.insert(current) {
-        return ControlFlow::Continue(walk);
-    }
-    match visit_type(cx, current) {
-        TypeVisit::Hit(hit) => walk.hits.push(hit),
-        TypeVisit::Descend(children) => {
-            let visited = &walk.visited;
-            walk.pending
-                .extend(children.into_iter().rev().filter(|child| !visited.contains(child)));
-        }
-    }
-    ControlFlow::Continue(walk)
-}
-
-fn visit_type<'tcx>(cx: &LateContext<'tcx>, ty: Ty<'tcx>) -> TypeVisit<'tcx> {
-    let peeled = ty.peel_refs();
-    let TyKind::Adt(adt, args) = peeled.kind() else {
-        return TypeVisit::Descend(Vec::new());
+fn disallowed_type<'tcx>(cx: &LateContext<'tcx>, ty: Ty<'tcx>) -> Option<DisallowedTypeHit> {
+    let TyKind::Adt(adt, args) = ty.kind() else {
+        return None;
     };
     let path = cx.tcx.def_path_str(adt.did());
     if is_arc_path(&path) && first_type_arg_matches(cx, args, is_mutex_or_rwlock_path) {
-        return TypeVisit::Hit(DisallowedTypeHit::ArcMutex);
+        return Some(DisallowedTypeHit::ArcMutex);
     }
     if is_rc_path(&path) && first_type_arg_matches(cx, args, is_refcell_or_cell_path) {
-        return TypeVisit::Hit(DisallowedTypeHit::RcRefCell);
+        return Some(DisallowedTypeHit::RcRefCell);
     }
-    if is_box_path(&path) && first_type_arg_is_dyn_error(cx, args) {
-        return TypeVisit::Hit(DisallowedTypeHit::BoxDynError);
-    }
-    TypeVisit::Descend(args.types().collect())
+    (is_box_path(&path) && first_type_arg_is_dyn_error(cx, args))
+        .then_some(DisallowedTypeHit::BoxDynError)
 }
 
 fn emit_disallowed_type(cx: &LateContext<'_>, hit: DisallowedTypeHit, span: Span) {

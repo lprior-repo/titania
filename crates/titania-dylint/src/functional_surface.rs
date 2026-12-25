@@ -1,7 +1,4 @@
-use rustc_ast::{
-    Expr as AstExpr, ExprKind as AstExprKind, Item as AstItem, ItemKind as AstItemKind,
-    MetaItemInner,
-};
+use rustc_ast::{Expr as AstExpr, ExprKind as AstExprKind, Item as AstItem};
 use rustc_errors::DiagDecorator;
 use rustc_hir::{
     Expr as HirExpr, ExprKind as HirExprKind, QPath,
@@ -10,7 +7,9 @@ use rustc_hir::{
 use rustc_lint::{EarlyContext, EarlyLintPass, LateContext, LateLintPass, LintContext, LintStore};
 use rustc_middle::ty::{self, TyKind};
 use rustc_session::{declare_lint, impl_lint_pass};
-use rustc_span::{Span, def_id::DefId, sym};
+use rustc_span::{Span, def_id::DefId};
+
+use crate::test_scope::{in_test_module, is_cfg_test_module};
 
 declare_lint! {
     pub FUNC_UNWRAP_USED,
@@ -81,23 +80,25 @@ impl EarlyLintPass for FunctionalSurface {
 
 impl<'tcx> LateLintPass<'tcx> for FunctionalSurface {
     fn check_expr(&mut self, cx: &LateContext<'tcx>, expr: &'tcx HirExpr<'tcx>) {
-        match &expr.kind {
-            HirExprKind::MethodCall(..) => emit_all_method_policies(cx, expr),
-            HirExprKind::Call(func, _) => emit_all_call_policies(cx, expr, func),
-            HirExprKind::Path(qpath) => emit_path_value_policy(cx, expr, qpath),
-            _ => (),
-        }
+        emit_call_policies(cx, expr);
     }
 }
 
-fn emit_all_method_policies(cx: &LateContext<'_>, expr: &HirExpr<'_>) {
-    emit_method_policy(cx, expr);
-    emit_iterator_method_policy(cx, expr);
-}
-
-fn emit_all_call_policies(cx: &LateContext<'_>, expr: &HirExpr<'_>, func: &HirExpr<'_>) {
-    emit_path_call_policy(cx, expr, func);
-    emit_iterator_call_policy(cx, expr, func);
+fn emit_call_policies(cx: &LateContext<'_>, expr: &HirExpr<'_>) {
+    match &expr.kind {
+        HirExprKind::MethodCall(..) | HirExprKind::Call(..) | HirExprKind::Path(_)
+            if in_test_module(cx, expr.hir_id) => {}
+        HirExprKind::MethodCall(..) => {
+            emit_method_policy(cx, expr);
+            emit_iterator_method_policy(cx, expr);
+        }
+        HirExprKind::Call(func, _) => emit_path_call_policy(cx, expr, func),
+        HirExprKind::Path(qpath) => {
+            emit_path_value_policy(cx, expr, qpath);
+            emit_iterator_path_policy(cx, expr, qpath);
+        }
+        _ => (),
+    }
 }
 
 pub(crate) fn register(lint_store: &mut LintStore) {
@@ -328,6 +329,9 @@ fn emit_bounded_policy(cx: &EarlyContext<'_>, expr: &AstExpr) {
     match &expr.kind {
         AstExprKind::While(condition, _, _) => emit_condition_loop(cx, expr.span, condition),
         AstExprKind::Loop(_, _, _) => emit_unbounded_loop(cx, expr.span),
+        AstExprKind::ForLoop { iter, .. } if is_open_range(iter) => {
+            emit_unbounded_loop(cx, expr.span);
+        }
         _ => (),
     }
 }
@@ -343,28 +347,12 @@ const fn is_let_condition(condition: &AstExpr) -> bool {
     matches!(condition.kind, AstExprKind::Let(..))
 }
 
+fn is_open_range(iter: &AstExpr) -> bool {
+    matches!(iter.peel_parens().kind, AstExprKind::Range(_, None, _))
+}
+
 const fn outside_test_module(test_module_depth: usize) -> bool {
     test_module_depth == 0
-}
-
-fn is_cfg_test_module(item: &AstItem) -> bool {
-    matches!(item.kind, AstItemKind::Mod(_, _, _)) && item.attrs.iter().any(is_cfg_test_attr)
-}
-
-fn is_cfg_test_attr(attr: &rustc_ast::Attribute) -> bool {
-    attr.has_name(sym::cfg) && attr.meta_item_list().into_iter().flatten().any(matches_cfg_test)
-}
-
-fn matches_cfg_test(inner: MetaItemInner) -> bool {
-    match inner {
-        MetaItemInner::MetaItem(meta) => meta
-            .path
-            .segments
-            .iter()
-            .next_back()
-            .is_some_and(|segment| segment.ident.name == sym::test),
-        MetaItemInner::Lit(_) => false,
-    }
 }
 
 #[derive(Clone, Copy)]
@@ -378,8 +366,8 @@ enum MethodPolicy {
 
 fn method_policy(name: &str) -> MethodPolicy {
     match name {
-        "unwrap" => MethodPolicy::Unwrap,
-        "expect" => MethodPolicy::Expect,
+        "unwrap" | "unwrap_err" => MethodPolicy::Unwrap,
+        "expect" | "expect_err" => MethodPolicy::Expect,
         "unwrap_or" | "unwrap_or_else" | "unwrap_or_default" => MethodPolicy::UnwrapOr,
         "ok" => MethodPolicy::Ok,
         _ => MethodPolicy::None,
@@ -465,49 +453,31 @@ fn emit_unbounded_iterator(cx: &LateContext<'_>, span: Span) {
 }
 
 fn emit_iterator_method_policy(cx: &LateContext<'_>, expr: &HirExpr<'_>) {
-    let HirExprKind::MethodCall(segment, _, args, _) = &expr.kind else {
+    let HirExprKind::MethodCall(segment, ..) = &expr.kind else {
         return;
     };
-    if segment.ident.name.as_str() != "cycle" || !args.is_empty() {
-        return;
+    let method =
+        cx.maybe_typeck_results().and_then(|typeck| typeck.type_dependent_def_id(expr.hir_id));
+    if method.is_some_and(|def_id| is_unbounded_iterator_source(cx, def_id)) {
+        emit_unbounded_iterator(cx, actionable_span(segment.ident.span));
     }
-    emit_unbounded_iterator(cx, actionable_span(segment.ident.span));
 }
 
-fn emit_iterator_call_policy(cx: &LateContext<'_>, expr: &HirExpr<'_>, func: &HirExpr<'_>) {
-    let HirExprKind::Path(qpath) = &func.kind else {
+fn emit_iterator_path_policy(cx: &LateContext<'_>, expr: &HirExpr<'_>, qpath: &QPath<'_>) {
+    let Res::Def(DefKind::Fn | DefKind::AssocFn, def_id) = cx.qpath_res(qpath, expr.hir_id) else {
         return;
     };
-    let Res::Def(DefKind::Fn, def_id) = cx.qpath_res(qpath, func.hir_id) else {
-        return;
-    };
-    if !is_unbounded_iterator_name(cx.tcx.item_name(def_id).as_str()) {
-        return;
+    if is_unbounded_iterator_source(cx, def_id) {
+        emit_unbounded_iterator(cx, actionable_span(expr.span));
     }
-    if !is_core_iter_fn(cx, func) {
-        return;
-    }
-    emit_unbounded_iterator(cx, actionable_span(expr.span));
 }
 
-fn is_unbounded_iterator_name(name: &str) -> bool {
-    matches!(name, "repeat" | "repeat_with" | "successors" | "from_fn")
-}
-
-fn is_core_iter_fn(cx: &LateContext<'_>, func: &HirExpr<'_>) -> bool {
-    let HirExprKind::Path(qpath) = &func.kind else {
-        return false;
-    };
-    let Res::Def(DefKind::Fn, def_id) = cx.qpath_res(qpath, func.hir_id) else {
-        return false;
-    };
-    if def_id.is_local() {
-        return false;
-    }
-    if !is_core_or_std_crate(cx, def_id) {
-        return false;
-    }
-    cx.tcx.def_path_str(def_id).contains("iter::")
+fn is_unbounded_iterator_source(cx: &LateContext<'_>, def_id: DefId) -> bool {
+    matches!(
+        cx.tcx.item_name(def_id).as_str(),
+        "cycle" | "repeat" | "repeat_with" | "successors" | "from_fn"
+    ) && is_core_or_std_crate(cx, def_id)
+        && cx.tcx.def_path_str(def_id).contains("iter::")
 }
 
 fn is_core_or_std_crate(cx: &LateContext<'_>, def_id: DefId) -> bool {

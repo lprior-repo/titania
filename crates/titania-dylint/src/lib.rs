@@ -12,10 +12,14 @@ extern crate rustc_span;
 pub mod functional_surface;
 pub mod ownership_surface;
 pub mod panic_surface;
+pub mod test_scope;
 
-use rustc_ast::{AttrStyle, Crate, MetaItem, MetaItemInner};
+use rustc_ast::{AttrStyle, MetaItem, MetaItemInner};
 use rustc_errors::DiagDecorator;
-use rustc_hir::{ImplItem, Item, TraitItem, def_id::CrateNum};
+use rustc_hir::{
+    FieldDef, HirId, ImplItem, Item, TraitItem, Variant,
+    def_id::{CrateNum, LocalDefId},
+};
 use rustc_lint::{EarlyContext, EarlyLintPass, LateContext, LateLintPass, LintContext, LintStore};
 use rustc_middle::ty::TyCtxt;
 use rustc_session::{cstore::CrateSource, declare_lint, impl_lint_pass};
@@ -48,7 +52,7 @@ declare_lint! {
 declare_lint! {
     pub BYPASS_REQUIRED_LINT_WEAKENING,
     Forbid,
-    "BYPASS_REQUIRED_LINT_WEAKENING: crate-level allow weakens mandatory Titania lint policy"
+    "BYPASS_REQUIRED_LINT_WEAKENING: attribute weakens mandatory Titania lint policy"
 }
 
 declare_lint! {
@@ -69,39 +73,31 @@ impl_lint_pass!(PubAllow => [BYPASS_PUB_ALLOW, BYPASS_ATTR_CONTEXT]);
 
 impl<'tcx> LateLintPass<'tcx> for PubAllow {
     fn check_item(&mut self, cx: &LateContext<'tcx>, item: &'tcx Item<'tcx>) {
-        let attrs = cx
-            .tcx
-            .local_visibility(item.owner_id.def_id)
-            .is_public()
-            .then(|| cx.tcx.hir_attrs(item.hir_id()));
-        emit_pub_allow_attrs(cx, item.span, attrs.into_iter().flatten());
+        check_public_allow(cx, item.owner_id.def_id, item.hir_id(), item.span);
     }
 
     fn check_impl_item(&mut self, cx: &LateContext<'tcx>, item: &'tcx ImplItem<'tcx>) {
-        let attrs = cx
-            .tcx
-            .local_visibility(item.owner_id.def_id)
-            .is_public()
-            .then(|| cx.tcx.hir_attrs(item.hir_id()));
-        emit_pub_allow_attrs(cx, item.span, attrs.into_iter().flatten());
+        check_public_allow(cx, item.owner_id.def_id, item.hir_id(), item.span);
     }
 
     fn check_trait_item(&mut self, cx: &LateContext<'tcx>, item: &'tcx TraitItem<'tcx>) {
-        let attrs = cx
-            .tcx
-            .local_visibility(item.owner_id.def_id)
-            .is_public()
-            .then(|| cx.tcx.hir_attrs(item.hir_id()));
-        emit_pub_allow_attrs(cx, item.span, attrs.into_iter().flatten());
+        check_public_allow(cx, item.owner_id.def_id, item.hir_id(), item.span);
+    }
+
+    fn check_field_def(&mut self, cx: &LateContext<'tcx>, field: &'tcx FieldDef<'tcx>) {
+        check_public_allow(cx, field.def_id, field.hir_id, field.span);
+    }
+
+    fn check_variant(&mut self, cx: &LateContext<'tcx>, variant: &'tcx Variant<'tcx>) {
+        check_public_allow(cx, variant.def_id, variant.hir_id, variant.span);
     }
 }
 
-fn emit_pub_allow_attrs<'a>(
-    cx: &LateContext<'_>,
-    item_span: Span,
-    attrs: impl IntoIterator<Item = &'a rustc_hir::Attribute>,
-) {
-    attrs.into_iter().filter(|attr| attr.has_name(sym::allow)).for_each(|attr| {
+fn check_public_allow(cx: &LateContext<'_>, def_id: LocalDefId, hir_id: HirId, item_span: Span) {
+    if !cx.tcx.local_visibility(def_id).is_public() {
+        return;
+    }
+    cx.tcx.hir_attrs(hir_id).iter().filter(|attr| attr.has_name(sym::allow)).for_each(|attr| {
         emit_pub_allow_attr(cx, item_span, attr.span());
     });
 }
@@ -111,20 +107,19 @@ struct RequiredLintWeakening;
 impl_lint_pass!(RequiredLintWeakening => [BYPASS_REQUIRED_LINT_WEAKENING]);
 
 impl EarlyLintPass for RequiredLintWeakening {
-    fn check_crate(&mut self, cx: &EarlyContext<'_>, krate: &Crate) {
-        krate
-            .attrs
-            .iter()
-            .filter(|attr| is_inner_weakening_attr(attr))
-            .flat_map(|attr| lint_args(attr).map(move |lint| (attr.span, lint)))
-            .filter(|(_, lint)| is_required_lint(lint))
-            .for_each(|(span, lint)| emit_required_lint_weakening(cx, span, &lint));
+    fn check_attribute(&mut self, cx: &EarlyContext<'_>, attr: &rustc_ast::Attribute) {
+        lint_args(attr)
+            .filter(|lint| is_weakening_attr(attr) && is_required_lint(lint))
+            .for_each(|lint| emit_required_lint_weakening(cx, attr.span, &lint));
     }
 }
 
-fn is_inner_weakening_attr(attr: &rustc_ast::Attribute) -> bool {
-    attr.style == AttrStyle::Inner
-        && (attr.has_name(sym::allow) || attr.has_name(sym::expect) || attr.has_name(sym::warn))
+fn is_weakening_attr(attr: &rustc_ast::Attribute) -> bool {
+    let lowers = attr.has_name(sym::allow) || attr.has_name(sym::warn);
+    match attr.style {
+        AttrStyle::Inner => lowers || attr.has_name(sym::expect),
+        AttrStyle::Outer => lowers && !attr.span.from_expansion(),
+    }
 }
 
 struct InternalEscape;
@@ -262,7 +257,7 @@ fn emit_required_lint_weakening(cx: &EarlyContext<'_>, span: Span, lint: &str) {
         DiagDecorator(|diag| {
             let _decorated = diag
                 .primary_message(format!(
-                    "BYPASS_REQUIRED_LINT_WEAKENING: crate-level allow weakens required lint `{lint}`"
+                    "BYPASS_REQUIRED_LINT_WEAKENING: attribute weakens required lint `{lint}`"
                 ))
                 .help("keep the lint at deny/forbid level or use the audited exceptions ledger");
         }),
