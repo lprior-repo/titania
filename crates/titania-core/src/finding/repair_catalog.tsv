@@ -67,6 +67,7 @@ DENY_UNKNOWN	deny	Reject	RequiresHumanReview	unmapped cargo-deny code	Reports un
 DENY_WILDCARD_DEPENDENCY	deny	Reject	RequiresHumanReview	wildcard dependency version	Rejects dependencies declared with wildcard versions.
 DENY_MALFORMED_OUTPUT	deny	Reject	RequiresHumanReview	malformed cargo-deny JSON output	Reports malformed cargo-deny JSON output lines.
 DENY_INFRA_FAILURE	deny	Reject	RequiresHumanReview	cargo-deny infrastructure failure	Reports cargo-deny infrastructure failures.
+INTEGRITY_TEST_RUN_INCOMPLETE	cargo-test	Reject	RequiresHumanReview	test program stopped before reporting its results	Rejects a test run in which a test program ended without reporting a complete summary.
 FORBIDDEN_001	forbidden-scan	Reject	RequiresHumanReview	panic/unwrap/expect/todo/unimplemented/dbg	Rejects configured forbidden source tokens.
 CLIPPY_UNKNOWN	clippy	Reject	RequiresHumanReview	unknown clippy diagnostic	Fallback for unknown clippy diagnostics.
 COMPILE_SPLIT	source-length	Reject	RequiresHumanReview	legacy compile split layout	Reports missing legacy compile-split source layout when applicable.

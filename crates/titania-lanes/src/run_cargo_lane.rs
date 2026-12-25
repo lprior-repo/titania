@@ -1,5 +1,6 @@
 use super::run_cargo::{
     CargoLane, RunCargoError, args_for_lane, clean_outcome, findings_outcome, process_termination,
+    test_outcome,
 };
 use crate::{LaneExit, discover::discover_target};
 use titania_core::{Lane, LaneFailure, LaneOutcome, TargetProject};
@@ -49,7 +50,8 @@ fn error_message(error: RunCargoError) -> String {
     match error {
         RunCargoError::Usage(message)
         | RunCargoError::ToolVersion(message)
-        | RunCargoError::Policy(message) => message,
+        | RunCargoError::Policy(message)
+        | RunCargoError::Rule(message) => message,
         RunCargoError::Target(error) => format!("target discovery failed: {error}"),
         RunCargoError::Command(error) => format!("cargo execution failed: {error}"),
         RunCargoError::CurrentDir(error) => format!("cannot read current directory: {error}"),
@@ -89,10 +91,13 @@ fn lane_outcome(
     extra_args: &[String],
     output: &crate::CommandOutput,
 ) -> Result<LaneOutcome, RunCargoError> {
-    if output.success() {
-        return clean_outcome(target, lane, extra_args, output);
+    if !output.success() {
+        return Ok(LaneOutcome::Failed { failure: tool_failure(lane, output) });
     }
-    Ok(LaneOutcome::Failed { failure: tool_failure(lane, output) })
+    if lane == CargoLane::Test {
+        return test_outcome(target, lane, extra_args, output);
+    }
+    clean_outcome(target, lane, extra_args, output)
 }
 
 fn tool_failure(lane: CargoLane, output: &crate::CommandOutput) -> LaneFailure {

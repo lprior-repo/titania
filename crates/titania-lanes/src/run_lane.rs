@@ -5,6 +5,7 @@ mod deny_outcome_tests;
 mod policy_run_lane;
 #[path = "run_cargo/mod.rs"]
 mod run_cargo;
+pub use run_cargo::harness;
 #[path = "run_cargo_lane.rs"]
 mod run_cargo_lane;
 #[path = "run_lane_dylint.rs"]
