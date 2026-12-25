@@ -130,6 +130,8 @@ pub enum WorkspacePathError {
     ContainsNull,
     #[error("workspace path must not contain control characters; bad byte {0}")]
     ControlByte(u8),
+    #[error("workspace path must not contain invisible or text-reordering characters; found {0:?}")]
+    DeceptiveChar(char),
     #[error("workspace path must not use a Windows drive prefix ({0})")]
     DriveAbsolute(String),
     #[error("workspace path must not use a UNC path")]
@@ -256,7 +258,9 @@ pub enum OutcomeError {
 }
 #[derive(Debug, Clone, PartialEq, Eq, Error)]
 pub enum ReportError {
-    #[error("reject must have at least one non-empty collection")]
+    #[error(
+        "reject must have at least one non-empty collection of rejecting findings or gate failures"
+    )]
     EmptyReject,
     #[error("pass must have at least one lane outcome")]
     EmptyPerLane,
@@ -266,6 +270,8 @@ pub enum ReportError {
     NonPassLaneOutcome(Lane, String),
     #[error("per_lane does not match canonical scope ordering for {scope:?}: {error}")]
     PerLaneScopeMismatch { scope: GateScope, error: PerLaneScopeError },
+    #[error("pass receipt must list exactly the per_lane lanes, in order and each marked clean")]
+    ReceiptLaneMismatch,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Error)]

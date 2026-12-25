@@ -10,8 +10,23 @@ pub struct WorkspacePath(String);
 
 impl WorkspacePath {
     pub fn new(s: &str) -> Result<Self, WorkspacePathError> {
-        validate_workspace_path(s)?;
-        Ok(Self(s.nfc().collect()))
+        let normalized: String = s.nfc().collect();
+        validate_workspace_path(&normalized)?;
+        Ok(Self(single_spelling(&normalized)))
+    }
+
+    #[must_use]
+    pub fn is_deceptive_char(ch: char) -> bool {
+        ch.is_control()
+            || matches!(
+                ch,
+                '\u{061C}'
+                    | '\u{200B}'
+                    | '\u{200E}'..='\u{200F}'
+                    | '\u{2028}'..='\u{202E}'
+                    | '\u{2060}'..='\u{2069}'
+                    | '\u{FEFF}'
+            )
     }
 
     #[must_use]
@@ -30,6 +45,11 @@ impl WorkspacePath {
     }
 }
 
+fn single_spelling(path: &str) -> String {
+    let segments: Vec<&str> = path.split('/').filter(|part| !matches!(*part, "" | ".")).collect();
+    if segments.is_empty() { String::from(".") } else { segments.join("/") }
+}
+
 fn validate_workspace_path(s: &str) -> Result<(), WorkspacePathError> {
     check_non_empty(s)?;
     check_no_drive_absolute(s)?;
@@ -37,7 +57,7 @@ fn validate_workspace_path(s: &str) -> Result<(), WorkspacePathError> {
     check_no_unc(s)?;
     check_relative(s)?;
     check_no_null(s)?;
-    check_no_control_bytes(s)?;
+    check_no_deceptive_chars(s)?;
     check_no_dotdot(s)?;
     Ok(())
 }
@@ -89,11 +109,12 @@ fn check_no_null(s: &str) -> Result<(), WorkspacePathError> {
     Ok(())
 }
 
-fn check_no_control_bytes(s: &str) -> Result<(), WorkspacePathError> {
-    match s.as_bytes().iter().find(|&&b| b < 0x20) {
-        Some(&b) => Err(WorkspacePathError::ControlByte(b)),
-        None => Ok(()),
-    }
+fn check_no_deceptive_chars(s: &str) -> Result<(), WorkspacePathError> {
+    let Some(found) = s.chars().find(|ch| WorkspacePath::is_deceptive_char(*ch)) else {
+        return Ok(());
+    };
+    Err(u8::try_from(found)
+        .map_or(WorkspacePathError::DeceptiveChar(found), WorkspacePathError::ControlByte))
 }
 
 fn check_no_dotdot(s: &str) -> Result<(), WorkspacePathError> {

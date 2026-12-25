@@ -4,7 +4,7 @@ pub(super) fn check_reject_not_empty(
     code_findings: &[Finding],
     gate_failures: &[LaneFailure],
 ) -> Result<(), ReportError> {
-    (!code_findings.is_empty() || !gate_failures.is_empty())
+    (code_findings.iter().any(Finding::is_reject) || !gate_failures.is_empty())
         .then_some(())
         .ok_or(ReportError::EmptyReject)
 }
@@ -137,4 +137,15 @@ fn validate_reject_entry(
         }
         None | Some(_) => Ok(Some(pos)),
     }
+}
+
+pub(super) fn validate_receipt_lanes(
+    receipt: &super::QualityReceipt,
+    per_lane: &[PerLaneEntry],
+) -> Result<(), ReportError> {
+    let recorded = receipt.lanes().iter().map(|lane| (lane.lane(), lane.clean()));
+    recorded
+        .eq(per_lane.iter().map(|entry| (entry.lane(), true)))
+        .then_some(())
+        .ok_or(ReportError::ReceiptLaneMismatch)
 }
