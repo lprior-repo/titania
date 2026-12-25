@@ -1,15 +1,22 @@
-use crate::{Change, Violation, rule::Rule};
+use crate::{
+    Change, Violation,
+    rule::Rule,
+    source::{is_rust, is_test_path},
+    token_walk::{TEST_FOLDERS, folder_names, is_skipped_folder, resolve},
+};
 use std::collections::{BTreeMap, BTreeSet};
-use toml_edit::{DocumentMut, InlineTable, Item, Table, Value};
+use toml_edit::{DocumentMut, Item, Table, TableLike, Value};
 
 type Leaves = BTreeMap<String, String>;
-type Pending<'a> = Vec<(String, Node<'a>)>;
+type Pending<'a> = Vec<(String, &'a Item)>;
 
-const SWITCHES: &str = "package.autotests package.autobins package.autoexamples package.autobenches lib.test lib.doctest lib.harness lib.bench";
+const SWITCHES: &str = "package.autotests package.autolib package.autobins package.autoexamples package.autobenches lib.test lib.doctest lib.harness lib.bench";
 const TARGET_KINDS: &str = "test bin example bench";
-const DEP_TABLES: &str = "dependencies dev-dependencies build-dependencies";
-const PROTECTED: &str = "package.links cargo-features package.metadata.kani package.metadata.dylint workspace.metadata.dylint workspace.metadata.cargo-kani";
-const BUILD_KEYS: &str = "package.build lib.proc-macro lib.proc_macro lib.crate-type";
+const DEP_TABLES: &str =
+    "dependencies dev-dependencies build-dependencies dev_dependencies build_dependencies";
+const PROTECTED: &str = "project package.workspace package.links cargo-features package.metadata.kani package.metadata.dylint workspace.metadata.dylint workspace.metadata.cargo-kani";
+const BUILD_KEYS: &str =
+    "package.build lib.proc-macro lib.proc_macro lib.crate-type lib.crate_type";
 
 const SWITCH_REASON: &str = "switches off or redirects test discovery, so restore the base value";
 const TARGET_REASON: &str = "switches off a target's tests or harness, so restore the base value";
@@ -17,6 +24,8 @@ const FEATURES_REASON: &str =
     "gates a test behind required-features so it may never run, so remove the gate";
 const PATH_REASON: &str =
     "redirects an existing test target to another file, so restore the base path";
+const TAKEOVER_REASON: &str = "runs another file under a test name Cargo already finds by itself, so name the target after its own file under tests/ or benches/";
+const MISPLACED_REASON: &str = "builds shipped code from a file outside this package's checked sources, so keep it in a .rs file under src";
 const PROFILE_REASON: &str =
     "changes build settings the gate checks code under, so restore the base value";
 const SWAP_REASON: &str = "swaps in other code for a dependency, so restore the base value";
@@ -25,12 +34,6 @@ const LINT_REASON: &str = "changes lint policy, so restore the base value";
 const OUTSIDE_REASON: &str = "points a dependency outside the repository, so use a registry version or a path inside the repo";
 const GIT_REASON: &str = "points a dependency at a git source, so use a registry version";
 const RENAME_REASON: &str = "renames a crate through package, which can impersonate another crate, so depend on the real name";
-
-#[derive(Clone, Copy)]
-enum Node<'a> {
-    Item(&'a Item),
-    Value(&'a Value),
-}
 
 struct Snapshot {
     doc: DocumentMut,
@@ -49,14 +52,67 @@ struct Unparsed;
 #[must_use]
 pub fn review(change: &Change<'_>) -> Vec<Violation> {
     let mut found: Vec<Violation> = build_script_violation(change).into_iter().collect();
-    if file_name(change.path).eq_ignore_ascii_case("cargo.toml") {
+    if is_manifest(change.path) {
         found.extend(manifest_violations(change));
     }
     found
 }
 
+#[must_use]
+pub fn review_tree(changes: &[Change<'_>], unchanged: &[Change<'_>]) -> Vec<Violation> {
+    let all = [changes, unchanged].concat();
+    all.iter()
+        .filter(|change| is_manifest(change.path))
+        .flat_map(|manifest| {
+            [custom_build_edits(manifest, changes), replaced_tests(manifest, &all)].concat()
+        })
+        .collect()
+}
+
+fn custom_build_edits(manifest: &Change<'_>, changes: &[Change<'_>]) -> Vec<Violation> {
+    let scripts = [manifest.before, manifest.after].map(|text| {
+        let leaves = before_snapshot(text).leaves;
+        let script = leaves.get("package.build").and_then(|text| unquote(text))?;
+        resolve(manifest.path, script).map(|parts| parts.join("/"))
+    });
+    changes
+        .iter()
+        .filter(|change| scripts.iter().flatten().any(|script| script == change.path))
+        .filter(|change| change.before != change.after && build_script_violation(change).is_none())
+        .map(|change| build_flag(change.path, change.path))
+        .collect()
+}
+
+fn replaced_tests(manifest: &Change<'_>, files: &[Change<'_>]) -> Vec<Violation> {
+    let before = before_snapshot(manifest.before).leaves;
+    let after = before_snapshot(manifest.after).leaves;
+    let replaces = |key: &String, value: &String| {
+        let folder = match split_entry(key) {
+            Some(("test", "path")) => "tests",
+            Some(("bench", "path")) => "benches",
+            _ => return false,
+        };
+        let resolved = |text: &str| resolve(manifest.path, text).map(|parts| parts.join("/"));
+        let own = unquote(value).and_then(resolved);
+        let name = entry_name(&after, key).map_or("", |name| name);
+        [format!("{folder}/{name}.rs"), format!("{folder}/{name}/main.rs")]
+            .iter()
+            .filter_map(|file| resolved(file))
+            .any(|file| own.as_ref() != Some(&file) && files.iter().any(|has| has.path == file))
+    };
+    after
+        .iter()
+        .filter(|(key, value)| before.get(*key) != Some(*value) && replaces(key, value))
+        .map(|(key, _)| keyed(manifest.path, key, TAKEOVER_REASON))
+        .collect()
+}
+
 fn listed(list: &str, item: &str) -> bool {
     list.split_whitespace().any(|part| part == item)
+}
+
+fn is_manifest(path: &str) -> bool {
+    file_name(path).eq_ignore_ascii_case("cargo.toml")
 }
 
 fn file_name(path: &str) -> &str {
@@ -86,7 +142,11 @@ fn build_flag(path: &str, key: &str) -> Violation {
 
 fn manifest_violations(change: &Change<'_>) -> Vec<Violation> {
     let Some(after_text) = change.after else {
-        return Vec::new();
+        let message = format!(
+            "{} is gone, so its crate and tests leave the gate; restore it or get approval.",
+            change.path
+        );
+        return vec![weaken(change.path, message)];
     };
     let Ok(after) = parse(after_text) else {
         let message =
@@ -106,6 +166,7 @@ fn manifest_violations(change: &Change<'_>) -> Vec<Violation> {
         dependency_violations(&pair),
         build_violations(&pair),
         new_manifest_violations(&pair),
+        nested_workspace(&pair),
     ]
     .concat()
 }
@@ -142,33 +203,34 @@ fn join(prefix: &str, key: &str) -> String {
     if prefix.is_empty() { key.to_owned() } else { format!("{prefix}.{key}") }
 }
 
-fn children<'a>(prefix: &str, table: &'a Table) -> Pending<'a> {
-    table.iter().map(|(key, item)| (join(prefix, key), Node::Item(item))).collect()
+fn children<'a>(prefix: &str, table: &'a dyn TableLike) -> Pending<'a> {
+    table.iter().map(|(key, item)| (join(prefix, key), item)).collect()
 }
 
-fn inline_children<'a>(prefix: &str, table: &'a InlineTable) -> Pending<'a> {
-    table.iter().map(|(key, value)| (join(prefix, key), Node::Value(value))).collect()
-}
-
-fn entry_children<'a>(key: &str, entries: &'a toml_edit::ArrayOfTables) -> Pending<'a> {
-    let named = |(index, table): (usize, &'a Table)| {
-        children(&format!("{key}[{}]", entry_id(table, index)), table)
-    };
-    entries.iter().enumerate().flat_map(named).collect()
-}
-
-fn expand<'a>(key: String, node: Node<'a>, leaves: &mut Leaves) -> Pending<'a> {
-    match node {
-        Node::Item(Item::Table(table)) => children(&key, table),
-        Node::Item(Item::ArrayOfTables(entries)) => entry_children(&key, entries),
-        Node::Item(Item::Value(Value::InlineTable(table)))
-        | Node::Value(Value::InlineTable(table)) => inline_children(&key, table),
-        Node::Item(Item::Value(value)) | Node::Value(value) => {
-            drop(leaves.insert(key, canon_value(value)));
-            Vec::new()
-        }
-        Node::Item(Item::None) => Vec::new(),
+fn entries(item: &Item) -> Vec<&dyn TableLike> {
+    fn table_like(table: &impl TableLike) -> &dyn TableLike {
+        table
     }
+    match item {
+        Item::ArrayOfTables(tables) => tables.iter().map(table_like).collect(),
+        Item::Value(Value::Array(values)) => {
+            values.iter().filter_map(Value::as_inline_table).map(table_like).collect()
+        }
+        _ => Vec::new(),
+    }
+}
+
+fn expand<'a>(key: String, item: &'a Item, leaves: &mut Leaves) -> Pending<'a> {
+    let entries = entries(item);
+    if let Some(value) = item.as_value().filter(|_| entries.is_empty() && !item.is_inline_table()) {
+        drop(leaves.insert(key, canon_value(value)));
+        return Vec::new();
+    }
+    let named = |(index, table): (usize, &&'a dyn TableLike)| {
+        children(&format!("{key}[{}]", entry_id(*table, index)), *table)
+    };
+    let table = item.as_table_like().map_or_else(Vec::new, |table| children(&key, table));
+    entries.iter().enumerate().flat_map(named).chain(table).collect()
 }
 
 fn canon_value(value: &Value) -> String {
@@ -191,16 +253,14 @@ fn canon_scalar(value: &Value) -> String {
     }
 }
 
-fn entry_id(table: &Table, index: usize) -> String {
+fn entry_id(table: &dyn TableLike, index: usize) -> String {
     let name = table.get("name").or_else(|| table.get("path")).and_then(Item::as_str);
     name.map_or_else(|| format!("#{index}"), str::to_owned)
 }
 
 fn entry_ids(snapshot: &Snapshot, kind: &str) -> Vec<String> {
-    let entries = snapshot.doc.as_table().get(kind).and_then(Item::as_array_of_tables);
-    entries.map_or_else(Vec::new, |entries| {
-        entries.iter().enumerate().map(|(index, table)| entry_id(table, index)).collect()
-    })
+    let entries = snapshot.doc.as_table().get(kind).map_or_else(Vec::new, entries);
+    entries.iter().enumerate().map(|(index, table)| entry_id(*table, index)).collect()
 }
 
 fn under(key: &str, root: &str) -> bool {
@@ -247,6 +307,50 @@ fn entry_reason(pair: &Pair<'_>, key: &str) -> Option<&'static str> {
     }
 }
 
+fn path_reason(pair: &Pair<'_>, key: &str) -> Option<&'static str> {
+    let path = pair.after.leaves.get(key).and_then(|text| unquote(text))?;
+    let folder = match split_entry(key) {
+        Some(("test", "path")) => "tests",
+        Some(("bench", "path")) => "benches",
+        Some(("bin", "path")) => {
+            return is_misplaced(pair.path, path, true).then_some(MISPLACED_REASON);
+        }
+        None if key == "lib.path" => {
+            return is_misplaced(pair.path, path, false).then_some(MISPLACED_REASON);
+        }
+        _ => return None,
+    };
+    let name = entry_name(&pair.after.leaves, key).map_or("", |name| name);
+    (!is_own_test_file(folder, name, path)).then_some(TAKEOVER_REASON)
+}
+
+fn entry_name<'a>(leaves: &'a Leaves, path_key: &str) -> Option<&'a str> {
+    let (entry, _) = path_key.rsplit_once('.')?;
+    leaves.get(&format!("{entry}.name")).and_then(|text| unquote(text))
+}
+
+fn is_misplaced(manifest: &str, path: &str, is_bin: bool) -> bool {
+    let inside = resolve("", path).filter(|_| is_rust(path) && !path.starts_with(['/', '\\']));
+    let Some(parts) = inside else { return true };
+    let is_fuzz_bin = is_bin && folder_names(manifest).last() == Some(&"fuzz");
+    let whole = [folder_names(manifest), parts.clone()].concat().join("/");
+    let test_folder =
+        parts.iter().take_while(|part| **part != "src").any(|part| TEST_FOLDERS.contains(part));
+    parts.iter().any(|part| is_skipped_folder(part))
+        || (!is_fuzz_bin && (test_folder || is_test_path(&whole)))
+}
+
+fn is_own_test_file(folder: &str, name: &str, path: &str) -> bool {
+    let Some(parts) = resolve("", path).filter(|_| is_rust(path)) else { return false };
+    let found_as = match parts.as_slice() {
+        [root, file] if *root == folder => file.strip_suffix(".rs"),
+        [root, found, "main.rs"] if *root == folder => Some(*found),
+        [root, _, ..] => return *root == folder,
+        _ => return false,
+    };
+    found_as.is_some_and(|found| found.replace('-', "_") == name.replace('-', "_"))
+}
+
 fn protected_reason(key: &str) -> Option<&'static str> {
     match key {
         key if under(key, "profile") => Some(PROFILE_REASON),
@@ -262,6 +366,7 @@ fn weak_reason(pair: &Pair<'_>, key: &str) -> Option<&'static str> {
     switch
         .or(target)
         .or_else(|| entry_reason(pair, key))
+        .or_else(|| path_reason(pair, key))
         .or_else(|| protected_reason(key))
         .or_else(|| lints.then_some(LINT_REASON))
 }
@@ -333,22 +438,8 @@ fn unquote(text: &str) -> Option<&str> {
     text.strip_prefix('"')?.strip_suffix('"')
 }
 
-fn manifest_depth(manifest: &str) -> usize {
-    let parts = manifest.split(['/', '\\']).filter(|part| !part.is_empty() && *part != ".");
-    parts.count().saturating_sub(1)
-}
-
-fn step(depth: usize, part: &str) -> Option<usize> {
-    match part {
-        "" | "." => Some(depth),
-        ".." => depth.checked_sub(1),
-        _ => Some(depth.saturating_add(1)),
-    }
-}
-
 fn escapes_repo(manifest: &str, dependency: &str) -> bool {
-    let climbs = dependency.split(['/', '\\']).try_fold(manifest_depth(manifest), step).is_none();
-    dependency.starts_with(['/', '\\']) || climbs
+    dependency.starts_with(['/', '\\']) || resolve(manifest, dependency).is_none()
 }
 
 fn dependency_reason(pair: &Pair<'_>, key: &str) -> Option<&'static str> {
@@ -385,7 +476,9 @@ fn build_trigger(pair: &Pair<'_>, key: &str) -> bool {
     let after = pair.after.leaves.get(key);
     match key {
         "package.build" => before != after,
-        "lib.crate-type" => has_proc_macro_type(after) && !has_proc_macro_type(before),
+        "lib.crate-type" | "lib.crate_type" => {
+            has_proc_macro_type(after) && !has_proc_macro_type(before)
+        }
         _ => after.is_some_and(|v| v == "true") && before.is_none_or(|v| v != "true"),
     }
 }
@@ -415,9 +508,16 @@ fn new_manifest_violations(pair: &Pair<'_>) -> Vec<Violation> {
     messages.into_iter().map(|message| weaken(pair.path, message.to_owned())).collect()
 }
 
+fn nested_workspace(pair: &Pair<'_>) -> Vec<Violation> {
+    let has = |snapshot: &Snapshot| snapshot.doc.as_table().contains_key("workspace");
+    let nested = !folder_names(pair.path).is_empty() && has(&pair.after) && !has(&pair.before);
+    let message = "`workspace` in a nested manifest takes this crate out of the checked workspace, so remove it.";
+    nested.then(|| weaken(pair.path, message.to_owned())).into_iter().collect()
+}
+
 #[cfg(test)]
 mod tests {
-    use super::review;
+    use super::{review, review_tree};
     use crate::{Change, Rule, Violation};
 
     fn run(path: &str, before: Option<&str>, after: Option<&str>) -> Vec<Violation> {
@@ -926,7 +1026,182 @@ mod tests {
     }
 
     #[test]
-    fn deleted_manifest_is_left_to_the_test_vanish_rule() {
-        assert_eq!(run("crates/a/Cargo.toml", Some(BASE), None), Vec::new());
+    fn deleted_manifest_is_flagged() {
+        assert_eq!(
+            run("crates/a/Cargo.toml", Some(BASE), None),
+            vec![Violation::new(
+                Rule::ManifestWeakened,
+                "crates/a/Cargo.toml",
+                0,
+                "crates/a/Cargo.toml is gone, so its crate and tests leave the gate; restore it or get approval.",
+            )]
+        );
+    }
+
+    const TAKEOVER: &str = "runs another file under a test name Cargo already finds by itself, so name the target after its own file under tests/ or benches/";
+    const MISPLACED: &str = "builds shipped code from a file outside this package's checked sources, so keep it in a .rs file under src";
+
+    fn added(text: &str) -> Vec<Violation> {
+        run("Cargo.toml", Some(BASE), Some(&format!("{text}\n{BASE}")))
+    }
+
+    #[test]
+    fn new_test_entry_that_takes_over_a_found_target_is_flagged() {
+        for path in ["tests/empty.rs", "tests/empty/main.rs", "src/empty.rs", "tests/smoke.txt"] {
+            for kind in ["test", "bench"] {
+                let path =
+                    if kind == "bench" { path.replace("tests", "benches") } else { path.into() };
+                let entry = format!("{kind} = [{{ name = \"smoke\", path = \"{path}\" }}]");
+                assert_eq!(added(&entry), vec![weak(&format!("{kind}[smoke].path"), TAKEOVER)]);
+            }
+        }
+    }
+
+    #[test]
+    fn new_test_entry_with_its_own_file_is_clean() {
+        for path in ["tests/my_api.rs", "tests/my-api/main.rs", "tests/api/suite.rs"] {
+            let entry = format!("test = [{{ name = \"my-api\", path = \"{path}\" }}]");
+            assert_eq!(added(&entry), Vec::new());
+        }
+    }
+
+    #[test]
+    fn inline_test_entries_get_the_same_checks() {
+        assert_eq!(
+            added("test = [{ name = \"smoke\", harness = false }]"),
+            vec![weak(
+                "test[smoke].harness",
+                "switches off a target's tests or harness, so restore the base value"
+            )]
+        );
+        let before = format!("test = [{{ name = \"smoke\" }}]\n{BASE}");
+        assert_eq!(
+            run("Cargo.toml", Some(&before), Some(BASE)),
+            vec![weak("test[smoke]", "removes a test target, so restore its entry")]
+        );
+    }
+
+    #[test]
+    fn shipped_target_built_from_an_unchecked_file_is_flagged() {
+        for path in [
+            "tests/evil.rs",
+            "src/../examples/evil.rs",
+            "fixtures/evil.rs",
+            "target/evil.rs",
+            ".x/evil.rs",
+            "../other/src/lib.rs",
+            "/tmp/evil.rs",
+            "src/evil.txt",
+        ] {
+            assert_eq!(
+                added(&format!("lib = {{ path = \"{path}\" }}")),
+                vec![weak("lib.path", MISPLACED)]
+            );
+            assert_eq!(
+                added(&format!("bin = [{{ name = \"a\", path = \"{path}\" }}]")),
+                vec![weak("bin[a].path", MISPLACED)]
+            );
+        }
+    }
+
+    #[test]
+    fn ordinary_shipped_targets_are_clean() {
+        for path in ["src/lib.rs", "lib.rs", "src/tests/lib.rs", "src/bin/tool/main.rs"] {
+            assert_eq!(added(&format!("lib = {{ path = \"{path}\" }}")), Vec::new());
+        }
+        let fuzz = "[[bin]]\nname = \"a\"\npath = \"fuzz_targets/a.rs\"\n";
+        assert_eq!(run("fuzz/Cargo.toml", Some(""), Some(fuzz)), Vec::new());
+    }
+
+    #[test]
+    fn library_in_a_crate_folder_the_scanners_skip_is_flagged() {
+        assert_eq!(
+            run("crates/fuzz/Cargo.toml", Some(""), Some("[lib]\npath = \"lib.rs\"\n")),
+            vec![Violation::new(
+                Rule::ManifestWeakened,
+                "crates/fuzz/Cargo.toml",
+                0,
+                format!("`lib.path` {MISPLACED}."),
+            )]
+        );
+    }
+
+    #[test]
+    fn nested_workspace_is_flagged_and_a_root_workspace_is_not() {
+        let crate_text = "[package]\nname = \"b\"\n[lints]\nworkspace = true\n[workspace]\n";
+        let nested = Violation::new(
+            Rule::ManifestWeakened,
+            "crates/b/Cargo.toml",
+            0,
+            "`workspace` in a nested manifest takes this crate out of the checked workspace, so remove it.",
+        );
+        assert_eq!(run("crates/b/Cargo.toml", None, Some(crate_text)), vec![nested.clone()]);
+        assert_eq!(
+            run(
+                "crates/b/Cargo.toml",
+                Some(&crate_text.replace("[workspace]\n", "")),
+                Some(crate_text)
+            ),
+            vec![nested]
+        );
+        assert_eq!(run("crates/b/Cargo.toml", Some(crate_text), Some(crate_text)), Vec::new());
+        assert_eq!(run("Cargo.toml", None, Some(crate_text)), Vec::new());
+    }
+
+    #[test]
+    fn old_spellings_of_cargo_keys_are_checked() {
+        let other = "changes a setting the gate depends on, so restore the base value";
+        assert_eq!(added("project = { name = \"a\" }"), vec![weak("project.name", other)]);
+        assert_eq!(
+            added("dev_dependencies = { evil = { path = \"/tmp/evil\" } }"),
+            vec![weak(
+                "dev_dependencies.evil.path",
+                "points a dependency outside the repository, so use a registry version or a path inside the repo"
+            )]
+        );
+    }
+
+    fn file<'a>(path: &'a str, before: Option<&'a str>, after: Option<&'a str>) -> Change<'a> {
+        Change { path, before, after }
+    }
+
+    #[test]
+    fn edit_of_a_custom_build_script_is_flagged() {
+        let text = Some("[package]\nbuild = \"src/gen.rs\"\n");
+        let manifest = file("crates/a/Cargo.toml", text, text);
+        let script = file("crates/a/src/gen.rs", Some("fn main() {}"), Some("fn main() { x() }"));
+        let other = file("crates/a/src/lib.rs", Some("fn a() {}"), Some("fn b() {}"));
+        assert_eq!(
+            review_tree(&[script, other], &[manifest]),
+            vec![Violation::new(
+                Rule::BuildCode,
+                "crates/a/src/gen.rs",
+                0,
+                "`crates/a/src/gen.rs` runs code during the build that can rewrite what gets checked, so get approval first.",
+            )]
+        );
+        assert_eq!(review_tree(&[other], &[manifest, script]), Vec::new());
+    }
+
+    #[test]
+    fn new_test_entry_with_the_name_of_an_existing_test_file_is_flagged() {
+        let entry = "[[test]]\nname = \"smoke\"\npath = \"tests/other/suite.rs\"\n";
+        let manifest = file("crates/a/Cargo.toml", Some(""), Some(entry));
+        let old = file("crates/a/tests/smoke.rs", Some("a"), Some("a"));
+        let elsewhere = file("crates/b/tests/smoke.rs", Some("a"), Some("a"));
+        assert_eq!(
+            review_tree(&[manifest], &[old]),
+            vec![Violation::new(
+                Rule::ManifestWeakened,
+                "crates/a/Cargo.toml",
+                0,
+                format!("`test[smoke].path` {TAKEOVER}."),
+            )]
+        );
+        assert_eq!(review_tree(&[manifest], &[elsewhere]), Vec::new());
+        assert_eq!(
+            review_tree(&[file(manifest.path, Some(entry), Some(entry))], &[old]),
+            Vec::new()
+        );
     }
 }

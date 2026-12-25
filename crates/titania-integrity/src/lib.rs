@@ -15,6 +15,7 @@ pub mod proofs;
 pub mod protected;
 pub mod rule;
 pub mod source;
+pub mod token_walk;
 
 pub use rule::{Rule, Violation};
 
