@@ -61,16 +61,20 @@ pub fn review(changes: &[Change<'_>]) -> Vec<Violation> {
     for function in &functions {
         index.entry(&function.name).or_default().push(function);
     }
-    let mut examples: BTreeMap<String, Vec<Example>> = BTreeMap::new();
-    for example in collect_examples(changes) {
-        examples.entry(example.function.clone()).or_default().push(example);
-    }
+    let examples = by_function(collect_examples(changes));
     let mut seen = BTreeSet::new();
     examples
         .iter()
         .flat_map(|(name, own)| violations_for(name, own, &index, &known))
         .filter(|found| seen.insert((found.path.clone(), found.line)))
         .collect()
+}
+
+fn by_function(examples: Vec<Example>) -> BTreeMap<String, Vec<Example>> {
+    examples.into_iter().fold(BTreeMap::new(), |mut grouped, example| {
+        grouped.entry(example.function.clone()).or_insert_with(Vec::new).push(example);
+        grouped
+    })
 }
 
 fn violations_for(
@@ -660,9 +664,9 @@ impl<'a> Lits<'a> {
         Self { constants, lets, found: Vec::new() }
     }
 
-    fn walk(&self, walk: impl FnOnce(&mut Self)) -> Vec<String> {
+    fn walk(&self, visit: impl FnOnce(&mut Self)) -> Vec<String> {
         let mut inner = Self::new(self.constants, self.lets);
-        walk(&mut inner);
+        visit(&mut inner);
         inner.found
     }
 
