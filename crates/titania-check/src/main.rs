@@ -378,7 +378,7 @@ fn write_report(
     content: &str,
     status: aggregate::ReportStatus,
 ) -> CliDisposition {
-    if let Err(e) = std::fs::write(path, content) {
+    if let Err(e) = atomic_file::write_output(path, content) {
         return CliDisposition::internal_error(format!(
             "InternalError: cannot write report to {}: {e}",
             path.display()
