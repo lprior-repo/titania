@@ -116,6 +116,15 @@ fn assert_exact_help(args: &[&str]) {
 }
 
 fn run_in(cwd: &Path, args: &[&str]) -> (i32, String, String) {
+    static CLIPPY_FIXTURE: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    let _slot = if args == ["run-lane", "clippy"] {
+        match CLIPPY_FIXTURE.lock() {
+            Ok(guard) => Some(guard),
+            Err(error) => return (-1, String::new(), error.to_string()),
+        }
+    } else {
+        None
+    };
     let mut cmd = Command::new(binary());
     let _ = cmd.current_dir(cwd);
     let _ = cmd.args(args);
@@ -129,8 +138,13 @@ fn run_in(cwd: &Path, args: &[&str]) -> (i32, String, String) {
         let _ = cmd.env("CARGO_TARGET_DIR", ctd);
     }
 
-    let output = cmd.output().expect("failed to spawn titania-check");
-    let code = output.status.code().unwrap_or(-1);
+    let output = match cmd.output() {
+        Ok(output) => output,
+        Err(error) => return (-1, String::new(), error.to_string()),
+    };
+    let Some(code) = output.status.code() else {
+        return (-1, String::new(), output.status.to_string());
+    };
     let stdout = String::from_utf8_lossy(&output.stdout).to_string();
     let stderr = String::from_utf8_lossy(&output.stderr).to_string();
     (code, stdout, stderr)
