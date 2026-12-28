@@ -4,7 +4,6 @@ set -euo pipefail
 
 readonly DEFAULT_BASELINE_PATH=".titania/profiles/strict-ai/mutants.baseline.json"
 readonly EXPECTED_SCHEMA_VERSION=1
-readonly MUTANTS_OUTPUT_DIR="mutants.out"
 readonly SCRIPT_NAME="$(basename "$0")"
 
 log_info()  { printf '[%s] INFO  %s\n'  "$SCRIPT_NAME" "$*" >&2; }
@@ -153,41 +152,50 @@ if [[ "$DRY_RUN" == true ]]; then
     log_info "mode:                    DRY-RUN (baseline will NOT be modified)"
 fi
 
-work=$(mktemp -d)
+work=$(mktemp -d -t mutants-bootstrap.XXXXXXXXXX)
+readonly work
 baseline_tmp=''
 cleanup() {
     if [[ -n "$baseline_tmp" ]]; then rm -f -- "$baseline_tmp"; fi
-    rm -rf -- "$work"
+    (cd -- "$work" && find . -mindepth 1 -delete) && rmdir -- "$work"
 }
 trap cleanup EXIT
 
 for pkg in "${PACKAGES[@]}"; do
     log_info "==> running cargo mutants (full test-mode) for package: ${pkg}"
-    log_info "    command: cargo mutants --no-shuffle --output ${MUTANTS_OUTPUT_DIR} -p ${pkg}"
-    pkg_log=$(mktemp -t mutants-log.XXXXXX)
-    rm -rf "${MUTANTS_OUTPUT_DIR}"
+    output=$(mktemp -d "$work/package.XXXXXXXXXX")
+    log_info "    command: cargo mutants --no-shuffle --output $output -p ${pkg}"
+    pkg_log="$output/cargo.log"
     rc=0
-    cargo mutants --no-shuffle --output "$MUTANTS_OUTPUT_DIR" -p "$pkg" >"$pkg_log" 2>&1 || rc=$?
+    cargo mutants --no-shuffle --output "$output" -p "$pkg" >"$pkg_log" 2>&1 || rc=$?
     case "$rc" in
         0) ;;
         2|3) log_info "cargo mutants found survivors or timeouts (rc=$rc) for $pkg" ;;
-        *) log_error "cargo mutants failed (rc=$rc) for $pkg; log: $pkg_log"; exit 3 ;;
+        *) log_error "cargo mutants failed (rc=$rc) for $pkg; see cargo output"; cat "$pkg_log" >&2; exit 3 ;;
     esac
 
-    outcomes_path="$MUTANTS_OUTPUT_DIR/mutants.out/outcomes.json"
-    if [[ ! -f "$outcomes_path" ]]; then outcomes_path="$MUTANTS_OUTPUT_DIR/outcomes.json"; fi
-    if ! jq -ecs --arg pkg "$pkg" '
+    outcomes_path="$output/mutants.out/outcomes.json"
+    if [[ ! -e "$outcomes_path" ]]; then outcomes_path="$output/outcomes.json"; fi
+    if [[ ! -f "$outcomes_path" ]] || ! jq -ecs --arg pkg "$pkg" '
         if length != 1 then error("expected one outcomes document") else .[] end
         | .outcomes | if type != "array" then error("expected outcomes array") else . end
-        | {pkg: $pkg,
-           generated: ([.[] | .scenario | objects | select(has("Mutant"))] | length),
-           survivors: [.[] | select(.summary == "MissedMutant") | .scenario | objects
-                       | .Mutant | objects | .name | strings | select(length > 0)]}
+        | map(if .scenario == "Baseline" and .summary == "Success" then empty
+              elif (.scenario | type) != "object" or (.scenario | keys) != ["Mutant"]
+                  or (.scenario.Mutant | type) != "object" then error("invalid mutant scenario")
+              elif (.scenario.Mutant.name | type) != "string" or (.scenario.Mutant.name | test("\\S") | not)
+                  then error("missing mutant name")
+              elif .summary == "MissedMutant" or .summary == "CaughtMutant"
+                  or .summary == "Timeout" or .summary == "Unviable" then .
+              else error("invalid mutant summary") end)
+        | if any(.summary == "CaughtMutant" or .summary == "MissedMutant") then .
+          else error("no tested mutants") end
+        | {pkg: $pkg, generated: length,
+           survivors: [.[] | select(.summary == "MissedMutant") | .scenario.Mutant.name]}
     ' "$outcomes_path" >> "$work/runs"; then
-        log_error "cannot parse $outcomes_path for $pkg; log: $pkg_log"
+        log_error "cannot parse $outcomes_path for $pkg"
+        cat "$pkg_log" >&2
         exit 3
     fi
-    rm -f "$pkg_log"
 done
 
 log_info "==> summary of cargo-mutants runs"

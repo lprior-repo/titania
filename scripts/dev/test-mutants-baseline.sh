@@ -2,9 +2,13 @@
 set -euo pipefail
 
 scripts=$(cd "$(dirname "$0")/.." && pwd)
-tmp=$(mktemp -d "$PWD/.test-mutants.XXXXXX")
-trap 'rm -rf -- "$tmp"' EXIT
-cd "$tmp"
+TMPDIR="$(realpath -e -- "${TMPDIR:-/tmp}")"
+tmp=$(mktemp -d -t test-mutants.XXXXXXXXXX)
+readonly tmp
+cd -- "$tmp"
+trap '[[ . -ef "$tmp" ]] && find . -mindepth 1 -delete && rmdir -- "$tmp"' EXIT
+mkdir mutants.out
+printf 'untouched\n' > mutants.out/sentinel
 export TMPDIR="$tmp"
 export PATH="$tmp:$PATH"
 cat > cargo <<'STUB'
@@ -14,9 +18,12 @@ if [[ $1 == metadata ]]; then
     printf '%s\n' '{"packages":[{"name":"a"},{"name":"b"}]}'
     exit 0
 fi
-[[ $* == "mutants --no-shuffle --output mutants.out -p "* ]]
-mkdir -p mutants.out/mutants.out
-cp outcomes.json mutants.out/mutants.out/
+[[ $# == 6 && $1 == mutants && $2 == --no-shuffle && $3 == --output && $5 == -p ]]
+[[ $4 == "$TMPDIR"/* && -d $4 ]]
+mkdir "$4/mutants.out"
+if [[ ${SKIP_B:-} != yes || $6 != b ]]; then
+    cp outcomes.json "$4/mutants.out/"
+fi
 exit "${RC:-2}"
 STUB
 chmod +x cargo
@@ -37,7 +44,7 @@ make_base() {
 
 jq -n '["replace + with -", "replace + with *", "replace >= with <", "replace << with >>"]
     | map({name:("x: " + .), package:"p", file:"crates/p/lib.rs", span:{start:{line:1,column:2}}, genre:"BinaryOperator"})' > mutants.json
-jq '{outcomes: (map({summary:"MissedMutant",scenario:{Mutant:{name:.name}}}) + [{summary:"CaughtMutant",scenario:{Mutant:{}}},{scenario:"Baseline"}])}' mutants.json > outcomes.json
+jq '{outcomes: (map({summary:"MissedMutant",scenario:{Mutant:{name:.name}}}) + [{summary:"CaughtMutant",scenario:{Mutant:{name:"caught"}}},{scenario:"Baseline",summary:"Success"}])}' mutants.json > outcomes.json
 [[ $(make_base) == '3 entries from 4 survivors' ]]
 jq -e '(.entries | map(.mutation_id)) == ["p::lib.rs:1:2:arithmetic_op_flip","p::lib.rs:1:2:bitwise_op_flip","p::lib.rs:1:2:relational_replace"] and
     (.entries | first | .reason == "Survived the first full mutants run on 2026-12-15: replace + with -; replace + with *" and .expires_on_unix == 1234 and .accepted_by_rule == "mutant-accept/lprior/initial-baseline/1234")' generated
@@ -56,6 +63,19 @@ jq -e 'all(.entries[]; .accepted_by_rule == "mutant-accept/me/first pass/never" 
 cp sub/base saved
 [[ $(bootstrap --package a) == 'discovered=5 survivors=4 appended=0 baseline_entries=4' ]]
 cmp saved sub/base
+SKIP_B=yes fails 3 bootstrap
+cp outcomes.json valid
+for filter in 'del(.outcomes[0].scenario.Mutant.name)' '.outcomes[0].scenario.Mutant.name = " "' \
+    '.outcomes[0].summary = "Unknown"' '.outcomes += [null]' '.outcomes = []' \
+    '.outcomes = [.outcomes[-1]]' '.outcomes |= map(.summary = "Timeout") | .outcomes |= map(select(.scenario != "Baseline"))'; do
+    jq "$filter" valid > outcomes.json
+    fails 3 bootstrap
+    cmp saved sub/base
+done
+jq '.outcomes |= map(select(.summary != "MissedMutant"))' valid > outcomes.json
+[[ $(bootstrap) == 'discovered=2 survivors=0 appended=0 baseline_entries=4' ]]
+cmp saved sub/base
+cp valid outcomes.json
 printf '{"schema_version":2,"entries":[]}' > sub/base
 fails 2 bootstrap
 printf '{"schema_version":1,"entries":{}}' > sub/base
@@ -90,3 +110,5 @@ classify MatchArm arm '' match_arm_delete
 classify MatchArmGuard guard '' match_guard_replace
 classify StructField field '' struct_field_delete
 classify Unknown unknown '' invalid
+[[ $(cat mutants.out/sentinel) == untouched ]]
+[[ $(find mutants.out -mindepth 1) == mutants.out/sentinel ]]
