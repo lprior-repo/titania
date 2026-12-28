@@ -44,12 +44,11 @@ struct RustLine {
 fn finish(line: &RustLine, mode: &RustMode, output: &mut String, newline: bool) {
     let code = line.text.contains(|c| !matches!(c, ' ' | '\t' | '\r' | '\n'));
     let literal = matches!(mode, RustMode::String | RustMode::Raw(_));
-    if literal && (newline || !code) {
-        output.push_str(&line.text);
-    } else if code {
-        output.push_str(line.text.trim_end());
-    } else if line.comment {
-        return;
+    match (literal && (newline || !code), code, line.comment) {
+        (true, _, _) => output.push_str(&line.text),
+        (_, true, _) => output.push_str(line.text.trim_end()),
+        (_, _, true) => return,
+        _ => {}
     }
     if newline {
         output.push('\n');
@@ -80,13 +79,9 @@ fn character(input: &mut Chars<'_>, out: &mut String) {
 
 fn raw_token(input: &mut Chars<'_>, out: &mut String) -> RustMode {
     out.push('r');
-    let mut probe = input.clone();
-    let mut hashes = String::new();
-    while take(&mut probe, "#") {
-        hashes.push('#');
-    }
-    if take(&mut probe, "\"") {
-        *input = probe;
+    let hashes: String = input.clone().take_while(|c| *c == '#').collect();
+    if let Some(rest) = input.as_str().strip_prefix(&hashes).and_then(|s| s.strip_prefix('"')) {
+        *input = rest.chars();
         out.push_str(&hashes);
         out.push('"');
         return RustMode::Raw(hashes);
