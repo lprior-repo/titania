@@ -3,9 +3,9 @@ use std::{fs, path::Path, process::Command};
 use tempfile::tempdir;
 
 const SCRIPT: &str = concat!(
-    "python3 - << EOF\n# body one\nEOF\n",
+    "cat - << EOF\n# body one\nEOF\n",
     "cat <<\\END; echo x\n# body two\nEND\n",
-    "total=\"$(python3 - \"${A}\" <<'END-3'\n# body three\nEND-3\n)\"\n",
+    "total=\"$(cat - \"${A}\" <<'END-3'\n# body three\nEND-3\n)\"\n",
     "cat <<- \"A B\"\n\t# body four\n\tA B\n",
     "cat <<< word\necho $((1 << SHIFT))\nif ((a << b)); then :; fi\n",
 );

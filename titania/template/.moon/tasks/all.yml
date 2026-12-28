@@ -34,8 +34,11 @@ tasks:
   titania-compile:
     command: 'titania-check run-lane compile'
     env:
+      CARGO_HOME: '$workspaceRoot/.titania/hermetic/cargo-home'
+      RUSTUP_HOME: '$workspaceRoot/.titania/hermetic/rustup-home'
       CARGO_TARGET_DIR: '$workspaceRoot/.titania/cache/compile'
     toolchains: [rust]
+    deps: ['~:setup-hermetic']
     options: { runInCI: true }
     inputs: ['@globs(sources)', 'Cargo.toml', 'Cargo.lock', '.cargo/**', 'rust-toolchain.toml']
     outputs: ['.titania/out/edit/compile.json', '.titania/out/prepush/compile.json', '.titania/out/release/compile.json']
@@ -43,6 +46,8 @@ tasks:
   titania-clippy:
     command: 'titania-check run-lane clippy'
     env:
+      CARGO_HOME: '$workspaceRoot/.titania/hermetic/cargo-home'
+      RUSTUP_HOME: '$workspaceRoot/.titania/hermetic/rustup-home'
       CARGO_TARGET_DIR: '$workspaceRoot/.titania/cache/clippy'
     toolchains: [rust]
     deps: ['~:titania-compile']
@@ -84,6 +89,8 @@ tasks:
   titania-test:
     command: 'titania-check run-lane test'
     env:
+      CARGO_HOME: '$workspaceRoot/.titania/hermetic/cargo-home'
+      RUSTUP_HOME: '$workspaceRoot/.titania/hermetic/rustup-home'
       CARGO_TARGET_DIR: '$workspaceRoot/.titania/cache/test'
     toolchains: [rust]
     deps: ['~:titania-compile']
@@ -93,6 +100,10 @@ tasks:
 
   titania-deny:
     command: 'titania-check run-lane deny'
+    deps: ['~:setup-hermetic']
+    env:
+      CARGO_HOME: '$workspaceRoot/.titania/hermetic/cargo-home'
+      RUSTUP_HOME: '$workspaceRoot/.titania/hermetic/rustup-home'
     options: { cache: false, runInCI: true }
     inputs: ['@globs(sources)', 'Cargo.lock', 'deny.toml']
     outputs: ['.titania/out/prepush/deny.json', '.titania/out/release/deny.json']
@@ -100,6 +111,8 @@ tasks:
   titania-build:
     command: 'titania-check run-lane build'
     env:
+      CARGO_HOME: '$workspaceRoot/.titania/hermetic/cargo-home'
+      RUSTUP_HOME: '$workspaceRoot/.titania/hermetic/rustup-home'
       CARGO_TARGET_DIR: '$workspaceRoot/.titania/cache/release'
     toolchains: [rust]
     deps: ['~:titania-compile']
