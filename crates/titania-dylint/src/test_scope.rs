@@ -10,7 +10,7 @@ pub(crate) fn is_cfg_test_module(item: &Item) -> bool {
     matches!(item.kind, ItemKind::Mod(..)) && item.attrs.iter().any(is_cfg_test_attr)
 }
 
-fn is_cfg_test_attr(attr: &Attribute) -> bool {
+pub(crate) fn is_cfg_test_attr(attr: &Attribute) -> bool {
     let AttrKind::Normal(normal) = &attr.kind else {
         return false;
     };

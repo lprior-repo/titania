@@ -61,6 +61,12 @@ fn repair_note(rule_id: &str) -> Cow<'static, str> {
         "BOUNDED_EXECUTION_UNBOUNDED_LOOP" => {
             Cow::Borrowed(" — cite Bound::FiniteInput, Bound::Capped, or Bound::ProtocolTerminal")
         }
+        "TIGERSTYLE_ASSERTION_DENSITY" => {
+            Cow::Borrowed(" — keep runtime assert! out of production code")
+        }
+        "TIGERSTYLE_CONST_INVARIANT" => {
+            Cow::Borrowed(" — check that the minimum does not exceed the maximum")
+        }
         _ => Cow::Borrowed(""),
     }
 }
@@ -83,6 +89,12 @@ fn example_violation(rule_id: &str, pattern: &str) -> Cow<'static, str> {
         "AI_SILENT_RESULT_DROP" => Cow::Borrowed("let _ = std::fs::remove_file(path);"),
         "OWNERSHIP_TYPE_TOO_LARGE" => {
             Cow::Borrowed("struct Report { body: Root }, where Root nests 4161 distinct types")
+        }
+        "TIGERSTYLE_ASSERTION_DENSITY" => {
+            Cow::Borrowed("a 10-line reserve function with 4 statements and no capacity checks")
+        }
+        "TIGERSTYLE_CONST_INVARIANT" => {
+            Cow::Borrowed("const MIN_SIZE: usize = 1; const MAX_SIZE: usize = 64;")
         }
         _ => Cow::Owned(format!("code matching `{pattern}`")),
     }
@@ -115,6 +127,12 @@ fn example_repair(rule_id: &str, repair: Option<&str>) -> Option<Cow<'static, st
         "OWNERSHIP_TYPE_TOO_LARGE" => Some(Cow::Borrowed(
             "split Root into smaller named types, each well under 4096 nested type nodes",
         )),
+        "TIGERSTYLE_ASSERTION_DENSITY" => Some(Cow::Borrowed(
+            "debug_assert!(size <= free); used += size; debug_assert!(used <= capacity);",
+        )),
+        "TIGERSTYLE_CONST_INVARIANT" => {
+            Some(Cow::Borrowed("const _: () = assert!(MIN_SIZE <= MAX_SIZE);"))
+        }
         _ => repair.map(|repair| Cow::Owned(format!("apply `{repair}`"))),
     }
 }

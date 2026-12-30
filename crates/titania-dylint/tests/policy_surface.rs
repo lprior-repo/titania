@@ -295,11 +295,19 @@ fn find_titania_dylint_library(root: &Path) -> Option<PathBuf> {
 }
 
 fn run_dylint_on_fixture(test_name: &str, fixture_code: &str) -> std::process::Output {
+    run_with_core(test_name, fixture_code, None)
+}
+
+fn run_with_core(test_name: &str, fixture_code: &str, core: Option<&str>) -> std::process::Output {
     let tmp_dir = std::env::temp_dir()
         .join(format!("titania_dylint_policy_{test_name}_{}", std::process::id()));
     let src_dir = tmp_dir.join("src");
     std::fs::create_dir_all(&src_dir).expect("create fixture src directory");
     std::fs::write(src_dir.join("lib.rs"), fixture_code).expect("write fixture source");
+    if let Some(module) = core {
+        std::fs::create_dir_all(src_dir.join("core")).expect("create core directory");
+        std::fs::write(src_dir.join("core/mod.rs"), module).expect("write external core module");
+    }
     let manifest = tmp_dir.join("Cargo.toml");
     std::fs::write(
         &manifest,
@@ -377,6 +385,8 @@ fn policy_surface_lints_are_registered_by_cargo_dylint() {
         "HOLZMAN_PANIC_UNIMPLEMENTED",
         "HOLZMAN_PANIC_UNREACHABLE",
         "HOLZMAN_PANIC_DBG",
+        "TIGERSTYLE_ASSERTION_DENSITY",
+        "TIGERSTYLE_CONST_INVARIANT",
         "FUNC_RESULT_OK",
     ]
     .iter()
@@ -387,6 +397,79 @@ fn policy_surface_lints_are_registered_by_cargo_dylint() {
             combined_output(&output)
         );
     });
+}
+
+#[test]
+fn tigerstyle_detects_missing_invariants_in_external_core_modules() {
+    let module = r#"
+pub const MAX_ROWS: usize = 10;
+pub fn bounded(n: usize) -> usize {
+    let a = n.min(MAX_ROWS);
+    let b = a / 2;
+    let c = b + 1;
+    fn unrelated(x: usize) {
+        debug_assert!(x > 0);
+        debug_assert!(x <= MAX_ROWS);
+    }
+    unrelated(c);
+    debug_assert!(c > 0);
+    c
+}
+"#;
+    let output = run_with_core("tiger_negative", "pub mod core;", Some(module));
+    assert_dylint_rejects(&output, "TIGERSTYLE_ASSERTION_DENSITY", "one assertion");
+    assert_dylint_rejects(&output, "1/2 assertions", "nested function does not contribute");
+    assert_dylint_rejects(&output, "TIGERSTYLE_CONST_INVARIANT", "unbounded constant");
+}
+
+#[test]
+fn tigerstyle_counts_assertions_before_expansion_and_respects_module_boundaries() {
+    let module = r#"
+pub const MAX_ROWS: usize = 10;
+const _: () = assert!(MAX_ROWS >= 2);
+pub struct Rows;
+impl Rows {
+    pub fn bounded(n: usize) -> usize {
+        let a = n.min(MAX_ROWS);
+        let b = a / 2;
+        let c = b + 1;
+        let result = c.min(MAX_ROWS);
+        debug_assert!(c > 0);
+        debug_assert_ne!(result, 0);
+        if n == 0 {
+            return 0;
+        }
+        result
+    }
+}
+#[cfg(test)]
+mod tests {
+    const MAX_FIXTURES: usize = 4;
+}
+"#;
+    let output = run_with_core(
+        "tiger_positive",
+        "pub const MAX_UNCHECKED: usize = 10; pub mod core;",
+        Some(module),
+    );
+    assert!(output.status.success(), "{}", combined_output(&output));
+}
+
+#[test]
+fn tigerstyle_does_not_accept_a_child_modules_invariant_or_suppressions() {
+    let module = r#"
+pub const MAX_UNITS: usize = 8;
+mod inner {
+    const _: () = assert!(super::MAX_UNITS > 0);
+}
+"#;
+    let output = run_with_core("tiger_child", "pub mod core;", Some(module));
+    assert_dylint_rejects(&output, "TIGERSTYLE_CONST_INVARIANT", "child module credit");
+    for lint in ["tigerstyle_assertion_density", "tigerstyle_const_invariant"] {
+        let source = format!("#![allow({lint})]\npub fn f() {{}}");
+        let weakened = run_dylint_on_fixture(lint, &source);
+        assert_dylint_rejects(&weakened, "BYPASS_REQUIRED_LINT_WEAKENING", lint);
+    }
 }
 
 #[test]

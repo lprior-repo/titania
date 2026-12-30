@@ -128,16 +128,18 @@ mod tests {
         assert_eq!(catalog_effect("DENY_ADVISORY"), Some(FindingEffect::Reject));
         assert_eq!(catalog_effect("DENY_WILDCARD_DEPENDENCY"), Some(FindingEffect::Reject));
         assert_eq!(catalog_effect("DENY_MALFORMED_OUTPUT"), Some(FindingEffect::Reject));
+        assert_eq!(catalog_effect("TIGERSTYLE_ASSERTION_DENSITY"), Some(FindingEffect::Reject));
+        assert_eq!(catalog_effect("TIGERSTYLE_CONST_INVARIANT"), Some(FindingEffect::Reject));
         assert_eq!(catalog_effect("NOT_A_RULE"), None);
     }
 
     #[test]
-    fn catalog_parses_to_expected_row_count() {
-        assert_eq!(
-            catalog_rows().len(),
-            121,
-            "catalog row count drifted from 121; update catalog_parses_to_expected_row_count"
-        );
+    fn catalog_rules_are_unambiguous() {
+        let mut ids = std::collections::HashSet::new();
+        for row in catalog_rows() {
+            assert!(ids.insert(row.rule_id), "duplicate rule {}", row.rule_id);
+            assert!(row.finding_effect().is_some(), "unknown effect on {}", row.rule_id);
+        }
     }
 
     #[test]

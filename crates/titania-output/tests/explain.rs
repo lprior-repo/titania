@@ -31,6 +31,8 @@ const REQUIRED: &[&str] = &[
     "HOLZMAN_PANIC_UNIMPLEMENTED",
     "HOLZMAN_PANIC_UNREACHABLE",
     "HOLZMAN_PANIC_DBG",
+    "TIGERSTYLE_ASSERTION_DENSITY",
+    "TIGERSTYLE_CONST_INVARIANT",
     "PANIC_SURFACE_001",
     "FORBIDDEN_001",
     "DENY_MULTIPLE_VERSIONS",
@@ -85,6 +87,56 @@ fn explain_bounded_iterator_returns_catalog_entry() {
 #[test]
 fn catalog_contains_required_finite_rule_ids() {
     REQUIRED.iter().for_each(|id| assert!(explain_rule(id).is_ok(), "missing {id}"));
+}
+
+#[test]
+fn explain_assertion_density_gives_debug_pre_and_postconditions() {
+    let entry = explain_rule("TIGERSTYLE_ASSERTION_DENSITY").expect("assertion density rule");
+    assert_eq!(entry.source, "dylint");
+    assert_eq!(entry.effect, "Reject");
+    assert_eq!(entry.repair.as_deref(), Some("RequiresHumanReview"));
+    assert!(entry.pattern.contains("at least 10 lines and at least 4 body statements"));
+    assert_eq!(
+        entry.description,
+        "Rejects functions with fewer than 2 assertions. Use debug_assert! to check a \
+         precondition on entry and a postcondition before returning."
+    );
+    assert_eq!(
+        RepairHint::for_rule(&entry.rule_id),
+        RepairHint::requires_human_review(entry.description.into_owned())
+    );
+    assert_eq!(entry.repair_note, " — keep runtime assert! out of production code");
+    assert_eq!(
+        entry.example_violation,
+        "a 10-line reserve function with 4 statements and no capacity checks"
+    );
+    assert_eq!(
+        entry.example_repair.as_deref(),
+        Some("debug_assert!(size <= free); used += size; debug_assert!(used <= capacity);")
+    );
+}
+
+#[test]
+fn explain_const_invariant_checks_bounds_at_compile_time_in_the_same_module() {
+    let entry = explain_rule("TIGERSTYLE_CONST_INVARIANT").expect("constant invariant rule");
+    assert_eq!(entry.source, "dylint");
+    assert_eq!(entry.effect, "Reject");
+    assert_eq!(entry.repair.as_deref(), Some("RequiresHumanReview"));
+    assert_eq!(
+        entry.description,
+        "Rejects modules without a compile-time invariant. Add const _: () = assert!(...); \
+         in the same module to check the bounds."
+    );
+    assert_eq!(
+        RepairHint::for_rule(&entry.rule_id),
+        RepairHint::requires_human_review(entry.description.into_owned())
+    );
+    assert_eq!(entry.repair_note, " — check that the minimum does not exceed the maximum");
+    assert_eq!(entry.example_violation, "const MIN_SIZE: usize = 1; const MAX_SIZE: usize = 64;");
+    assert_eq!(
+        entry.example_repair.as_deref(),
+        Some("const _: () = assert!(MIN_SIZE <= MAX_SIZE);")
+    );
 }
 
 #[test]

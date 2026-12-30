@@ -44,6 +44,8 @@ const DYLINT_RULE_IDS: &[&str] = &[
     "OWNERSHIP_TYPE_TOO_LARGE",
     "AI_LAZY_BOX_DYN_ERROR",
     "AI_SILENT_RESULT_DROP",
+    "TIGERSTYLE_ASSERTION_DENSITY",
+    "TIGERSTYLE_CONST_INVARIANT",
 ];
 
 pub(super) fn outcome(target: &TargetProject) -> LaneOutcome {
@@ -1003,9 +1005,15 @@ mod tests {
     }
 
     #[test]
-    fn ownership_and_ai_rules_become_findings() {
+    fn ownership_ai_and_tigerstyle_rules_become_findings() {
         let target = current_target_project().expect("test target project must resolve");
-        for rule in ["OWNERSHIP_ARC_MUTEX", "OWNERSHIP_TYPE_TOO_LARGE", "AI_SILENT_RESULT_DROP"] {
+        for rule in [
+            "OWNERSHIP_ARC_MUTEX",
+            "OWNERSHIP_TYPE_TOO_LARGE",
+            "AI_SILENT_RESULT_DROP",
+            "TIGERSTYLE_ASSERTION_DENSITY",
+            "TIGERSTYLE_CONST_INVARIANT",
+        ] {
             let text = format!("error: {rule}: message\n  --> src/lib.rs:7:1\n");
             let output = mock_output(1, b"", text.as_bytes()).expect("mock output must build");
             let outcome = nonzero_outcome(&target, &output, None);
@@ -1014,6 +1022,11 @@ mod tests {
             };
             assert_eq!(findings.len(), 1);
             assert_eq!(findings.first().map(|finding| finding.rule_id().as_str()), Some(rule));
+            assert!(
+                findings
+                    .first()
+                    .is_some_and(|finding| finding.is_reject() && finding.location().is_span())
+            );
         }
     }
 

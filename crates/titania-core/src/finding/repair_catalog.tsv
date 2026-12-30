@@ -58,6 +58,8 @@ HOLZMAN_PANIC_TODO	dylint	Reject	RequiresHumanReview	todo!	Rejects unfinished pr
 HOLZMAN_PANIC_UNIMPLEMENTED	dylint	Reject	RequiresHumanReview	unimplemented!	Rejects unfinished production unimplemented! placeholders.
 HOLZMAN_PANIC_UNREACHABLE	dylint	Reject	RequiresHumanReview	unreachable!	Rejects production unreachable! panic paths.
 HOLZMAN_PANIC_DBG	dylint	Reject	RequiresHumanReview	dbg!	Rejects production dbg! debug surface.
+TIGERSTYLE_ASSERTION_DENSITY	dylint	Reject	RequiresHumanReview	function in src/core/, src/domain/, *-flow/src/ or *-core/src/ with at least 10 lines and at least 4 body statements	Rejects functions with fewer than 2 assertions. Use debug_assert! to check a precondition on entry and a postcondition before returning.
+TIGERSTYLE_CONST_INVARIANT	dylint	Reject	RequiresHumanReview	limit or size constant in src/core/, src/domain/, *-flow/src/ or *-core/src/	Rejects modules without a compile-time invariant. Add const _: () = assert!(...); in the same module to check the bounds.
 PANIC_SURFACE_001	panic-scan	Reject	RequiresHumanReview	legacy panic surface	Retired panic-scan compatibility rule; Dylint emits HOLZMAN_PANIC_* findings.
 DENY_ADVISORY	deny	Reject	RequiresHumanReview	RustSec advisory	Rejects dependency security advisories.
 DENY_LICENSE	deny	Reject	RequiresHumanReview	license rejected or unlicensed	Rejects dependency license violations.

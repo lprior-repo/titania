@@ -13,6 +13,7 @@ pub mod functional_surface;
 pub mod ownership_surface;
 pub mod panic_surface;
 pub mod test_scope;
+pub mod tigerstyle_surface;
 
 use rustc_ast::{AttrStyle, MetaItem, MetaItemInner};
 use rustc_errors::DiagDecorator;
@@ -153,6 +154,7 @@ pub fn register_lints(sess: &rustc_session::Session, lint_store: &mut LintStore)
     functional_surface::register(lint_store);
     ownership_surface::register(lint_store);
     panic_surface::register(lint_store);
+    tigerstyle_surface::register(lint_store);
     lint_store.register_early_pass(|| Box::new(RequiredLintWeakening));
     lint_store.register_early_pass(|| Box::new(InternalEscape));
     lint_store.register_late_pass(|_| Box::new(PubAllow));
@@ -409,4 +411,6 @@ const REQUIRED_LINTS: &[&str] = &[
     "ai_lazy_box_dyn_error",
     "ai_silent_result_drop",
     "ownership_type_too_large",
+    "tigerstyle_assertion_density",
+    "tigerstyle_const_invariant",
 ];
