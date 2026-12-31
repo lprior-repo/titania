@@ -93,7 +93,7 @@ impl EarlyLintPass for PanicSurface {
     }
 }
 
-fn compile_time_assert_site(item: &Item) -> Option<Span> {
+pub(crate) fn compile_time_assert_site(item: &Item) -> Option<Span> {
     let ItemKind::Const(value) = &item.kind else {
         return None;
     };

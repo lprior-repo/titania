@@ -1,14 +1,14 @@
 use rustc_ast::{
-    AssocItem, AssocItemKind, AttrKind, Attribute, Block, ConstItem, ConstItemRhsKind, Item,
-    ItemKind, MacCall,
-    visit::{Visitor, walk_mac},
+    AssocItem, AssocItemKind, AttrKind, Attribute, Block, Expr, ExprKind, HasAttrs, Item, ItemKind,
+    MacCall, Stmt,
+    visit::{Visitor, walk_expr, walk_stmt},
 };
 use rustc_errors::DiagDecorator;
 use rustc_lint::{EarlyContext, EarlyLintPass, LintContext, LintStore};
 use rustc_session::{declare_lint, impl_lint_pass};
-use rustc_span::{Span, sym};
+use rustc_span::{Span, Symbol, sym};
 
-use crate::test_scope::is_cfg_test_module;
+use crate::{panic_surface::compile_time_assert_site, test_scope::is_cfg_test_attr};
 
 const MIN_NONTRIVIAL_LINES: usize = 10;
 const MIN_NONTRIVIAL_STMTS: usize = 4;
@@ -28,15 +28,15 @@ declare_lint! {
 
 #[derive(Default)]
 struct ModuleFrame {
-    first_limit_span: Option<Span>,
-    first_limit_name: Option<String>,
+    nested_items: usize,
+    first_limit: Option<(Span, Symbol)>,
     const_assert_count: usize,
 }
 
 #[derive(Default)]
 struct TigerStyleSurface {
     attribute_depth: usize,
-    test_module_depth: usize,
+    test_depth: usize,
     module_stack: Vec<ModuleFrame>,
 }
 
@@ -47,20 +47,32 @@ struct AssertionCounter {
 
 impl<'ast> Visitor<'ast> for AssertionCounter {
     fn visit_mac_call(&mut self, mac: &'ast MacCall) {
-        count_mac_call(self, mac);
+        self.count = self.count.saturating_add(mac_final_name(mac).map_or(0, assertion_credit));
     }
 
     fn visit_item(&mut self, item: &'ast Item) {
-        self.count = self.count.saturating_add(local_const_credit(item));
+        self.count =
+            self.count.saturating_add(usize::from(compile_time_assert_site(item).is_some()));
+    }
+
+    fn visit_stmt(&mut self, stmt: &'ast Stmt) {
+        visit_production_statement(self, stmt);
+    }
+
+    fn visit_expr(&mut self, expr: &'ast Expr) {
+        visit_immediate_expression(self, expr);
     }
 }
 
-fn local_const_credit(item: &Item) -> usize {
-    match &item.kind {
-        ItemKind::Const(value) if value.ident.as_str() == "_" => {
-            count_const_assertions(&value.rhs_kind)
-        }
-        _ => 0,
+fn visit_production_statement(counter: &mut AssertionCounter, stmt: &Stmt) {
+    if !stmt.attrs().iter().any(is_cfg_test_attr) {
+        walk_stmt(counter, stmt);
+    }
+}
+
+fn visit_immediate_expression(counter: &mut AssertionCounter, expr: &Expr) {
+    if !matches!(expr.kind, ExprKind::Closure(_) | ExprKind::Gen(..)) {
+        walk_expr(counter, expr);
     }
 }
 
@@ -81,8 +93,8 @@ impl EarlyLintPass for TigerStyleSurface {
         enter_attributes(self, attrs);
     }
 
-    fn check_attributes_post(&mut self, cx: &EarlyContext<'_>, _attrs: &[Attribute]) {
-        exit_attributes(self, cx);
+    fn check_attributes_post(&mut self, cx: &EarlyContext<'_>, attrs: &[Attribute]) {
+        exit_attributes(self, cx, attrs);
     }
 
     fn check_item(&mut self, cx: &EarlyContext<'_>, item: &Item) {
@@ -92,88 +104,82 @@ impl EarlyLintPass for TigerStyleSurface {
     fn check_item_post(&mut self, cx: &EarlyContext<'_>, item: &Item) {
         exit_item(self, cx, item);
     }
+
+    fn check_impl_item(&mut self, cx: &EarlyContext<'_>, item: &AssocItem) {
+        check_assoc_item(self, cx, item);
+    }
+
+    fn check_trait_item(&mut self, cx: &EarlyContext<'_>, item: &AssocItem) {
+        check_assoc_item(self, cx, item);
+    }
+}
+
+fn test_scope(attrs: &[Attribute]) -> usize {
+    usize::from(attrs.iter().any(|attr| is_cfg_test_attr(attr) || is_test_fn_attr(attr)))
 }
 
 fn enter_attributes(state: &mut TigerStyleSurface, attrs: &[Attribute]) {
     if state.attribute_depth == 0 {
-        state.test_module_depth =
-            usize::from(attrs.iter().any(crate::test_scope::is_cfg_test_attr));
         state.module_stack.push(ModuleFrame::default());
     }
     state.attribute_depth = state.attribute_depth.saturating_add(1);
+    state.test_depth = state.test_depth.saturating_add(test_scope(attrs));
 }
 
-fn exit_attributes(state: &mut TigerStyleSurface, cx: &EarlyContext<'_>) {
+fn exit_attributes(state: &mut TigerStyleSurface, cx: &EarlyContext<'_>, attrs: &[Attribute]) {
+    state.test_depth = state.test_depth.saturating_sub(test_scope(attrs));
     state.attribute_depth = state.attribute_depth.saturating_sub(1);
     if state.attribute_depth == 0 {
-        pop_and_finish_module(state, cx);
+        finish_module(state, cx);
     }
-}
-
-fn count_mac_call(counter: &mut AssertionCounter, mac: &MacCall) {
-    if let Some(name) = mac_final_name(mac) {
-        counter.count = counter.count.saturating_add(assertion_credit(name));
-    }
-    walk_mac(counter, mac);
-}
-
-fn enter_item(state: &mut TigerStyleSurface, cx: &EarlyContext<'_>, item: &Item) {
-    let entering_test = is_cfg_test_module(item);
-    state.test_module_depth = state.test_module_depth.saturating_add(usize::from(entering_test));
-    if state.test_module_depth > 0 {
-        return;
-    }
-    handle_item_enter(state, cx, item);
 }
 
 fn exit_item(state: &mut TigerStyleSurface, cx: &EarlyContext<'_>, item: &Item) {
-    let leaving_test = is_cfg_test_module(item);
-    if state.test_module_depth == 0 && matches!(item.kind, ItemKind::Mod(..)) {
-        pop_and_finish_module(state, cx);
-    }
-    state.test_module_depth = state.test_module_depth.saturating_sub(usize::from(leaving_test));
-}
-
-fn pop_and_finish_module(state: &mut TigerStyleSurface, cx: &EarlyContext<'_>) {
-    if let Some(frame) = state.module_stack.pop() {
-        finish_module_frame(cx, &frame);
-    }
-}
-
-fn handle_item_enter(state: &mut TigerStyleSurface, cx: &EarlyContext<'_>, item: &Item) {
-    match &item.kind {
-        ItemKind::Mod(..) => state.module_stack.push(ModuleFrame::default()),
-        ItemKind::Fn(func) => check_fn_body(cx, item.span, &item.attrs, func.body.as_deref()),
-        ItemKind::Impl(impl_block) => check_assoc_items(cx, &impl_block.items),
-        ItemKind::Trait(trait_block) => check_assoc_items(cx, &trait_block.items),
-        ItemKind::Const(const_item) => handle_const_item(state, cx, item.span, const_item),
-        ItemKind::MacCall(mac) => handle_item_macro(state, mac),
-        _ => {}
-    }
-}
-
-fn check_assoc_items(cx: &EarlyContext<'_>, items: &[Box<AssocItem>]) {
-    for assoc in items {
-        check_assoc_item(cx, assoc);
-    }
-}
-
-fn check_assoc_item(cx: &EarlyContext<'_>, assoc: &AssocItem) {
-    if let AssocItemKind::Fn(func) = &assoc.kind {
-        check_fn_body(cx, assoc.span, &assoc.attrs, func.body.as_deref());
-    }
-}
-
-fn check_fn_body(cx: &EarlyContext<'_>, span: Span, attrs: &[Attribute], body: Option<&Block>) {
-    if span.from_expansion() || !is_core_span(cx, span) || attrs.iter().any(is_test_fn_attr) {
+    if state.test_depth != 0 {
         return;
     }
+    if matches!(item.kind, ItemKind::Mod(..)) {
+        finish_module(state, cx);
+    } else if let Some(frame) = state.module_stack.last_mut() {
+        frame.nested_items = frame.nested_items.saturating_sub(1);
+    }
+}
+
+fn enter_item(state: &mut TigerStyleSurface, cx: &EarlyContext<'_>, item: &Item) {
+    if state.test_depth != 0 {
+        return;
+    }
+    if matches!(item.kind, ItemKind::Mod(..)) {
+        state.module_stack.push(ModuleFrame::default());
+        return;
+    }
+    let Some(frame) = state.module_stack.last_mut() else {
+        return;
+    };
+    frame.nested_items = frame.nested_items.saturating_add(1);
+    if let ItemKind::Fn(func) = &item.kind {
+        check_fn_body(cx, item.span, func.body.as_deref());
+    } else if frame.nested_items == 1 {
+        check_module_item(frame, cx, item);
+    }
+}
+
+fn check_assoc_item(state: &TigerStyleSurface, cx: &EarlyContext<'_>, assoc: &AssocItem) {
+    if state.test_depth == 0
+        && let AssocItemKind::Fn(func) = &assoc.kind
+    {
+        check_fn_body(cx, assoc.span, func.body.as_deref());
+    }
+}
+
+fn check_fn_body(cx: &EarlyContext<'_>, span: Span, body: Option<&Block>) {
     let Some(block) = body else {
         return;
     };
-    let stmt_count = block.stmts.len();
-    let line_count = span_line_count(cx, span);
-    if !is_nontrivial_fn(line_count, stmt_count) {
+    if span.from_expansion()
+        || !is_nontrivial_fn(span_line_count(cx, span), block.stmts.len())
+        || !is_core_span(cx, span)
+    {
         return;
     }
     let mut counter = AssertionCounter::default();
@@ -183,71 +189,37 @@ fn check_fn_body(cx: &EarlyContext<'_>, span: Span, attrs: &[Attribute], body: O
     }
 }
 
-fn handle_const_item(
-    state: &mut TigerStyleSurface,
-    cx: &EarlyContext<'_>,
-    span: Span,
-    const_item: &ConstItem,
-) {
-    let name = const_item.ident.as_str();
-    if name == "_" {
-        let count = count_const_assertions(&const_item.rhs_kind);
-        credit_module_const_assert(state, count);
-        return;
-    }
-    record_limit_const(state, cx, span, name);
-}
-
-fn handle_item_macro(state: &mut TigerStyleSurface, mac: &MacCall) {
-    if mac_final_name(mac) == Some("const_assert_size") {
-        credit_module_const_assert(state, 1);
-    }
-}
-
-fn count_const_assertions(rhs_kind: &ConstItemRhsKind) -> usize {
-    let mut counter = AssertionCounter::default();
-    if let Some(expr) = rhs_kind.expr() {
-        counter.visit_expr(expr);
-    }
-    counter.count
-}
-
-fn credit_module_const_assert(state: &mut TigerStyleSurface, credit: usize) {
-    if credit == 0 {
-        return;
-    }
-    if let Some(frame) = state.module_stack.last_mut() {
-        frame.const_assert_count = frame.const_assert_count.saturating_add(credit);
+fn check_module_item(frame: &mut ModuleFrame, cx: &EarlyContext<'_>, item: &Item) {
+    let name = match &item.kind {
+        ItemKind::Const(value) if value.ident.as_str() != "_" => value.ident.name,
+        ItemKind::Const(_) if compile_time_assert_site(item).is_some() => {
+            frame.const_assert_count = frame.const_assert_count.saturating_add(1);
+            return;
+        }
+        ItemKind::MacCall(mac) if mac_final_name(mac) == Some("const_assert_size") => {
+            frame.const_assert_count = frame.const_assert_count.saturating_add(1);
+            return;
+        }
+        _ => return,
+    };
+    if frame.first_limit.is_none()
+        && !item.span.from_expansion()
+        && is_limit_const_name(name.as_str())
+        && is_core_span(cx, item.span)
+    {
+        frame.first_limit = Some((item.span, name));
     }
 }
 
-fn record_limit_const(
-    state: &mut TigerStyleSurface,
-    cx: &EarlyContext<'_>,
-    span: Span,
-    name: &str,
-) {
-    if span.from_expansion() || !is_core_span(cx, span) || !is_limit_const_name(name) {
-        return;
-    }
-    let Some(frame) = state.module_stack.last_mut() else {
+fn finish_module(state: &mut TigerStyleSurface, cx: &EarlyContext<'_>) {
+    let Some(frame) = state.module_stack.pop() else {
         return;
     };
-    if frame.first_limit_span.is_none() {
-        frame.first_limit_span = Some(span);
-        frame.first_limit_name = Some(name.to_owned());
+    if needs_const_invariant(frame.first_limit.is_some(), frame.const_assert_count)
+        && let Some((span, name)) = frame.first_limit
+    {
+        emit_const_invariant(cx, span, name.as_str());
     }
-}
-
-fn finish_module_frame(cx: &EarlyContext<'_>, frame: &ModuleFrame) {
-    if !needs_const_invariant(frame.first_limit_span.is_some(), frame.const_assert_count) {
-        return;
-    }
-    let Some(span) = frame.first_limit_span else {
-        return;
-    };
-    let name = frame.first_limit_name.as_deref().map_or("constant", |value| value);
-    emit_const_invariant(cx, span, name);
 }
 
 fn emit_assertion_density(cx: &EarlyContext<'_>, span: Span, found: usize) {
@@ -259,7 +231,7 @@ fn emit_assertion_density(cx: &EarlyContext<'_>, span: Span, found: usize) {
                 .primary_message(format!(
                     "TIGERSTYLE_ASSERTION_DENSITY: non-trivial core function has {found}/{MIN_ASSERTIONS_PER_FN} assertions"
                 ))
-                .help("assert preconditions, postconditions, and invariants (minimum 2 assertions per non-trivial function)");
+                .help("check a precondition and a postcondition with debug_assert! in this function's own body");
         }),
     );
 }
@@ -280,9 +252,17 @@ fn emit_const_invariant(cx: &EarlyContext<'_>, span: Span, name: &str) {
 
 fn is_core_span(cx: &EarlyContext<'_>, span: Span) -> bool {
     let source_map = cx.sess().source_map();
-    let filename = source_map.span_to_filename(span);
-    let display = filename.prefer_remapped_unconditionally().to_string();
-    is_core_source_path(&display)
+    let Some(path) = source_map.span_to_filename(span).into_local_path() else {
+        return false;
+    };
+    is_core_source_path(&path.to_string_lossy())
+        || path.starts_with("src")
+            && source_map
+                .working_dir()
+                .local_path()
+                .and_then(std::path::Path::file_name)
+                .and_then(std::ffi::OsStr::to_str)
+                .is_some_and(|name| name.ends_with("-core") || name.ends_with("-flow"))
 }
 
 fn span_line_count(cx: &EarlyContext<'_>, span: Span) -> usize {

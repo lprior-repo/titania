@@ -299,8 +299,18 @@ fn run_dylint_on_fixture(test_name: &str, fixture_code: &str) -> std::process::O
 }
 
 fn run_with_core(test_name: &str, fixture_code: &str, core: Option<&str>) -> std::process::Output {
-    let tmp_dir = std::env::temp_dir()
+    run_in_package(test_name, "fixture", fixture_code, core)
+}
+
+fn run_in_package(
+    test_name: &str,
+    package: &str,
+    fixture_code: &str,
+    core: Option<&str>,
+) -> std::process::Output {
+    let root = std::env::temp_dir()
         .join(format!("titania_dylint_policy_{test_name}_{}", std::process::id()));
+    let tmp_dir = root.join(package);
     let src_dir = tmp_dir.join("src");
     std::fs::create_dir_all(&src_dir).expect("create fixture src directory");
     std::fs::write(src_dir.join("lib.rs"), fixture_code).expect("write fixture source");
@@ -333,7 +343,7 @@ path = "src/lib.rs"
         .output()
         .expect("cargo-dylint must run against fixture manifest");
 
-    drop(std::fs::remove_dir_all(&tmp_dir));
+    drop(std::fs::remove_dir_all(&root));
     output
 }
 
@@ -453,6 +463,56 @@ mod tests {
         Some(module),
     );
     assert!(output.status.success(), "{}", combined_output(&output));
+}
+
+#[test]
+fn tigerstyle_distinguishes_direct_module_checks_from_local_and_deferred_assertions() {
+    let source = r#"
+pub const MAX_ROWS: usize = 20;
+const _: fn() = || debug_assert!(MAX_ROWS > 0);
+const _: () = debug_assert!(MAX_ROWS < 100);
+pub fn bounded(n: usize) -> usize {
+    const _: () = assert!(MAX_ROWS > 0);
+    n.min(MAX_ROWS)
+}
+"#;
+    let output = run_in_package("tiger_flow", "fixture-flow", source, None);
+    assert_dylint_rejects(&output, "TIGERSTYLE_CONST_INVARIANT", "non-module or deferred checks");
+    assert_dylint_rejects(&output, "MAX_ROWS", "the unchecked module limit");
+}
+
+#[test]
+fn tigerstyle_does_not_treat_local_limits_as_module_constants() {
+    let module = r#"
+pub fn bounded(n: usize) -> usize {
+    const MAX_ROWS: usize = 10;
+    n.min(MAX_ROWS)
+}
+"#;
+    let output = run_with_core("tiger_local", "pub mod core;", Some(module));
+    assert!(output.status.success(), "{}", combined_output(&output));
+}
+
+#[test]
+fn tigerstyle_counts_only_the_enclosing_trait_methods_own_checks() {
+    let module = r#"
+pub trait Normalize {
+    fn bounded(&self, n: usize) -> usize {
+        let a = n.min(10);
+        let deferred = || debug_assert!(n < 20);
+        let future = async { debug_assert!(a == 2); };
+        #[cfg(test)]
+        debug_assert!(n == a);
+        let b = a.saturating_add(1);
+        debug_assert!(b > a);
+        let _unused = (deferred, future);
+        b
+    }
+}
+"#;
+    let output = run_with_core("tiger_deferred", "pub mod core;", Some(module));
+    assert_dylint_rejects(&output, "TIGERSTYLE_ASSERTION_DENSITY", "trait method");
+    assert_dylint_rejects(&output, "1/2 assertions", "deferred and test-only assertions");
 }
 
 #[test]
