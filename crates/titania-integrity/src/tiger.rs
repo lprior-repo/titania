@@ -53,7 +53,9 @@ fn scan(path: &str, input: Option<&str>) -> Result<Sites, String> {
     let normalized = format!("/{}", path.replace('\\', "/"));
     let core = ["/crates/core/src/", "/src/core/", "/src/domain/", "-core/src/", "-flow/src/"]
         .iter()
-        .any(|dir| normalized.contains(dir));
+        .any(|dir| normalized.contains(dir))
+        || normalized.ends_with("/src/core.rs")
+        || normalized.ends_with("/src/domain.rs");
     let mut pass = Pass { scope: Vec::new(), core, sites: Vec::new() };
     pass.visit_file(&file);
     Ok(pass.sites)
@@ -115,8 +117,10 @@ fn call_rule(name: &str, core: bool) -> Option<&'static str> {
         "unwrap_or" | "unwrap_or_default" | "unwrap_or_else" => Some("FUNC_UNWRAP_OR"),
         "ok" => Some("FUNC_RESULT_OK"),
         "clone" | "clone_from" | "clone_into" | "cloned" | "clone_from_slice" | "to_owned"
-        | "to_vec" | "extend_from_slice" => Some("OWNERSHIP_EXPLICIT_CLONE"),
-        "forget" | "leak" => Some("OWNERSHIP_RESOURCE_LEAK"),
+        | "to_vec" | "to_vec_in" | "extend_from_slice" | "extend_from_within" => {
+            Some("OWNERSHIP_EXPLICIT_CLONE")
+        }
+        "forget" | "forget_unsized" | "leak" => Some("OWNERSHIP_RESOURCE_LEAK"),
         "unbounded_channel" | "unbounded" => Some("TIGERSTYLE_UNBOUNDED_CHANNEL"),
         "default" if core => Some("TIGERSTYLE_DEFAULTS"),
         "now" | "random" | "thread_rng" | "getrandom" if core => Some("TIGERSTYLE_NONDETERMINISM"),
@@ -157,13 +161,26 @@ fn nested(pass: &mut Pass, mac: &Macro, pair: &[TokenTree]) {
     }
 }
 
-fn expression_rule(expr: &Expr, core: bool) -> Option<&'static str> {
+fn peel(expr: &Expr) -> &Expr {
+    std::iter::successors(Some(expr), |node| match node {
+        Expr::Paren(paren) => Some(paren.expr.as_ref()),
+        Expr::Group(group) => Some(group.expr.as_ref()),
+        _ => None,
+    })
+    .last()
+    .map_or(expr, |node| node)
+}
+
+fn expression_rule(expr: &Expr) -> Option<&'static str> {
     match expr {
         Expr::Unsafe(_) => Some("BYPASS_INTERNAL_UNSAFE"),
         Expr::Cast(_) => Some("clippy::as_conversions"),
         Expr::Index(_) => Some("clippy::indexing_slicing"),
-        Expr::Loop(_) | Expr::While(_) if core => Some("BOUNDED_EXECUTION_UNBOUNDED_LOOP"),
-        Expr::ForLoop(item) if matches!(&*item.expr, Expr::Range(range) if range.end.is_none()) => {
+        Expr::Loop(_) => Some("BOUNDED_EXECUTION_UNBOUNDED_LOOP"),
+        Expr::While(item) if !matches!(peel(&item.cond), Expr::Let(_)) => {
+            Some("BOUNDED_EXECUTION_UNBOUNDED_LOOP")
+        }
+        Expr::ForLoop(item) if matches!(peel(&item.expr), Expr::Range(range) if range.end.is_none()) => {
             Some("TIGERSTYLE_UNBOUNDED_ITERATION")
         }
         _ => None,
@@ -208,13 +225,35 @@ fn scan_trait_item_fn(state: &mut Pass, node: &syn::TraitItemFn) {
 }
 
 fn scan_expr(state: &mut Pass, node: &Expr) {
-    if let Some(rule) = expression_rule(node, state.core) {
+    if let Some(rule) = expression_rule(node) {
         state.record(rule, node.span(), node);
     }
     visit::visit_expr(state, node);
 }
 
+fn repeated_name(state: &Pass, ident: &Ident) -> bool {
+    state.core && state.scope.last().is_some_and(|name| ident == name.as_str())
+}
+
+fn recursive_call(state: &Pass, node: &syn::ExprCall) -> bool {
+    let Expr::Path(target) = peel(&node.func) else { return false };
+    let path = &target.path;
+    let Some(last) = path.segments.last() else { return false };
+    repeated_name(state, &last.ident)
+        && (path.segments.len() == 1
+            || (path.segments.len() == 2
+                && path
+                    .segments
+                    .first()
+                    .is_some_and(|segment| segment.ident == "Self" || segment.ident == "self")))
+}
+
 fn scan_expr_method_call(state: &mut Pass, node: &syn::ExprMethodCall) {
+    if repeated_name(state, &node.method)
+        && matches!(peel(&node.receiver),Expr::Path(path) if path.path.is_ident("self"))
+    {
+        state.record("TIGERSTYLE_RECURSION", node.method.span(), node);
+    }
     call(state, &node.method, node);
     visit::visit_expr_method_call(state, node);
 }
@@ -243,6 +282,9 @@ fn allocates(path: &syn::Path, name: &Ident) -> bool {
 }
 
 fn scan_expr_call(state: &mut Pass, node: &syn::ExprCall) {
+    if recursive_call(state, node) {
+        state.record("TIGERSTYLE_RECURSION", node.func.span(), node);
+    }
     let Expr::Path(path) = node.func.as_ref() else { return visit::visit_expr_call(state, node) };
     qualified(state, &path.path, node, !node.args.is_empty());
     for attr in &node.attrs {
@@ -264,7 +306,38 @@ fn scan_field(state: &mut Pass, node: &syn::Field) {
     visit::visit_field(state, node);
 }
 
+#[derive(Default)]
+struct Condition {
+    compound: bool,
+}
+
+impl<'ast> Visit<'ast> for Condition {
+    fn visit_expr_binary(&mut self, expr: &'ast syn::ExprBinary) {
+        self.compound |= matches!(expr.op, syn::BinOp::And(_) | syn::BinOp::Or(_));
+        visit::visit_expr_binary(self, expr);
+    }
+}
+
+fn first_condition(input: syn::parse::ParseStream<'_>) -> syn::Result<Expr> {
+    let condition = input.parse::<Expr>()?;
+    let _diagnostic = input.parse::<proc_macro2::TokenStream>()?;
+    Ok(condition)
+}
+
+fn compound_assertion(node: &Macro) -> bool {
+    if node.path.segments.last().is_none_or(|segment| segment.ident.unraw() != "assert") {
+        return false;
+    }
+    let Ok(condition) = node.parse_body_with(first_condition) else { return false };
+    let mut visitor = Condition::default();
+    visitor.visit_expr(&condition);
+    visitor.compound
+}
+
 fn scan_macro(state: &mut Pass, node: &Macro) {
+    if state.core && compound_assertion(node) {
+        state.record("TIGERSTYLE_COMPOUND_ASSERT", node.span(), node);
+    }
     if let Some(last) = node.path.segments.last() {
         macro_name(state, &last.ident, node);
     }
