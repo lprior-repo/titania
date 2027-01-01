@@ -117,6 +117,15 @@ fn assert_exact_help(args: &[&str]) {
 }
 
 fn run_in(cwd: &Path, args: &[&str]) -> (i32, String, String) {
+    static CLIPPY_FIXTURE: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    let _slot = if args == ["run-lane", "clippy"] {
+        match CLIPPY_FIXTURE.lock() {
+            Ok(guard) => Some(guard),
+            Err(error) => return (-1, String::new(), error.to_string()),
+        }
+    } else {
+        None
+    };
     let mut cmd = Command::new(binary());
     let _ = cmd.current_dir(cwd);
     let _ = cmd.args(args);
@@ -130,8 +139,13 @@ fn run_in(cwd: &Path, args: &[&str]) -> (i32, String, String) {
         let _ = cmd.env("CARGO_TARGET_DIR", ctd);
     }
 
-    let output = cmd.output().expect("failed to spawn titania-check");
-    let code = output.status.code().unwrap_or(-1);
+    let output = match cmd.output() {
+        Ok(output) => output,
+        Err(error) => return (-1, String::new(), error.to_string()),
+    };
+    let Some(code) = output.status.code() else {
+        return (-1, String::new(), output.status.to_string());
+    };
     let stdout = String::from_utf8_lossy(&output.stdout).to_string();
     let stderr = String::from_utf8_lossy(&output.stderr).to_string();
     (code, stdout, stderr)
@@ -206,6 +220,9 @@ fn assert_empty_workspace_reject(args: &[&str], expected_gate_failures: usize) {
 }
 
 fn package(name: &str, lib_rs: &str, main_rs: &str) -> Result<TempDir, std::io::Error> {
+    #[cfg(target_os = "linux")]
+    let temp = tempfile::tempdir_in("/var/tmp")?;
+    #[cfg(not(target_os = "linux"))]
     let temp = tempfile::tempdir()?;
     fs::write(
         temp.path().join("rust-toolchain.toml"),
@@ -1155,6 +1172,28 @@ fn check_scope_edit_preserves_already_correct_env() {
         "moon subprocess must inherit the already-correct RUSTUP_HOME, got: {recorded_env}"
     );
     assert!(!stderr.contains("hint:"), "no hint when hermetic dirs exist, got stderr: {stderr}");
+}
+
+#[test]
+fn run_lane_policy_scan_rejects_a_parent_cargo_config() -> Result<(), Box<dyn std::error::Error>> {
+    let temp = package("policy_parent_config", "pub fn value() {}\n", "")?;
+    let child = temp.path().join("child");
+    fs::create_dir(&child)?;
+    fs::rename(temp.path().join("Cargo.toml"), child.join("Cargo.toml"))?;
+    fs::rename(temp.path().join("src"), child.join("src"))?;
+    fs::create_dir(temp.path().join(".cargo"))?;
+    fs::write(temp.path().join(".cargo/config.toml"), "[build]\njobs = 1\n")?;
+    let (code, stdout, stderr) = run_in_without_policy_env(&child, &["run-lane", "policy-scan"]);
+    assert_eq!(code, 1, "{stderr}");
+    assert!(stdout.is_empty());
+    let report: Value = serde_json::from_slice(&fs::read(release_policy_artifact_path(&child))?)?;
+    let findings =
+        report.pointer("/outcome/Findings").and_then(Value::as_array).ok_or("no findings")?;
+    assert!(findings.iter().any(|finding| {
+        finding.get("rule_id").and_then(Value::as_str) == Some("BYPASS_CARGO_CONFIG_PARENT")
+    }));
+    temp.close()?;
+    Ok(())
 }
 
 #[test]

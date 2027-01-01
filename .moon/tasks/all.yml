@@ -56,7 +56,10 @@ tasks:
       - '@group(sources)'
 
   comment-free:
-    command: 'python3 scripts/dev/comment_free.py --check'
+    script: >-
+      mkdir -p .titania/cache &&
+      rustc --edition=2024 -D warnings scripts/dev/comment_free.rs -o .titania/cache/comment-free &&
+      .titania/cache/comment-free --check
     options:
       runInCI: true
     inputs:
@@ -65,7 +68,7 @@ tasks:
       - 'titania/**/*.rs'
       - 'verification/**/*.rs'
       - 'scripts/**/*'
-      - 'scripts/dev/comment_free.py'
+      - 'scripts/dev/comment_free.rs'
 
   lint-src:
     # ZERO TOLERANCE for source. Catches ALL clippy issues.
@@ -238,8 +241,11 @@ tasks:
 
   titania-compile:
     command: 'CARGO_TARGET_DIR=".titania/cache/compile" cargo run --frozen --quiet -p titania-check -- run-lane compile'
-    deps: ['~:fetch-locked']
+    deps: ['~:setup-hermetic']
     toolchains: [rust]
+    env:
+      CARGO_HOME: '$workspaceRoot/.titania/hermetic/cargo-home'
+      RUSTUP_HOME: '$workspaceRoot/.titania/hermetic/rustup-home'
     options:
       runInCI: true
     inputs:
@@ -258,6 +264,9 @@ tasks:
     command: 'CARGO_TARGET_DIR=".titania/cache/clippy" cargo run --frozen --quiet -p titania-check -- run-lane clippy'
     deps: ['~:titania-compile']
     toolchains: [rust]
+    env:
+      CARGO_HOME: '$workspaceRoot/.titania/hermetic/cargo-home'
+      RUSTUP_HOME: '$workspaceRoot/.titania/hermetic/rustup-home'
     options:
       runInCI: true
     inputs:
@@ -342,9 +351,12 @@ tasks:
       - '.titania/out/release/policy-scan.json'
 
   titania-test:
-    command: 'PATH="$HOME/.local/share/mise/shims:$HOME/.cargo/bin:$PATH" CARGO_TARGET_DIR=".titania/cache/test" cargo run --frozen --quiet -p titania-check -- run-lane test'
+    command: 'CARGO_TARGET_DIR=".titania/cache/test" cargo run --frozen --quiet -p titania-check -- run-lane test'
     deps: ['~:titania-compile']
     toolchains: [rust]
+    env:
+      CARGO_HOME: '$workspaceRoot/.titania/hermetic/cargo-home'
+      RUSTUP_HOME: '$workspaceRoot/.titania/hermetic/rustup-home'
     options:
       cache: false
       runInCI: true
@@ -358,7 +370,10 @@ tasks:
 
   titania-deny:
     command: 'cargo run --frozen --quiet -p titania-check -- run-lane deny'
-    deps: ['~:fetch-locked']
+    deps: ['~:setup-hermetic']
+    env:
+      CARGO_HOME: '$workspaceRoot/.titania/hermetic/cargo-home'
+      RUSTUP_HOME: '$workspaceRoot/.titania/hermetic/rustup-home'
     options:
       cache: false
       runInCI: true
@@ -375,6 +390,9 @@ tasks:
     command: 'CARGO_TARGET_DIR=".titania/cache/release" cargo run --frozen --quiet -p titania-check -- run-lane build'
     deps: ['~:titania-compile']
     toolchains: [rust]
+    env:
+      CARGO_HOME: '$workspaceRoot/.titania/hermetic/cargo-home'
+      RUSTUP_HOME: '$workspaceRoot/.titania/hermetic/rustup-home'
     options:
       cache: false
       runInCI: true
