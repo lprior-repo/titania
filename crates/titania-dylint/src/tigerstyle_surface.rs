@@ -16,13 +16,13 @@ const MIN_ASSERTIONS_PER_FN: usize = 2;
 
 declare_lint! {
     pub TIGERSTYLE_ASSERTION_DENSITY,
-    Deny,
+    Forbid,
     "TIGERSTYLE_ASSERTION_DENSITY: non-trivial core function must have at least 2 assertions"
 }
 
 declare_lint! {
     pub TIGERSTYLE_CONST_INVARIANT,
-    Deny,
+    Forbid,
     "TIGERSTYLE_CONST_INVARIANT: core module declaring limit or size constants must include a compile-time `const _: () = assert!(...);` check"
 }
 

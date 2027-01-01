@@ -10,13 +10,13 @@ use rustc_span::sym;
 
 declare_lint! {
     pub TIGERSTYLE_COMPOUND_ASSERT,
-    Deny,
+    Forbid,
     "TIGERSTYLE_COMPOUND_ASSERT: core assertions must check a single condition"
 }
 
 declare_lint! {
     pub TIGERSTYLE_DEBUG_ASSERT,
-    Deny,
+    Forbid,
     "TIGERSTYLE_DEBUG_ASSERT: core checks must survive release builds"
 }
 

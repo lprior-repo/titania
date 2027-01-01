@@ -8,7 +8,7 @@ use crate::{test_scope::in_test_module, tigerstyle_surface::is_core_span};
 
 declare_lint! {
     pub TIGERSTYLE_NATIVE_WIDTH_FIELD,
-    Deny,
+    Forbid,
     "TIGERSTYLE_NATIVE_WIDTH_FIELD: use fixed-width integers in core data fields"
 }
 

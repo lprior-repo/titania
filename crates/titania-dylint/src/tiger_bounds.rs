@@ -8,7 +8,7 @@ use crate::{test_scope::in_test_module, tigerstyle_surface::is_core_span};
 
 declare_lint! {
     pub TIGERSTYLE_UNBOUNDED_ITERATION,
-    Deny,
+    Forbid,
     "TIGERSTYLE_UNBOUNDED_ITERATION: bound open iterator consumption in core"
 }
 

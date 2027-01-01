@@ -9,7 +9,7 @@ use std::collections::HashMap;
 
 declare_lint! {
     pub TIGERSTYLE_RECURSION,
-    Deny,
+    Forbid,
     "TIGERSTYLE_RECURSION: recursive call cycle in core"
 }
 

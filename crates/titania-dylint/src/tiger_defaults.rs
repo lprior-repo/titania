@@ -8,7 +8,7 @@ use crate::{test_scope::in_test_module, tigerstyle_surface::is_core_span};
 
 declare_lint! {
     pub TIGERSTYLE_DEFAULTS,
-    Deny,
+    Forbid,
     "TIGERSTYLE_DEFAULTS: make deterministic core initialization and recovery explicit"
 }
 

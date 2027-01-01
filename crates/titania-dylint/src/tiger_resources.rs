@@ -14,7 +14,7 @@ declare_lint! {
 
 declare_lint! {
     pub TIGERSTYLE_INDIRECT_CALL,
-    Deny,
+    Forbid,
     "TIGERSTYLE_INDIRECT_CALL: opaque dispatch prevents a closed call graph in deterministic core"
 }
 
