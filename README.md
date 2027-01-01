@@ -45,11 +45,21 @@ from your local pre-commit hook after any other required checks.
 
 The fast pass looks for syntax including unwraps, explicit clones and selected
 copy substitutes, panic macros, casts, indexing, lint suppression and functions
-over 70 lines. It checks selected deterministic-core rules by source path.
+over 70 lines. It rejects `loop`, plain `while` and directly open ranges,
+but permits `while let` and capped ranges. In core files it also checks
+direct self-calls and compound assertion predicates, not assertion messages.
 This is a fast rejection filter, not a compiler receipt. Same-named methods
 can be flagged, and aliases, generated code or indirect effects can require
 type resolution. Retain the compiler and change-review lanes below. A person
 or agent with control of local Git hooks or the binary can bypass them.
+
+Use `titania-check run-lane dylint` in the target crate for resolved calls and
+multi-function cycles. Check the exit status and `.titania/out/edit/dylint.json`.
+The installed plugin must match the target's Rust compiler. A mismatch is an
+infrastructure failure, **not** a clean scan. The fast check needs no plugin.
+To reproduce the hook acceptance suite in this repository on Unix, run
+`cargo test --locked -p titania-check --test tiger_commits`. The tests make
+real commits in temporary repositories without touching your index.
 
 ## What Titania Is
 
@@ -71,7 +81,7 @@ Set `overflow-checks = true` under `[profile.release]` in the workspace root.
 Package overrides must not disable it. Use checked arithmetic and return a
 domain error for invalid input rather than relying on an overflow trap.
 
-Titania recognizes `src/core/`, `src/domain/`, `crates/core/src/` and the
+Titania recognizes `src/core.rs`, `src/domain.rs`, `src/core/`, `src/domain/`, `crates/core/src/` and the
 source trees of `*-core` and `*-flow` crates. The compiler checks these properties there:
 
 - `TIGERSTYLE_ASSERTION_DENSITY` requires two checks in a function with at
