@@ -131,3 +131,5 @@ TIGERSTYLE_RUNTIME_ALLOCATION	dylint	Reject	RequiresHumanReview	explicit runtime
 TIGERSTYLE_NATIVE_WIDTH_FIELD	dylint	Reject	RequiresHumanReview	native-width integer in a domain field	Store a fixed-width quantity and use checked conversions at indexing boundaries.
 OWNERSHIP_EXPLICIT_CLONE	dylint	Reject	RequiresHumanReview	explicit production clone or owned copy	Borrow the value or move it once. Pass slices to readers and transfer ownership to consumers.
 OWNERSHIP_RESOURCE_LEAK	dylint	Reject	RequiresHumanReview	explicit resource leak or forgotten destructor	Keep a bounded owner and release its resources at a defined boundary.
+TIGERSTYLE_UNBOUNDED_CHANNEL	dylint	Reject	RequiresHumanReview	unbounded message channel	Set an explicit capacity and handle overload, shutdown and cancellation.
+TIGERSTYLE_INDIRECT_CALL	dylint	Reject	RequiresHumanReview	function pointer or dynamic dispatch in deterministic core	Use direct calls or exhaustive enum dispatch so cycles can be checked statically.

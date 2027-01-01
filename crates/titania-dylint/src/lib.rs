@@ -1,6 +1,7 @@
 #![feature(rustc_private)]
 
 extern crate rustc_ast;
+extern crate rustc_ast_pretty;
 extern crate rustc_driver as _;
 extern crate rustc_errors;
 extern crate rustc_hir;
@@ -20,6 +21,7 @@ pub mod tiger_asserts;
 pub mod tiger_bounds;
 pub mod tiger_defaults;
 pub mod tiger_recursion;
+pub mod tiger_resources;
 pub mod tiger_types;
 pub mod tigerstyle_surface;
 
@@ -172,6 +174,7 @@ pub fn register_lints(sess: &rustc_session::Session, lint_store: &mut LintStore)
     tiger_bounds::register(lint_store);
     tiger_defaults::register(lint_store);
     tiger_recursion::register(lint_store);
+    tiger_resources::register(lint_store);
     tiger_types::register(lint_store);
     lint_store.register_early_pass(|| Box::new(RequiredLintWeakening));
     lint_store.register_early_pass(|| Box::new(InternalEscape));
@@ -454,6 +457,8 @@ const REQUIRED_LINTS: &[&str] = &[
     "tigerstyle_debug_assert",
     "tigerstyle_defaults",
     "tigerstyle_recursion",
+    "tigerstyle_unbounded_channel",
+    "tigerstyle_indirect_call",
     "tigerstyle_unbounded_iteration",
     "tigerstyle_runtime_allocation",
     "tigerstyle_native_width_field",

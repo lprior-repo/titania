@@ -43,6 +43,7 @@ struct TigerStyleSurface {
 #[derive(Default)]
 struct AssertionCounter {
     count: usize,
+    guards: std::collections::BTreeSet<String>,
 }
 
 impl<'ast> Visitor<'ast> for AssertionCounter {
@@ -71,12 +72,33 @@ fn visit_immediate_expression(counter: &mut AssertionCounter, expr: &Expr) {
     if matches!(expr.kind, ExprKind::Closure(_) | ExprKind::Gen(..) | ExprKind::ConstBlock(_)) {
         return;
     }
-    if let ExprKind::If(_, block, _) = &expr.kind
+    if let ExprKind::If(condition, block, _) = &expr.kind
         && is_error_guard(block)
+        && independent_guard(counter, condition)
     {
         counter.count = counter.count.saturating_add(1);
     }
     walk_expr(counter, expr);
+}
+
+fn independent_guard(counter: &mut AssertionCounter, condition: &Expr) -> bool {
+    let Some(test) = std::iter::successors(Some(condition), |value| match &value.kind {
+        ExprKind::Paren(inner) => Some(inner.as_ref()),
+        _ => None,
+    })
+    .last() else {
+        return false;
+    };
+    if matches!(test.kind, ExprKind::Lit(_)) {
+        return false;
+    }
+    if let ExprKind::Binary(_, left, right) = &test.kind
+        && rustc_ast_pretty::pprust::expr_to_string(left)
+            == rustc_ast_pretty::pprust::expr_to_string(right)
+    {
+        return false;
+    }
+    counter.guards.insert(rustc_ast_pretty::pprust::expr_to_string(test))
 }
 
 fn is_error_guard(block: &Block) -> bool {

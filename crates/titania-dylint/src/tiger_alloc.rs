@@ -68,6 +68,10 @@ fn allocates<'tcx>(cx: &LateContext<'tcx>, expr: &'tcx Expr<'tcx>, path: &str) -
     match operation {
         "alloc" | "alloc_zeroed" | "realloc" | "allocate" | "allocate_zeroed" | "grow"
         | "grow_zeroed" => owner.contains("::alloc"),
+        "push" | "push_str" | "push_front" | "push_back" | "insert" | "insert_str" | "resize"
+        | "resize_with" | "extend" | "extend_from_slice" | "extend_from_within" | "append"
+        | "split_off" | "shrink_to" | "shrink_to_fit" | "or_insert" | "or_insert_with"
+        | "or_default" | "replace_range" => growing_owner(cx, expr),
         "from_utf16" => owner.ends_with("::string::String"),
         "from_elem" => owner.ends_with("::vec"),
         "format" => owner.ends_with("::fmt"),
@@ -109,4 +113,16 @@ fn collection(owner: &str) -> bool {
     ["::vec::Vec", "::string::String", "::collections::", "::ffi::OsString", "::path::PathBuf"]
         .iter()
         .any(|name| owner.contains(name))
+}
+
+fn growing_owner<'tcx>(cx: &LateContext<'tcx>, expr: &'tcx Expr<'tcx>) -> bool {
+    let (ExprKind::MethodCall(_, input, ..) | ExprKind::Call(_, [input, ..])) = expr.kind else {
+        return false;
+    };
+    let ty = cx.typeck_results().expr_ty_adjusted(input).peel_refs();
+    let Some(adt) = ty.ty_adt_def() else { return false };
+    let id = adt.did();
+    !id.is_local()
+        && matches!(cx.tcx.crate_name(id.krate).as_str(), "alloc" | "std")
+        && collection(&cx.tcx.def_path_str(id))
 }

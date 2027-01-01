@@ -869,3 +869,72 @@ fn tiger_types_rejects_only_the_forbidden_core_surface() {
         run_with_core("types_fail", "pub mod core;", Some(include_str!("cases/types/fail.rs")));
     assert_dylint_rejects(&invalid, "TIGERSTYLE_NATIVE_WIDTH_FIELD", "types in core");
 }
+
+#[test]
+fn resource_bounds_follow_real_calls_and_distinguish_fixed_storage() {
+    let accepted = r#"
+pub fn fixed(buf: &mut [u8; 16], seed: u8) { buf.fill(seed); }
+pub fn bounded() { let _pair = std::sync::mpsc::sync_channel::<u8>(4); }
+pub struct Local;
+impl Local { fn push(&mut self, _: u8) {} }
+pub fn local(x: &mut Local) { x.push(1); }
+pub fn apply(x: u8) -> u8 { let plus = |a: u8| a.saturating_add(1); plus(x) }
+"#;
+    let output = run_with_core("fixed_storage", "pub mod core;", Some(accepted));
+    assert!(output.status.success(), "{}", combined_output(&output));
+    for (name, source, rule) in [
+        (
+            "channel",
+            "use std::sync::mpsc::channel as open; pub fn f() { let _pair = open::<u8>(); }",
+            "TIGERSTYLE_UNBOUNDED_CHANNEL",
+        ),
+        ("grow", "pub fn f(xs: &mut Vec<u8>) { xs.push(1); }", "TIGERSTYLE_RUNTIME_ALLOCATION"),
+        (
+            "extend",
+            "pub fn f(xs: &mut Vec<u8>) { xs.extend([1,2]); }",
+            "TIGERSTYLE_RUNTIME_ALLOCATION",
+        ),
+        (
+            "grow_text",
+            "pub fn f(xs: &mut String) { String::push_str(xs, \"x\"); }",
+            "TIGERSTYLE_RUNTIME_ALLOCATION",
+        ),
+        (
+            "grow_map",
+            "pub fn f(m: &mut std::collections::BTreeMap<u8,u8>) { let _old = m.insert(0,1); }",
+            "TIGERSTYLE_RUNTIME_ALLOCATION",
+        ),
+        ("opaque", "pub fn f(cb: fn(u8) -> u8, n: u8) -> u8 { cb(n) }", "TIGERSTYLE_INDIRECT_CALL"),
+        (
+            "virtual",
+            "pub trait T { fn run(&self); } pub fn f(x: &dyn T) { x.run(); }",
+            "TIGERSTYLE_INDIRECT_CALL",
+        ),
+        (
+            "closure_cycle",
+            "pub fn f(n: u8) -> bool { let g = |x| f(x); n == 0 || g(n - 1) }",
+            "TIGERSTYLE_RECURSION",
+        ),
+    ] {
+        let output = run_with_core(name, "pub mod core;", Some(source));
+        assert_dylint_rejects(&output, rule, name);
+    }
+}
+
+#[test]
+fn duplicate_and_constant_return_guards_do_not_pad_assertion_density() {
+    let module = r#"
+pub fn check(n: u32) -> Result<u32, u32> {
+    if n > 100 { return Err(n); }
+    if (n > 100) { return Err(1); }
+    if false { return Err(2); }
+    if n != n { return Err(3); }
+    let a = n.min(100);
+    let b = a.saturating_add(1);
+    let c = b.min(101);
+    Ok(c)
+}
+"#;
+    let output = run_with_core("padded_guards", "pub mod core;", Some(module));
+    assert_dylint_rejects(&output, "1/2 assertions", "single independent guard");
+}
