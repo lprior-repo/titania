@@ -23,29 +23,34 @@ pub(crate) fn register(store: &mut LintStore) {
 
 impl<'tcx> LateLintPass<'tcx> for TigerTypes {
     fn check_field_def(&mut self, cx: &LateContext<'tcx>, field: &'tcx FieldDef<'tcx>) {
-        let site = field.ty.span.source_callsite();
-        if !is_core_span(cx, site) || in_test_module(cx, field.hir_id) {
-            return;
-        }
-        let parent = cx.tcx.parent(field.def_id.to_def_id());
-        if !matches!(cx.tcx.def_kind(parent), DefKind::Struct | DefKind::Variant) {
-            return;
-        }
-        let resolved = cx.tcx.type_of(field.def_id).instantiate_identity().skip_normalization();
-        if contains_native_width(resolved) {
-            cx.emit_span_lint(
-                TIGERSTYLE_NATIVE_WIDTH_FIELD,
-                site,
-                DiagDecorator(|diag| {
-                    let _diagnostic = diag
-                        .primary_message(
-                            "TIGERSTYLE_NATIVE_WIDTH_FIELD: core field contains `usize` or `isize`",
-                        )
-                        .help("store a fixed-width integer and convert at the indexing boundary");
-                }),
-            );
-        }
+        check_domain_field(cx, field);
     }
+}
+
+fn check_domain_field(cx: &LateContext<'_>, field: &FieldDef<'_>) {
+    let site = field.ty.span.source_callsite();
+    if !is_core_span(cx, site) || in_test_module(cx, field.hir_id) {
+        return;
+    }
+    let parent = cx.tcx.parent(field.def_id.to_def_id());
+    if !matches!(cx.tcx.def_kind(parent), DefKind::Struct | DefKind::Variant) {
+        return;
+    }
+    let resolved = cx.tcx.type_of(field.def_id).instantiate_identity().skip_normalization();
+    if !contains_native_width(resolved) {
+        return;
+    }
+    cx.emit_span_lint(
+        TIGERSTYLE_NATIVE_WIDTH_FIELD,
+        site,
+        DiagDecorator(|diag| {
+            let _diagnostic = diag
+                .primary_message(
+                    "TIGERSTYLE_NATIVE_WIDTH_FIELD: core field contains `usize` or `isize`",
+                )
+                .help("store a fixed-width integer and convert at the indexing boundary");
+        }),
+    );
 }
 
 fn contains_native_width(resolved: Ty<'_>) -> bool {
@@ -55,7 +60,7 @@ fn contains_native_width(resolved: Ty<'_>) -> bool {
             Some(ty::Uint(UintTy::Usize) | ty::Int(IntTy::Isize)) => return true,
             Some(ty::Adt(def, _)) if def.is_phantom_data() => parts.skip_current_subtree(),
             None => parts.skip_current_subtree(),
-            _ => {}
+            _ => (),
         }
     }
     false
