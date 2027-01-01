@@ -23,27 +23,31 @@ pub(crate) fn register(store: &mut LintStore) {
 
 impl<'tcx> LateLintPass<'tcx> for TigerBounds {
     fn check_expr(&mut self, cx: &LateContext<'tcx>, expr: &'tcx Expr<'tcx>) {
-        let Some(input) = consumed_input(expr) else { return };
-        let site = input.span.source_callsite();
-        if !is_core_span(cx, site) || in_test_module(cx, expr.hir_id) {
-            return;
-        }
-        let Some(types) = cx.maybe_typeck_results() else { return };
-        if !open_source(cx, types.expr_ty(input)) || already_reported(cx, input) {
-            return;
-        }
-        cx.emit_span_lint(
-            TIGERSTYLE_UNBOUNDED_ITERATION,
-            site,
-            DiagDecorator(|diag| {
-                let _diagnostic = diag
-                    .primary_message(
-                        "TIGERSTYLE_UNBOUNDED_ITERATION: open iterator consumed without a bound",
-                    )
-                    .help("use a finite range or apply .take(limit) before consumption");
-            }),
-        );
+        check_bounds(cx, expr);
     }
+}
+
+fn check_bounds<'tcx>(cx: &LateContext<'tcx>, expr: &'tcx Expr<'tcx>) {
+    let Some(input) = consumed_input(expr) else { return };
+    let site = input.span.source_callsite();
+    if !is_core_span(cx, site) || in_test_module(cx, expr.hir_id) {
+        return;
+    }
+    let Some(types) = cx.maybe_typeck_results() else { return };
+    if !open_source(cx, types.expr_ty(input)) || already_reported(cx, input) {
+        return;
+    }
+    cx.emit_span_lint(
+        TIGERSTYLE_UNBOUNDED_ITERATION,
+        site,
+        DiagDecorator(|diag| {
+            let _diagnostic = diag
+                .primary_message(
+                    "TIGERSTYLE_UNBOUNDED_ITERATION: open iterator consumed without a bound",
+                )
+                .help("use a finite range or apply .take(limit) before consumption");
+        }),
+    );
 }
 
 fn consumed_input<'tcx>(expr: &'tcx Expr<'tcx>) -> Option<&'tcx Expr<'tcx>> {
@@ -111,26 +115,30 @@ fn already_reported(cx: &LateContext<'_>, input: &Expr<'_>) -> bool {
 }
 
 fn open_source<'tcx>(cx: &LateContext<'tcx>, ty: Ty<'tcx>) -> bool {
-    std::iter::successors(Some(ty.peel_refs()), |current| {
-        let rustc_middle::ty::Adt(def, args) = *current.kind() else { return None };
-        if cx.tcx.crate_name(def.did().krate).as_str() != "core" {
-            return None;
+    std::iter::successors(Some(ty.peel_refs()), |current| adapter_input(cx, *current))
+        .any(|current| is_open_iterator(cx, current))
+}
+
+fn adapter_input<'tcx>(cx: &LateContext<'tcx>, current: Ty<'tcx>) -> Option<Ty<'tcx>> {
+    let rustc_middle::ty::Adt(def, args) = *current.kind() else { return None };
+    if cx.tcx.crate_name(def.did().krate).as_str() != "core" {
+        return None;
+    }
+    match cx.tcx.item_name(def.did()).as_str() {
+        "Map" | "Filter" | "FilterMap" | "Enumerate" | "Skip" | "SkipWhile" | "Inspect"
+        | "StepBy" | "Cloned" | "Copied" | "Fuse" | "Peekable" | "FlatMap" | "Flatten" => {
+            args.types().next().map(Ty::peel_refs)
         }
-        match cx.tcx.item_name(def.did()).as_str() {
-            "Map" | "Filter" | "FilterMap" | "Enumerate" | "Skip" | "SkipWhile" | "Inspect"
-            | "StepBy" | "Cloned" | "Copied" | "Fuse" | "Peekable" | "FlatMap" | "Flatten" => {
-                args.types().next().map(Ty::peel_refs)
-            }
-            _ => None,
-        }
-    })
-    .any(|current| {
-        current.ty_adt_def().is_some_and(|def| {
-            cx.tcx.crate_name(def.did().krate).as_str() == "core"
-                && matches!(
-                    cx.tcx.item_name(def.did()).as_str(),
-                    "RangeFrom" | "Cycle" | "Repeat" | "RepeatWith" | "FromFn" | "Successors"
-                )
-        })
+        _ => None,
+    }
+}
+
+fn is_open_iterator<'tcx>(cx: &LateContext<'tcx>, current: Ty<'tcx>) -> bool {
+    current.ty_adt_def().is_some_and(|def| {
+        cx.tcx.crate_name(def.did().krate).as_str() == "core"
+            && matches!(
+                cx.tcx.item_name(def.did()).as_str(),
+                "RangeFrom" | "Cycle" | "Repeat" | "RepeatWith" | "FromFn" | "Successors"
+            )
     })
 }
