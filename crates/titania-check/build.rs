@@ -20,25 +20,18 @@ fn main() {
 }
 
 fn emit_rerun_if_git_head_changed() {
-    let Ok(output) = Command::new("git")
-        .args(["rev-parse", "--git-path", "HEAD"])
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .output()
-    else {
-        return;
-    };
-    if !output.status.success() {
-        return;
+    watch_git_path("HEAD");
+    if let Ok(reference) = git_line(&["symbolic-ref", "--quiet", "HEAD"]) {
+        watch_git_path(&reference);
+        watch_git_path("packed-refs");
     }
-    let Ok(head_path) = String::from_utf8(output.stdout) else {
-        return;
-    };
-    let trimmed = head_path.trim();
-    if !trimmed.is_empty() {
+}
+
+fn watch_git_path(name: &str) {
+    let Ok(path) = git_line(&["rev-parse", "--git-path", name]) else { return };
+    if std::path::Path::new(&path).is_file() {
         let mut stdout = std::io::stdout().lock();
-        match writeln!(stdout, "cargo:rerun-if-changed={trimmed}") {
+        match writeln!(stdout, "cargo:rerun-if-changed={path}") {
             Ok(()) | Err(_) => (),
         }
     }
@@ -47,26 +40,30 @@ fn emit_rerun_if_git_head_changed() {
 enum ShaError {
     Git,
     Utf8,
-    Empty,
+    InvalidLine,
 }
 
 fn resolve_git_sha() -> Result<String, ShaError> {
+    git_line(&["rev-parse", "--short", "HEAD"])
+}
+
+fn git_line(args: &[&str]) -> Result<String, ShaError> {
     let output = Command::new("git")
-        .args(["rev-parse", "--short", "HEAD"])
+        .args(args)
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
+        .stderr(Stdio::null())
         .output()
         .map_err(|_io| ShaError::Git)?;
     if !output.status.success() {
         return Err(ShaError::Git);
     }
-    let raw = String::from_utf8(output.stdout).map_err(|_utf8| ShaError::Utf8)?;
-    let trimmed = raw.trim();
-    if trimmed.is_empty() {
-        return Err(ShaError::Empty);
+    let mut raw = String::from_utf8(output.stdout).map_err(|_utf8| ShaError::Utf8)?;
+    raw.truncate(raw.trim_end().len());
+    if raw.is_empty() || raw.contains(['\r', '\n']) {
+        return Err(ShaError::InvalidLine);
     }
-    Ok(trimmed.to_owned())
+    Ok(raw)
 }
 
 fn sanitize_sha(raw: &str) -> String {
