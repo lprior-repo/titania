@@ -32,11 +32,21 @@ pub fn write_lane_artifact(
     lane: Lane,
     outcome: &LaneOutcome,
 ) -> Result<PathBuf, ArtifactWriterError> {
+    write_artifact_in(target_root, scope.name(), lane, outcome)
+}
+
+pub(crate) fn write_artifact_in(
+    target_root: &Path,
+    directory: &str,
+    lane: Lane,
+    outcome: &LaneOutcome,
+) -> Result<PathBuf, ArtifactWriterError> {
     validate_target_root(target_root)?;
 
-    let artifact_dir = target_root.join(".titania").join("out").join(scope.name());
-    fs::create_dir_all(&artifact_dir)
-        .map_err(|source| ArtifactWriterError::CreateDir { path: artifact_dir.clone(), source })?;
+    let artifact_dir = target_root.join(".titania").join("out").join(directory);
+    if let Err(source) = fs::create_dir_all(&artifact_dir) {
+        return Err(ArtifactWriterError::CreateDir { path: artifact_dir, source });
+    }
 
     let final_path = artifact_dir.join(lane_file_name(lane));
     let temp_path = artifact_dir.join(temp_file_name(lane));

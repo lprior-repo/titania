@@ -7,7 +7,7 @@ use titania_core::{
 
 use crate::{
     CommandOutput, Finding, LaneReport,
-    artifact_writer::{ArtifactWriterError, write_lane_artifact},
+    artifact_writer::{ArtifactWriterError, write_artifact_in, write_lane_artifact},
 };
 
 #[derive(Debug, Error)]
@@ -55,6 +55,10 @@ pub(super) fn write_artifacts(
     lane: Lane,
     outcome: &LaneOutcome,
 ) -> Result<(), OutcomeBuildError> {
+    if matches!(lane, Lane::Kani | Lane::Mutants) {
+        let _path = write_artifact_in(target.as_std_path(), "extended", lane, outcome)?;
+        return Ok(());
+    }
     containing_scopes(lane)
         .iter()
         .try_for_each(|scope| {
@@ -262,6 +266,36 @@ mod tests {
     fn dependency_free_deny_finding_is_workspace_location() {
         let finding = Finding::new(RuleId::new("DENY_UNKNOWN").unwrap(), "WTFPL", 0, "m");
         assert_eq!(core_finding(Lane::Deny, &finding).location(), &Location::workspace());
+    }
+
+    #[test]
+    fn native_lanes_replace_clean_with_skipped_in_extended_only() {
+        use titania_core::{ArtifactOutcome, LaneArtifact, LaneOutcome, SkipReason, ToolKind};
+
+        let dir = tempfile::tempdir().unwrap();
+        let target = super::TargetProject::try_from_path_string(
+            camino::Utf8Path::from_path(dir.path()).unwrap(),
+        )
+        .unwrap();
+        let out = dir.path().join(".titania/out");
+        for (lane, tool, file) in [
+            (Lane::Kani, ToolKind::CargoKani, "kani.json"),
+            (Lane::Mutants, ToolKind::CargoMutants, "mutants.json"),
+        ] {
+            let clean = super::clean_outcome(lane, "1.0", b"ok").unwrap();
+            let skipped = LaneOutcome::Skipped { reason: SkipReason::ToolUnavailable(tool) };
+            for outcome in [clean, skipped] {
+                super::write_artifacts(&target, lane, &outcome).unwrap();
+                let expected = LaneArtifact::new(lane, ArtifactOutcome::from(&outcome));
+                assert_eq!(
+                    std::fs::read(out.join("extended").join(file)).unwrap(),
+                    serde_json::to_vec_pretty(&expected).unwrap()
+                );
+            }
+        }
+        assert!(!out.join("release").exists());
+        assert!(!out.join("edit").exists());
+        assert!(!out.join("prepush").exists());
     }
 
     const SCOPES: &[GateScope] = &[GateScope::Edit, GateScope::Prepush, GateScope::Release];
