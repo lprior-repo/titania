@@ -33,6 +33,7 @@ const REQUIRED: &[&str] = &[
     "HOLZMAN_PANIC_DBG",
     "TIGERSTYLE_ASSERTION_DENSITY",
     "TIGERSTYLE_CONST_INVARIANT",
+    "TIGERSTYLE_NONDETERMINISM",
     "PANIC_SURFACE_001",
     "FORBIDDEN_001",
     "DENY_MULTIPLE_VERSIONS",
@@ -90,7 +91,7 @@ fn catalog_contains_required_finite_rule_ids() {
 }
 
 #[test]
-fn explain_assertion_density_gives_debug_pre_and_postconditions() {
+fn explain_assertion_density_gives_release_pre_and_postconditions() {
     let entry = explain_rule("TIGERSTYLE_ASSERTION_DENSITY").expect("assertion density rule");
     assert_eq!(entry.source, "dylint");
     assert_eq!(entry.effect, "Reject");
@@ -98,8 +99,7 @@ fn explain_assertion_density_gives_debug_pre_and_postconditions() {
     assert!(entry.pattern.contains("at least 10 lines and at least 4 body statements"));
     assert_eq!(
         entry.description,
-        "Rejects functions with fewer than 2 assertions. Use debug_assert! to check a \
-         precondition on entry and a postcondition before returning."
+        "Rejects functions with fewer than 2 release-active checks. Check preconditions and postconditions with explicit typed error guards."
     );
     assert_eq!(
         RepairHint::for_rule(&entry.rule_id),
@@ -112,7 +112,9 @@ fn explain_assertion_density_gives_debug_pre_and_postconditions() {
     );
     assert_eq!(
         entry.example_repair.as_deref(),
-        Some("debug_assert!(size <= free); used += size; debug_assert!(used <= capacity);")
+        Some(
+            "if size > free { return Err(Full); } let next = used.checked_add(size).ok_or(Overflow)?; if next > capacity { return Err(Full); }"
+        )
     );
 }
 

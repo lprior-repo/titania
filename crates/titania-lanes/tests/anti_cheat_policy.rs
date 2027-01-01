@@ -496,7 +496,10 @@ fn allowed_groups_that_switch_required_lints_off_are_weakenings() -> TestResult 
 
 #[test]
 fn inline_workspace_table_still_needs_the_lint_policy() -> TestResult {
-    let report = lints_report("Cargo.toml", "workspace = { members = [\"crates/a\"] }\n")?;
+    let report = lints_report(
+        "Cargo.toml",
+        "workspace = { members = [\"crates/a\"] }\n[profile.release]\noverflow-checks = true\n",
+    )?;
     assert_only_rule(&report, LINTS, 1);
     assert!(report.findings()[0].message().contains("[workspace.lints]"));
     Ok(())

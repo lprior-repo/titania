@@ -129,6 +129,7 @@ mod tests {
         assert_eq!(catalog_effect("DENY_WILDCARD_DEPENDENCY"), Some(FindingEffect::Reject));
         assert_eq!(catalog_effect("DENY_MALFORMED_OUTPUT"), Some(FindingEffect::Reject));
         assert_eq!(catalog_effect("TIGERSTYLE_ASSERTION_DENSITY"), Some(FindingEffect::Reject));
+        assert_eq!(catalog_effect("TIGERSTYLE_NONDETERMINISM"), Some(FindingEffect::Reject));
         assert_eq!(catalog_effect("TIGERSTYLE_CONST_INVARIANT"), Some(FindingEffect::Reject));
         assert_eq!(catalog_effect("NOT_A_RULE"), None);
     }

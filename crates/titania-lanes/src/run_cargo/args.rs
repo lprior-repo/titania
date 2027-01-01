@@ -69,6 +69,19 @@ const CLIPPY_ARGS: &[&str] = &[
     "clippy::future_not_send",
     "-D",
     "clippy::large_futures",
+    "-Dnon_ascii_idents",
+    "-Dclippy::unchecked_time_subtraction",
+    "-Dclippy::wildcard_enum_match_arm",
+    "-Dclippy::shadow_same",
+    "-Dclippy::shadow_reuse",
+    "-Dclippy::shadow_unrelated",
+    "-Dclippy::large_stack_arrays",
+    "-Dclippy::large_stack_frames",
+    "-Dclippy::large_types_passed_by_value",
+    "-Dclippy::infinite_loop",
+    "-Dclippy::mem_forget",
+    "-Dclippy::undocumented_unsafe_blocks",
+    "-Dclippy::multiple_unsafe_ops_per_block",
     "-D",
     "clippy::allow_attributes",
     "-D",
@@ -214,6 +227,19 @@ mod tests {
                 "clippy::future_not_send",
                 "-D",
                 "clippy::large_futures",
+                "-Dnon_ascii_idents",
+                "-Dclippy::unchecked_time_subtraction",
+                "-Dclippy::wildcard_enum_match_arm",
+                "-Dclippy::shadow_same",
+                "-Dclippy::shadow_reuse",
+                "-Dclippy::shadow_unrelated",
+                "-Dclippy::large_stack_arrays",
+                "-Dclippy::large_stack_frames",
+                "-Dclippy::large_types_passed_by_value",
+                "-Dclippy::infinite_loop",
+                "-Dclippy::mem_forget",
+                "-Dclippy::undocumented_unsafe_blocks",
+                "-Dclippy::multiple_unsafe_ops_per_block",
                 "-D",
                 "clippy::allow_attributes",
                 "-D",
@@ -353,9 +379,10 @@ mod tests {
     fn clippy_args_have_exact_canonical_gate_length() {
         let argv = args_for_lane(CargoLane::Clippy);
         const DENY_PAIRS: usize = 34;
+        const COMPACT_DENIALS: usize = 13;
         const ALLOW_PAIRS: usize = 3;
         const CARGO_PREFIX: usize = 9;
-        assert_eq!(argv.len(), CARGO_PREFIX + 2 * DENY_PAIRS + 2 * ALLOW_PAIRS);
+        assert_eq!(argv.len(), CARGO_PREFIX + 2 * DENY_PAIRS + COMPACT_DENIALS + 2 * ALLOW_PAIRS);
     }
 
     #[test]

@@ -9,10 +9,17 @@ extern crate rustc_middle;
 extern crate rustc_session;
 extern crate rustc_span;
 
+pub mod deterministic_core;
 pub mod functional_surface;
 pub mod ownership_surface;
 pub mod panic_surface;
 pub mod test_scope;
+pub mod tiger_alloc;
+pub mod tiger_asserts;
+pub mod tiger_bounds;
+pub mod tiger_defaults;
+pub mod tiger_recursion;
+pub mod tiger_types;
 pub mod tigerstyle_surface;
 
 use rustc_ast::{AttrStyle, MetaItem, MetaItemInner};
@@ -151,10 +158,17 @@ pub fn register_lints(sess: &rustc_session::Session, lint_store: &mut LintStore)
         BYPASS_INTERNAL_UNSTABLE,
         BYPASS_INTERNAL_UNSAFE,
     ]);
+    deterministic_core::register(lint_store);
     functional_surface::register(lint_store);
     ownership_surface::register(lint_store);
     panic_surface::register(lint_store);
     tigerstyle_surface::register(lint_store);
+    tiger_alloc::register(lint_store);
+    tiger_asserts::register(lint_store);
+    tiger_bounds::register(lint_store);
+    tiger_defaults::register(lint_store);
+    tiger_recursion::register(lint_store);
+    tiger_types::register(lint_store);
     lint_store.register_early_pass(|| Box::new(RequiredLintWeakening));
     lint_store.register_early_pass(|| Box::new(InternalEscape));
     lint_store.register_late_pass(|_| Box::new(PubAllow));
@@ -411,6 +425,28 @@ const REQUIRED_LINTS: &[&str] = &[
     "ai_lazy_box_dyn_error",
     "ai_silent_result_drop",
     "ownership_type_too_large",
+    "non_ascii_idents",
+    "clippy::unchecked_time_subtraction",
+    "clippy::wildcard_enum_match_arm",
+    "clippy::shadow_same",
+    "clippy::shadow_reuse",
+    "clippy::shadow_unrelated",
+    "clippy::large_stack_arrays",
+    "clippy::large_stack_frames",
+    "clippy::large_types_passed_by_value",
+    "clippy::infinite_loop",
+    "clippy::mem_forget",
+    "clippy::undocumented_unsafe_blocks",
+    "clippy::multiple_unsafe_ops_per_block",
+    "clippy::wildcard_imports",
+    "tigerstyle_nondeterminism",
+    "tigerstyle_compound_assert",
+    "tigerstyle_debug_assert",
+    "tigerstyle_defaults",
+    "tigerstyle_recursion",
+    "tigerstyle_unbounded_iteration",
+    "tigerstyle_runtime_allocation",
+    "tigerstyle_native_width_field",
     "tigerstyle_assertion_density",
     "tigerstyle_const_invariant",
 ];

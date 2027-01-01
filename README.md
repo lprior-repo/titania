@@ -34,6 +34,63 @@ policy citation.
 No prompt magic. No "the linter didn't complain." Just structured evidence
 your team can review, gate on, and accumulate over time.
 
+## Release safety and deterministic cores
+
+Set `overflow-checks = true` under `[profile.release]` in the workspace root.
+Package overrides must not disable it. Use checked arithmetic and return a
+domain error for invalid input rather than relying on an overflow trap.
+
+Titania recognizes `src/core/`, `src/domain/`, `crates/core/src/` and the
+source trees of `*-core` and `*-flow` crates. The compiler checks these properties there:
+
+- `TIGERSTYLE_ASSERTION_DENSITY` requires two checks in a function with at
+  least ten lines and four top-level statements. Prefer separate guards of
+  the form `if invalid { return Err(...); }`. `debug_assert!`, nested items,
+  deferred closures and inline constants do not discharge that obligation.
+  The separate production panic policy still applies. A count does not prove
+  that predicates are independent or that every path executes them.
+- `TIGERSTYLE_NONDETERMINISM` checks resolved standard library paths, including
+  aliases, for direct clock reads, environment mutation, thread spawning and
+  selected random-state hash constructors. Pass time and deterministic inputs
+  from the I/O layer instead. This is not transitive effect analysis. Exercise
+  the same seeded inputs twice and compare ordered outcomes as well.
+
+- `TIGERSTYLE_CONST_INVARIANT` requires a compile-time invariant in modules
+  declaring limit or size constants.
+- `TIGERSTYLE_COMPOUND_ASSERT` and `TIGERSTYLE_DEBUG_ASSERT` reject combined
+  boolean assertion conditions and debug-only checks. Keep each condition
+  independently actionable. Use typed rejection for invalid external input.
+- `TIGERSTYLE_RECURSION` walks the resolved local core call graph iteratively
+  and reports a call that closes a cycle, including mutual recursion. Function
+  pointers, dynamic dispatch and calls crossing crate boundaries can hide cycles.
+- `TIGERSTYLE_UNBOUNDED_ITERATION` detects consumption of known open iterators
+  through common adapters. Use finite ranges or enforce a cap with `take`.
+  A custom iterator or a variable cap still needs a termination argument.
+- `TIGERSTYLE_DEFAULTS` rejects implicit defaults, including qualified and
+  aliased trait calls. Supply explicit settings from the application boundary.
+- `TIGERSTYLE_NATIVE_WIDTH_FIELD` rejects native-width integers in domain
+  fields. Keep the protocol width explicit and convert at slice boundaries.
+- `TIGERSTYLE_RUNTIME_ALLOCATION` reports selected resolved allocation and
+  capacity APIs. It is not a global allocator trace. Measure allocation through
+  dependencies and verify capacity exhaustion and recovery on each hot path.
+
+Use `titania-check explain TIGERSTYLE_RECURSION` to inspect a repair. The
+Dylint fixture suite runs both accepted and rejected examples through rustc.
+Names, layout intent, benchmark representativeness, adequate assertion coverage
+and the relevance of failure simulations still need engineering review.
+
+### Reading verification evidence
+
+The CLI Kani harnesses bound symbolic ASCII inputs to keep model checking
+tractable. Decimal exactness covers one to four digits. A separate check
+covers `4294967296` through `4294967299`, just above `u32::MAX`. The
+unknown-command harness checks the echoed input for heads of up to three
+ASCII bytes without a leading dash. These bounds are not an unbounded proof.
+
+For binary mutations named `replace <from> with <to>`, the original operator
+identifies the family. The live lane rejects unknown operators. The outcome
+reader retains its arithmetic fallback for unrecognized historical records.
+
 ## What Titania Is Not
 
 - **Not a linter.** It's an aggregator over `clippy`, embedded `ast-grep`,

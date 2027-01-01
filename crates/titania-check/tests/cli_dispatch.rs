@@ -207,6 +207,10 @@ fn assert_empty_workspace_reject(args: &[&str], expected_gate_failures: usize) {
 fn package(name: &str, lib_rs: &str, main_rs: &str) -> Result<TempDir, std::io::Error> {
     let temp = tempfile::tempdir()?;
     fs::write(
+        temp.path().join("rust-toolchain.toml"),
+        include_str!("../../../rust-toolchain.toml"),
+    )?;
+    fs::write(
         temp.path().join("Cargo.toml"),
         format!(
             "[package]\nname = \"{name}\"\nversion = \"0.1.0\"\nedition = \"2024\"\n\

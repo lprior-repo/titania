@@ -58,8 +58,9 @@ HOLZMAN_PANIC_TODO	dylint	Reject	RequiresHumanReview	todo!	Rejects unfinished pr
 HOLZMAN_PANIC_UNIMPLEMENTED	dylint	Reject	RequiresHumanReview	unimplemented!	Rejects unfinished production unimplemented! placeholders.
 HOLZMAN_PANIC_UNREACHABLE	dylint	Reject	RequiresHumanReview	unreachable!	Rejects production unreachable! panic paths.
 HOLZMAN_PANIC_DBG	dylint	Reject	RequiresHumanReview	dbg!	Rejects production dbg! debug surface.
-TIGERSTYLE_ASSERTION_DENSITY	dylint	Reject	RequiresHumanReview	function in src/core/, src/domain/, *-flow/src/ or *-core/src/ with at least 10 lines and at least 4 body statements	Rejects functions with fewer than 2 assertions. Use debug_assert! to check a precondition on entry and a postcondition before returning.
-TIGERSTYLE_CONST_INVARIANT	dylint	Reject	RequiresHumanReview	limit or size constant in src/core/, src/domain/, *-flow/src/ or *-core/src/	Rejects modules without a compile-time invariant. Add const _: () = assert!(...); in the same module to check the bounds.
+TIGERSTYLE_ASSERTION_DENSITY	dylint	Reject	RequiresHumanReview	function in crates/core/src/, src/core/, src/domain/, *-flow/src/ or *-core/src/ with at least 10 lines and at least 4 body statements	Rejects functions with fewer than 2 release-active checks. Check preconditions and postconditions with explicit typed error guards.
+TIGERSTYLE_CONST_INVARIANT	dylint	Reject	RequiresHumanReview	limit or size constant in crates/core/src/, src/core/, src/domain/, *-flow/src/ or *-core/src/	Rejects modules without a compile-time invariant. Add const _: () = assert!(...); in the same module to check the bounds.
+TIGERSTYLE_NONDETERMINISM	dylint	Reject	RequiresHumanReview	standard clock reads, process effects or randomized hash constructors in deterministic core code	Inject time and external effects at the I/O boundary. Use ordered collections for replayable state.
 PANIC_SURFACE_001	panic-scan	Reject	RequiresHumanReview	legacy panic surface	Retired panic-scan compatibility rule; Dylint emits HOLZMAN_PANIC_* findings.
 DENY_ADVISORY	deny	Reject	RequiresHumanReview	RustSec advisory	Rejects dependency security advisories.
 DENY_LICENSE	deny	Reject	RequiresHumanReview	license rejected or unlicensed	Rejects dependency license violations.
@@ -121,3 +122,10 @@ INTEGRITY_SUPPRESSION	policy-scan	Reject	RequiresHumanReview	cfg_attr(.., expect
 INTEGRITY_TEST_VANISHED	judge	Reject	RequiresHumanReview	test ran before, does not run now	Rejects changes after which a trusted test no longer runs.
 INTEGRITY_SOURCE_MUTATED	judge	Reject	RequiresHumanReview	source changed while checks ran	Rejects builds or tests that rewrite the checked source.
 INTEGRITY_BASE_UNUSABLE	policy-scan	Reject	RequiresHumanReview	trusted commit missing	Rejects reviews that cannot compare against the trusted commit.
+TIGERSTYLE_COMPOUND_ASSERT	dylint	Reject	RequiresHumanReview	compound assertion condition	Separate independent predicates into individual checks with specific errors.
+TIGERSTYLE_DEBUG_ASSERT	dylint	Reject	RequiresHumanReview	debug-only assertion in production core	Validate with a release-active typed guard.
+TIGERSTYLE_DEFAULTS	dylint	Reject	RequiresHumanReview	implicit default construction in core	Name each configuration value explicitly at its call site.
+TIGERSTYLE_RECURSION	dylint	Reject	RequiresHumanReview	cycle in the resolved local core call graph	Use an iterative traversal with explicit capacity and depth limits.
+TIGERSTYLE_UNBOUNDED_ITERATION	dylint	Reject	RequiresHumanReview	unbounded iterator consumed in core	Apply a finite input or explicit work limit before consuming the iterator.
+TIGERSTYLE_RUNTIME_ALLOCATION	dylint	Reject	RequiresHumanReview	explicit runtime allocation in core	Pass a bounded preallocated scratch buffer into the hot path.
+TIGERSTYLE_NATIVE_WIDTH_FIELD	dylint	Reject	RequiresHumanReview	native-width integer in a domain field	Store a fixed-width quantity and use checked conversions at indexing boundaries.

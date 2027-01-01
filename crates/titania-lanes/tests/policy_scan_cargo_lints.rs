@@ -456,3 +456,63 @@ fn partial_workspace_lints_table_enumerates_every_remaining_canonical_omission()
     }
     Ok(())
 }
+
+const ROOT: &str = include_str!("../../../Cargo.toml");
+
+#[test]
+fn release_checks_are_mandatory_even_with_other_profiles_enabled() -> TestResult {
+    for (value, problem) in [("", "missing"), ("false", "disabled"), ("'true'", "not a boolean")] {
+        let replacement =
+            if value.is_empty() { String::new() } else { format!("overflow-checks = {value}") };
+        let manifest = ROOT.replace("overflow-checks = true", &replacement);
+        let report =
+            scan_manifest(&format!("{manifest}\n[profile.test]\noverflow-checks = true\n"))?;
+        assert_eq!(report.finding_count(), 1, "{}", report.render());
+        let message = report.findings()[0].message();
+        assert!(message.contains("[profile.release]"));
+        assert!(message.contains(problem));
+        assert!(message.contains("overflow-checks = true"));
+    }
+    Ok(())
+}
+
+#[test]
+fn release_package_findings_identify_each_disabled_override() -> TestResult {
+    let report = scan_manifest(&format!(
+        "{ROOT}\n[profile.release.package.cart]\noverflow-checks = false\n[profile.release.package.\"*\"]\noverflow-checks = false\n"
+    ))?;
+    assert_eq!(report.finding_count(), 2, "{}", report.render());
+    for (finding, package) in report.findings().iter().zip(["cart", "\"*\""]) {
+        assert!(finding.message().contains(&format!("[profile.release.package.{package}]")));
+        assert!(finding.message().contains("overflow-checks = true"));
+        assert!(finding.line() > 0);
+    }
+    Ok(())
+}
+
+#[test]
+fn release_packages_can_inherit_or_explicitly_enable_checks() -> TestResult {
+    let dir = TempDir::new()?;
+    let manifest = format!(
+        "{ROOT}\n[profile.release.package]\ncart = {{ opt-level = 2 }}\nother = {{ overflow-checks = true }}\n"
+    );
+    write_manifest(&dir, "Cargo.toml", &manifest)?;
+    let mut report = LaneReport::new();
+    assert!(
+        !scan_cargo_lints_weakening(dir.path(), Path::new("Cargo.toml"), &mut report)?,
+        "{}",
+        report.render()
+    );
+    assert!(report.is_clean());
+    Ok(())
+}
+
+#[test]
+fn missing_release_profile_and_inline_override_cannot_bypass_checks() -> TestResult {
+    let without_release = ROOT.replace("[profile.release]", "[profile.bench]");
+    let report = scan_manifest(&without_release)?;
+    assert_one_finding(&report, 0, "[profile.release] overflow-checks is missing");
+    let report = scan_manifest(&format!("{ROOT}\npackage.cart = {{ overflow-checks = false }}\n"))?;
+    assert_one_finding(&report, 0, "[profile.release.package.cart] overflow-checks is disabled");
+    Ok(())
+}

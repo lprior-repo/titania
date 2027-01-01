@@ -1,6 +1,6 @@
 use rustc_ast::{
     AssocItem, AssocItemKind, AttrKind, Attribute, Block, Expr, ExprKind, HasAttrs, Item, ItemKind,
-    MacCall, Stmt,
+    MacCall, Stmt, StmtKind,
     visit::{Visitor, walk_expr, walk_stmt},
 };
 use rustc_errors::DiagDecorator;
@@ -50,10 +50,7 @@ impl<'ast> Visitor<'ast> for AssertionCounter {
         self.count = self.count.saturating_add(mac_final_name(mac).map_or(0, assertion_credit));
     }
 
-    fn visit_item(&mut self, item: &'ast Item) {
-        self.count =
-            self.count.saturating_add(usize::from(compile_time_assert_site(item).is_some()));
-    }
+    fn visit_item(&mut self, _item: &'ast Item) {}
 
     fn visit_stmt(&mut self, stmt: &'ast Stmt) {
         visit_production_statement(self, stmt);
@@ -65,15 +62,33 @@ impl<'ast> Visitor<'ast> for AssertionCounter {
 }
 
 fn visit_production_statement(counter: &mut AssertionCounter, stmt: &Stmt) {
-    if !stmt.attrs().iter().any(is_cfg_test_attr) {
+    if !stmt.attrs().iter().any(|attr| attr.has_name(sym::cfg) || is_cfg_test_attr(attr)) {
         walk_stmt(counter, stmt);
     }
 }
 
 fn visit_immediate_expression(counter: &mut AssertionCounter, expr: &Expr) {
-    if !matches!(expr.kind, ExprKind::Closure(_) | ExprKind::Gen(..)) {
-        walk_expr(counter, expr);
+    if matches!(expr.kind, ExprKind::Closure(_) | ExprKind::Gen(..) | ExprKind::ConstBlock(_)) {
+        return;
     }
+    if let ExprKind::If(_, block, _) = &expr.kind
+        && is_error_guard(block)
+    {
+        counter.count = counter.count.saturating_add(1);
+    }
+    walk_expr(counter, expr);
+}
+
+fn is_error_guard(block: &Block) -> bool {
+    let [statement] = block.stmts.as_slice() else { return false };
+    if statement.attrs().iter().any(|attr| attr.has_name(sym::cfg)) {
+        return false;
+    }
+    let (StmtKind::Semi(expr) | StmtKind::Expr(expr)) = &statement.kind else { return false };
+    let ExprKind::Ret(Some(value)) = &expr.kind else { return false };
+    let ExprKind::Call(constructor, _) = &value.kind else { return false };
+    matches!(&constructor.kind, ExprKind::Path(None, path)
+        if path.segments.last().is_some_and(|part| part.ident.as_str() == "Err"))
 }
 
 impl_lint_pass!(TigerStyleSurface => [
@@ -231,7 +246,7 @@ fn emit_assertion_density(cx: &EarlyContext<'_>, span: Span, found: usize) {
                 .primary_message(format!(
                     "TIGERSTYLE_ASSERTION_DENSITY: non-trivial core function has {found}/{MIN_ASSERTIONS_PER_FN} assertions"
                 ))
-                .help("check a precondition and a postcondition with debug_assert! in this function's own body");
+                .help("use independent release-active checks, such as `if invalid { return Err(...); }` for typed validation");
         }),
     );
 }
@@ -250,7 +265,7 @@ fn emit_const_invariant(cx: &EarlyContext<'_>, span: Span, name: &str) {
     );
 }
 
-fn is_core_span(cx: &EarlyContext<'_>, span: Span) -> bool {
+pub(crate) fn is_core_span(cx: &impl LintContext, span: Span) -> bool {
     let source_map = cx.sess().source_map();
     let Some(path) = source_map.span_to_filename(span).into_local_path() else {
         return false;
@@ -262,7 +277,9 @@ fn is_core_span(cx: &EarlyContext<'_>, span: Span) -> bool {
                 .local_path()
                 .and_then(std::path::Path::file_name)
                 .and_then(std::ffi::OsStr::to_str)
-                .is_some_and(|name| name.ends_with("-core") || name.ends_with("-flow"))
+                .is_some_and(|name| {
+                    name == "core" || name.ends_with("-core") || name.ends_with("-flow")
+                })
 }
 
 fn span_line_count(cx: &EarlyContext<'_>, span: Span) -> usize {
@@ -298,8 +315,9 @@ pub(crate) fn is_core_source_path(path: &str) -> bool {
     } else {
         path
     };
-    let markers = ["/src/core/", "/src/domain/", "-core/src/", "-flow/src/"];
+    let markers = ["/crates/core/src/", "/src/core/", "/src/domain/", "-core/src/", "-flow/src/"];
     markers.iter().any(|marker| normalized.contains(marker))
+        || normalized.starts_with("crates/core/src/")
         || normalized.starts_with("src/core/")
         || normalized.starts_with("src/domain/")
 }
@@ -313,9 +331,7 @@ pub(crate) fn is_limit_const_name(name: &str) -> bool {
 
 pub(crate) fn assertion_credit(macro_name: &str) -> usize {
     match macro_name {
-        "assert" | "assert_eq" | "assert_ne" | "debug_assert" | "debug_assert_eq"
-        | "debug_assert_ne" | "const_assert_size" => 1,
-        "assert_pair" => 2,
+        "assert" | "assert_eq" | "assert_ne" => 1,
         _ => 0,
     }
 }
@@ -346,6 +362,9 @@ mod tests {
     fn core_source_path_matches_core_and_flow_crates() -> Result<(), &'static str> {
         check(is_core_source_path("crates/scarlett-flow/src/engine/tokens.rs"), "flow crate")?;
         check(is_core_source_path("crates/scarlett-core/src/lease.rs"), "core crate")?;
+        check(is_core_source_path("crates/core/src/lib.rs"), "workspace core")?;
+        check(is_core_source_path(r"C:\app\crates\core\src\lib.rs"), "Windows core")?;
+        check(!is_core_source_path("crates/core/tests/limits.rs"), "core tests")?;
         check(is_core_source_path("src/core/state.rs"), "src/core")?;
         check(is_core_source_path("src/domain/order.rs"), "src/domain")?;
         check(!is_core_source_path("crates/scarlett-runtime/src/flow/store/turn.rs"), "runtime")?;
@@ -363,12 +382,12 @@ mod tests {
     }
 
     #[test]
-    fn assertion_credit_counts_standard_and_pair_macros() -> Result<(), &'static str> {
+    fn assertion_credit_rejects_debug_and_unverified_macro_names() -> Result<(), &'static str> {
         check(assertion_credit("assert") == 1, "assert")?;
-        check(assertion_credit("debug_assert") == 1, "debug_assert")?;
+        check(assertion_credit("debug_assert") == 0, "debug_assert")?;
         check(assertion_credit("assert_eq") == 1, "assert_eq")?;
-        check(assertion_credit("assert_pair") == 2, "assert_pair")?;
-        check(assertion_credit("const_assert_size") == 1, "const_assert_size")?;
+        check(assertion_credit("assert_pair") == 0, "assert_pair")?;
+        check(assertion_credit("const_assert_size") == 0, "const_assert_size")?;
         check(assertion_credit("println") == 0, "println")
     }
 

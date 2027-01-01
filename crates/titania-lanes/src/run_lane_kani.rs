@@ -646,12 +646,11 @@ fn detect_cargo_kani() -> Result<Option<DetectedCargoKani>, KaniVersionError> {
 
 fn parse_kani_version(stdout: &str) -> Result<Option<DetectedCargoKani>, KaniVersionError> {
     let head = stdout.lines().next().ok_or_else(|| unparseable_version(stdout))?;
-    let mut tokens = head.split_whitespace();
-    let name = tokens.next().ok_or_else(|| unparseable_version(stdout))?;
-    if name != "cargo-kani" {
-        return Err(unparseable_version(stdout));
-    }
-    let version_str = tokens.next().ok_or_else(|| unparseable_version(stdout))?;
+    let version_str = head
+        .strip_prefix("cargo-kani ")
+        .or_else(|| head.strip_prefix("Kani Rust Verifier "))
+        .and_then(|rest| rest.split_whitespace().next())
+        .ok_or_else(|| unparseable_version(stdout))?;
     let core_version = version_str.split(['-', '+']).next().map_or(version_str, |head| head);
     let mut parts = core_version.split('.');
     let major = parse_version_part(&mut parts, stdout)?;
@@ -992,6 +991,16 @@ VERIFICATION:- FAILED
         assert_eq!(version.minor, 67);
         assert_eq!(version.patch, 0);
         assert!(version.meets_floor());
+    }
+
+    #[test]
+    fn parse_kani_version_distinguishes_verifier_from_cbmc() {
+        let version = parse_kani_version("Kani Rust Verifier 0.68.0 (cargo plugin)\nCBMC 6.11.0\n")
+            .expect("the verifier banner is valid")
+            .expect("the verifier meets the version floor");
+        assert_eq!(version.version, "0.68.0");
+        assert!(parse_kani_version("Kani Rust Verifier\nCBMC 6.11.0").is_err());
+        assert!(parse_kani_version("CBMC 6.11.0").is_err());
     }
 
     #[test]

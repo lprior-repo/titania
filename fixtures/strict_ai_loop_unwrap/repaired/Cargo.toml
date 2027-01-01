@@ -11,6 +11,9 @@ categories = ["development-tools"]
 
 [workspace]
 
+[profile.release]
+overflow-checks = true
+
 [lints]
 workspace = true
 
