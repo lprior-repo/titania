@@ -41,7 +41,7 @@ Package overrides must not disable it. Use checked arithmetic and return a
 domain error for invalid input rather than relying on an overflow trap.
 
 Titania recognizes `src/core/`, `src/domain/`, `crates/core/src/` and the
-source trees of `*-core` and `*-flow` crates. Two checks apply there:
+source trees of `*-core` and `*-flow` crates. The compiler checks these properties there:
 
 - `TIGERSTYLE_ASSERTION_DENSITY` requires two checks in a function with at
   least ten lines and four top-level statements. Prefer separate guards of
@@ -55,7 +55,29 @@ source trees of `*-core` and `*-flow` crates. Two checks apply there:
   from the I/O layer instead. This is not transitive effect analysis. Exercise
   the same seeded inputs twice and compare ordered outcomes as well.
 
-Use `titania-check explain TIGERSTYLE_NONDETERMINISM` to inspect a repair.
+- `TIGERSTYLE_CONST_INVARIANT` requires a compile-time invariant in modules
+  declaring limit or size constants.
+- `TIGERSTYLE_COMPOUND_ASSERT` and `TIGERSTYLE_DEBUG_ASSERT` reject combined
+  boolean assertion conditions and debug-only checks. Keep each condition
+  independently actionable. Use typed rejection for invalid external input.
+- `TIGERSTYLE_RECURSION` walks the resolved local core call graph iteratively
+  and reports a call that closes a cycle, including mutual recursion. Function
+  pointers, dynamic dispatch and calls crossing crate boundaries can hide cycles.
+- `TIGERSTYLE_UNBOUNDED_ITERATION` detects consumption of known open iterators
+  through common adapters. Use finite ranges or enforce a cap with `take`.
+  A custom iterator or a variable cap still needs a termination argument.
+- `TIGERSTYLE_DEFAULTS` rejects implicit defaults, including qualified and
+  aliased trait calls. Supply explicit settings from the application boundary.
+- `TIGERSTYLE_NATIVE_WIDTH_FIELD` rejects native-width integers in domain
+  fields. Keep the protocol width explicit and convert at slice boundaries.
+- `TIGERSTYLE_RUNTIME_ALLOCATION` reports selected resolved allocation and
+  capacity APIs. It is not a global allocator trace. Measure allocation through
+  dependencies and verify capacity exhaustion and recovery on each hot path.
+
+Use `titania-check explain TIGERSTYLE_RECURSION` to inspect a repair. The
+Dylint fixture suite runs both accepted and rejected examples through rustc.
+Names, layout intent, benchmark representativeness, adequate assertion coverage
+and the relevance of failure simulations still need engineering review.
 
 ### Reading verification evidence
 
