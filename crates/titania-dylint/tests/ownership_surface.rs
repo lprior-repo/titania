@@ -85,7 +85,7 @@ pub fn collect_owned(mut remaining: usize, label: &str) -> Vec<String> {
 }
 "#;
 
-const FIXTURE_CLONE_OUTSIDE_LOOP_ALLOWED: &str = r#"
+const FIXTURE_CLONE_OUTSIDE_LOOP: &str = r#"
 pub fn clone_once(name: &String) -> String {
     name.clone()
 }
@@ -362,6 +362,8 @@ fn ownership_and_ai_slop_lints_are_registered_by_cargo_dylint() {
         "OWNERSHIP_CLONE_ON_COPY",
         "AI_LAZY_BOX_DYN_ERROR",
         "AI_SILENT_RESULT_DROP",
+        "OWNERSHIP_EXPLICIT_CLONE",
+        "OWNERSHIP_RESOURCE_LEAK",
         "OWNERSHIP_TYPE_TOO_LARGE",
     ] {
         assert!(
@@ -432,13 +434,9 @@ fn ownership_clone_in_loop_detects_to_owned_in_while_loop() {
 }
 
 #[test]
-fn ownership_clone_in_loop_allows_non_copy_clone_outside_loop() {
-    let output = run_dylint_on_fixture("clone_outside_loop", FIXTURE_CLONE_OUTSIDE_LOOP_ALLOWED);
-    assert!(
-        output.status.success(),
-        "single non-Copy clone outside loops must pass:\n{}",
-        combined_output(&output)
-    );
+fn ownership_rejects_non_copy_clone_outside_loop_without_misclassifying_it() {
+    let output = run_dylint_on_fixture("clone_outside_loop", FIXTURE_CLONE_OUTSIDE_LOOP);
+    assert_dylint_rejects(&output, "OWNERSHIP_EXPLICIT_CLONE", "non-Copy clone outside a loop");
     assert!(
         !output_contains(&output, "OWNERSHIP_CLONE_IN_LOOP"),
         "OWNERSHIP_CLONE_IN_LOOP must not fire outside loops:\n{}",

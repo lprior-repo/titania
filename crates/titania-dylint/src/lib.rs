@@ -11,6 +11,7 @@ extern crate rustc_span;
 
 pub mod deterministic_core;
 pub mod functional_surface;
+pub mod ownership_calls;
 pub mod ownership_surface;
 pub mod panic_surface;
 pub mod test_scope;
@@ -117,13 +118,16 @@ impl_lint_pass!(RequiredLintWeakening => [BYPASS_REQUIRED_LINT_WEAKENING]);
 impl EarlyLintPass for RequiredLintWeakening {
     fn check_attribute(&mut self, cx: &EarlyContext<'_>, attr: &rustc_ast::Attribute) {
         lint_args(attr)
-            .filter(|lint| is_weakening_attr(attr) && is_required_lint(lint))
+            .filter(|lint| is_weakening_attr(attr, lint) && is_required_lint(lint))
             .for_each(|lint| emit_required_lint_weakening(cx, attr.span, &lint));
     }
 }
 
-fn is_weakening_attr(attr: &rustc_ast::Attribute) -> bool {
+fn is_weakening_attr(attr: &rustc_ast::Attribute, lint: &str) -> bool {
     let lowers = attr.has_name(sym::allow) || attr.has_name(sym::warn);
+    if lint.starts_with("tigerstyle_") {
+        return lowers || attr.has_name(sym::expect);
+    }
     match attr.style {
         AttrStyle::Inner => lowers || attr.has_name(sym::expect),
         AttrStyle::Outer => lowers && !attr.span.from_expansion(),
@@ -422,6 +426,12 @@ const REQUIRED_LINTS: &[&str] = &[
     "ownership_rc_refcell",
     "ownership_clone_in_loop",
     "ownership_clone_on_copy",
+    "ownership_explicit_clone",
+    "ownership_resource_leak",
+    "func_unwrap_used",
+    "func_expect_used",
+    "func_unwrap_or",
+    "func_result_ok",
     "ai_lazy_box_dyn_error",
     "ai_silent_result_drop",
     "ownership_type_too_large",

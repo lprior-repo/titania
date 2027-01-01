@@ -561,6 +561,25 @@ mod inner {
 }
 
 #[test]
+fn tigerstyle_rejects_private_and_generated_suppressions() {
+    let cases = [
+        ("expect", "#[expect(tigerstyle_defaults)] fn f() -> u8 { Default::default() }"),
+        (
+            "conditional",
+            "#[cfg_attr(all(), expect(tigerstyle_defaults))] fn f() -> u8 { Default::default() }",
+        ),
+        (
+            "generated",
+            "macro_rules! hide { () => { #[allow(tigerstyle_defaults)] fn f() -> u8 { Default::default() } } } hide!();",
+        ),
+    ];
+    for (name, module) in cases {
+        let output = run_with_core(name, "pub mod core;", Some(module));
+        assert_dylint_rejects(&output, "BYPASS_REQUIRED_LINT_WEAKENING", name);
+    }
+}
+
+#[test]
 fn functional_surface_detects_unwrap_expect_and_unwrap_or_defaults() {
     let output = run_dylint_on_fixture("functional_surface", FIXTURE_FUNCTIONAL_SURFACE);
     assert_dylint_rejects(&output, "FUNC_UNWRAP_USED", "unwrap method calls");
