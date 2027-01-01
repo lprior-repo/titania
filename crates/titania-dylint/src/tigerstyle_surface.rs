@@ -342,6 +342,8 @@ pub(crate) fn is_core_source_path(path: &str) -> bool {
         || normalized.starts_with("crates/core/src/")
         || normalized.starts_with("src/core/")
         || normalized.starts_with("src/domain/")
+        || std::path::Path::new(normalized).ends_with("src/core.rs")
+        || std::path::Path::new(normalized).ends_with("src/domain.rs")
 }
 
 pub(crate) fn is_limit_const_name(name: &str) -> bool {
@@ -391,6 +393,15 @@ mod tests {
         check(is_core_source_path("src/domain/order.rs"), "src/domain")?;
         check(!is_core_source_path("crates/scarlett-runtime/src/flow/store/turn.rs"), "runtime")?;
         check(!is_core_source_path("crates/scarlett-server/src/main.rs"), "server")
+    }
+
+    #[test]
+    fn flat_module_files_match_directory_modules() -> Result<(), &'static str> {
+        check(is_core_source_path("src/core.rs"), "flat core")?;
+        check(is_core_source_path("pkg/src/domain.rs"), "flat domain")?;
+        check(is_core_source_path(r"C:\pkg\src\domain.rs"), "Windows flat domain")?;
+        check(!is_core_source_path("pkg/not_src/core.rs"), "distinct directory")?;
+        check(!is_core_source_path("pkg/src/core.rs.old"), "extension")
     }
 
     #[test]
