@@ -23,29 +23,33 @@ pub(crate) fn register(store: &mut LintStore) {
 
 impl<'tcx> LateLintPass<'tcx> for TigerDefaults {
     fn check_expr(&mut self, cx: &LateContext<'tcx>, expr: &'tcx Expr<'tcx>) {
-        let id = match expr.kind {
-            ExprKind::Path(ref path) => cx.qpath_res(path, expr.hir_id).opt_def_id(),
-            ExprKind::MethodCall(..) => cx.typeck_results().type_dependent_def_id(expr.hir_id),
-            _ => None,
-        };
-        let Some(id) = id else { return };
-        if !uses_default(cx, id) {
-            return;
-        }
-        let site = expr.span.source_callsite();
-        if !is_core_span(cx, site) || in_test_module(cx, expr.hir_id) {
-            return;
-        }
-        cx.emit_span_lint(
-            TIGERSTYLE_DEFAULTS,
-            site,
-            DiagDecorator(|diag| {
-                let _diagnostic = diag
-                    .primary_message("TIGERSTYLE_DEFAULTS: implicit default in deterministic core")
-                    .help("choose an explicit initial value or handle the missing value directly");
-            }),
-        );
+        check_default(cx, expr);
     }
+}
+
+fn check_default<'tcx>(cx: &LateContext<'tcx>, expr: &'tcx Expr<'tcx>) {
+    let id = match expr.kind {
+        ExprKind::Path(ref path) => cx.qpath_res(path, expr.hir_id).opt_def_id(),
+        ExprKind::MethodCall(..) => cx.typeck_results().type_dependent_def_id(expr.hir_id),
+        _ => None,
+    };
+    let Some(id) = id else { return };
+    if !uses_default(cx, id) {
+        return;
+    }
+    let site = expr.span.source_callsite();
+    if !is_core_span(cx, site) || in_test_module(cx, expr.hir_id) {
+        return;
+    }
+    cx.emit_span_lint(
+        TIGERSTYLE_DEFAULTS,
+        site,
+        DiagDecorator(|diag| {
+            let _diagnostic = diag
+                .primary_message("TIGERSTYLE_DEFAULTS: implicit default in deterministic core")
+                .help("choose an explicit initial value or handle the missing value directly");
+        }),
+    );
 }
 
 fn uses_default(cx: &LateContext<'_>, id: DefId) -> bool {
