@@ -39,7 +39,9 @@ tasks:
       CARGO_TARGET_DIR: '$workspaceRoot/.titania/cache/compile'
     toolchains: [rust]
     deps: ['~:setup-hermetic']
-    options: { runInCI: true }
+    options:
+      envOverride: true
+      runInCI: true
     inputs: ['@globs(sources)', 'Cargo.toml', 'Cargo.lock', '.cargo/**', 'rust-toolchain.toml']
     outputs: ['.titania/out/edit/compile.json', '.titania/out/prepush/compile.json', '.titania/out/release/compile.json']
 
@@ -51,7 +53,9 @@ tasks:
       CARGO_TARGET_DIR: '$workspaceRoot/.titania/cache/clippy'
     toolchains: [rust]
     deps: ['~:titania-compile']
-    options: { runInCI: true }
+    options:
+      envOverride: true
+      runInCI: true
     inputs: ['@globs(sources)', 'clippy.toml', 'Cargo.toml', 'Cargo.lock', '.titania/**', '!.titania/cache/**', '!.titania/out/**']
     outputs: ['.titania/out/edit/clippy.json', '.titania/out/prepush/clippy.json', '.titania/out/release/clippy.json']
 
@@ -82,7 +86,10 @@ tasks:
     env:
       CARGO_HOME: '$workspaceRoot/.titania/hermetic/cargo-home'
       RUSTUP_HOME: '$workspaceRoot/.titania/hermetic/rustup-home'
-    options: { cache: false, runInCI: true }
+    options:
+      envOverride: true
+      cache: false
+      runInCI: true
     inputs: ['@globs(sources)', 'Cargo.toml', '**/Cargo.toml', '.cargo/**', '.titania/**', '!.titania/cache/**', '!.titania/out/**']
     outputs: ['.titania/out/edit/policy-scan.json', '.titania/out/prepush/policy-scan.json', '.titania/out/release/policy-scan.json']
 
@@ -94,7 +101,10 @@ tasks:
       CARGO_TARGET_DIR: '$workspaceRoot/.titania/cache/test'
     toolchains: [rust]
     deps: ['~:titania-compile']
-    options: { cache: false, runInCI: true }
+    options:
+      envOverride: true
+      cache: false
+      runInCI: true
     inputs: ['@globs(sources)', '@globs(tests)', 'Cargo.toml', 'Cargo.lock', '.cargo/**', 'rust-toolchain.toml']
     outputs: ['.titania/out/prepush/test.json', '.titania/out/release/test.json']
 
@@ -104,7 +114,10 @@ tasks:
     env:
       CARGO_HOME: '$workspaceRoot/.titania/hermetic/cargo-home'
       RUSTUP_HOME: '$workspaceRoot/.titania/hermetic/rustup-home'
-    options: { cache: false, runInCI: true }
+    options:
+      envOverride: true
+      cache: false
+      runInCI: true
     inputs: ['@globs(sources)', 'Cargo.lock', 'deny.toml']
     outputs: ['.titania/out/prepush/deny.json', '.titania/out/release/deny.json']
 
@@ -116,7 +129,10 @@ tasks:
       CARGO_TARGET_DIR: '$workspaceRoot/.titania/cache/release'
     toolchains: [rust]
     deps: ['~:titania-compile']
-    options: { cache: false, runInCI: true }
+    options:
+      envOverride: true
+      cache: false
+      runInCI: true
     inputs: ['@globs(sources)', 'Cargo.toml', 'Cargo.lock', '.cargo/**', 'rust-toolchain.toml']
     outputs: ['.titania/out/release/build.json']
 

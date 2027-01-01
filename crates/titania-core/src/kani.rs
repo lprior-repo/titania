@@ -147,10 +147,21 @@ fn kani_harness_id_valid_bounded() {
     kani::assume((1..=KANI_ID_CONTRACT_BOUND).contains(&symbolic_len));
     let mut valid_bytes = symbolic_bytes.map(bounded_valid_body);
     valid_bytes[0] = bounded_valid_first(symbolic_bytes[0]);
-    let valid_candidate = match core::str::from_utf8(&valid_bytes[..symbolic_len]) {
-        Ok(candidate) => candidate,
-        Err(_) => {
-            kani::assert(false, "ASCII generator always yields valid UTF-8");
+    let mut ascii_chars = [core::ascii::Char::CapitalA; KANI_ID_CONTRACT_BOUND];
+    for (slot, byte) in ascii_chars.iter_mut().zip(valid_bytes) {
+        match core::ascii::Char::from_u8(byte) {
+            Some(ascii) => *slot = ascii,
+            None => {
+                kani::assert(false, "ASCII generator always yields ASCII bytes");
+                return;
+            }
+        }
+    }
+    let valid_full = ascii_chars.as_str();
+    let valid_candidate = match valid_full.get(..symbolic_len) {
+        Some(candidate) => candidate,
+        None => {
+            kani::assert(false, "every prefix of an ASCII string is a char boundary");
             return;
         }
     };
@@ -202,7 +213,7 @@ fn kani_harness_id_invalid_first() {
     }
 }
 #[kani::proof]
-#[kani::unwind(100)]
+#[kani::unwind(34)]
 fn kani_harness_id_invalid_body_and_fixed() {
     let invalid_body: u8 = kani::any();
     kani::assume(invalid_body.is_ascii() && !valid_body_byte(invalid_body));

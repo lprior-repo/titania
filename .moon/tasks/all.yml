@@ -247,6 +247,7 @@ tasks:
       CARGO_HOME: '$workspaceRoot/.titania/hermetic/cargo-home'
       RUSTUP_HOME: '$workspaceRoot/.titania/hermetic/rustup-home'
     options:
+      envOverride: true
       runInCI: true
     inputs:
       - '@globs(sources)'
@@ -268,6 +269,7 @@ tasks:
       CARGO_HOME: '$workspaceRoot/.titania/hermetic/cargo-home'
       RUSTUP_HOME: '$workspaceRoot/.titania/hermetic/rustup-home'
     options:
+      envOverride: true
       runInCI: true
     inputs:
       - '@globs(sources)'
@@ -333,6 +335,7 @@ tasks:
       CARGO_HOME: '$workspaceRoot/.titania/hermetic/cargo-home'
       RUSTUP_HOME: '$workspaceRoot/.titania/hermetic/rustup-home'
     options:
+      envOverride: true
       runInCI: true
       cache: false
     inputs:
@@ -358,6 +361,7 @@ tasks:
       CARGO_HOME: '$workspaceRoot/.titania/hermetic/cargo-home'
       RUSTUP_HOME: '$workspaceRoot/.titania/hermetic/rustup-home'
     options:
+      envOverride: true
       cache: false
       runInCI: true
     inputs:
@@ -375,6 +379,7 @@ tasks:
       CARGO_HOME: '$workspaceRoot/.titania/hermetic/cargo-home'
       RUSTUP_HOME: '$workspaceRoot/.titania/hermetic/rustup-home'
     options:
+      envOverride: true
       cache: false
       runInCI: true
     inputs:
@@ -394,6 +399,7 @@ tasks:
       CARGO_HOME: '$workspaceRoot/.titania/hermetic/cargo-home'
       RUSTUP_HOME: '$workspaceRoot/.titania/hermetic/rustup-home'
     options:
+      envOverride: true
       cache: false
       runInCI: true
     inputs:

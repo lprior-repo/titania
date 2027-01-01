@@ -18,6 +18,7 @@ struct ParsedTask {
     run_in_ci: Option<bool>,
     always_in_ci: bool,
     cache: Option<bool>,
+    env_override: Option<bool>,
 }
 fn parse_task_yaml_clean(text: &str) -> Vec<ParsedTask> {
     let lines: Vec<&str> = text.lines().collect();
@@ -70,6 +71,7 @@ fn parse_task_yaml_clean(text: &str) -> Vec<ParsedTask> {
         let mut run_in_ci: Option<bool> = None;
         let mut always_in_ci = false;
         let mut cache = None;
+        let mut env_override = None;
         let mut in_options: bool = false;
 
         let mut i = 1;
@@ -93,6 +95,9 @@ fn parse_task_yaml_clean(text: &str) -> Vec<ParsedTask> {
                     let val = val.trim().trim_matches(['\'', '"']);
                     always_in_ci = val == "always";
                     run_in_ci = Some(always_in_ci || parse_bool(val));
+                }
+                if let Some(val) = trimmed.strip_prefix("envOverride:") {
+                    env_override = Some(parse_bool(val.trim()));
                 }
                 if let Some(val) = trimmed.strip_prefix("cache:") {
                     cache = Some(parse_bool(val.trim()));
@@ -270,6 +275,7 @@ fn parse_task_yaml_clean(text: &str) -> Vec<ParsedTask> {
             run_in_ci,
             always_in_ci,
             cache,
+            env_override,
         });
     }
 
@@ -353,7 +359,7 @@ const LANE_COMMANDS: &[(&str, &str)] = &[
     ("titania-policy-scan", "cargo run --frozen --quiet -p titania-check -- run-lane policy-scan"),
     (
         "titania-test",
-        "PATH=\"$HOME/.local/share/mise/shims:$HOME/.cargo/bin:$PATH\" CARGO_TARGET_DIR=\".titania/cache/test\" cargo run --frozen --quiet -p titania-check -- run-lane test",
+        "CARGO_TARGET_DIR=\".titania/cache/test\" cargo run --frozen --quiet -p titania-check -- run-lane test",
     ),
     ("titania-deny", "cargo run --frozen --quiet -p titania-check -- run-lane deny"),
     (
@@ -382,6 +388,45 @@ const NO_TOOLCHAIN_TASKS: &[&str] =
 const GATE_NO_TOOLCHAIN_TASKS: &[&str] = &["gate-edit", "gate-prepush", "gate-release"];
 
 const COMPILE_DEPS: &[&str] = &["titania-clippy", "titania-test", "titania-build"];
+
+#[test]
+fn cargo_workers_require_hermetic_setup_in_both_graphs() -> Result<()> {
+    let template = include_str!("../../../titania/template/.moon/tasks/all.yml");
+    for (graph, is_template) in [(MOON_TASKS, false), (template, true)] {
+        let tasks = parse_task_yaml_clean(graph);
+        let lookup = |name: &str| {
+            tasks.iter().find(|task| task.name == name).with_context(|| format!("missing {name}"))
+        };
+        let setup = lookup("setup-hermetic")?;
+        assert!(setup.script.as_deref().is_some_and(|s| s.contains("setup-hermetic")));
+        for name in ["titania-compile", "titania-deny", "titania-policy-scan"]
+            .into_iter()
+            .chain(COMPILE_DEPS.iter().copied())
+        {
+            let task = lookup(name)?;
+            let dependency =
+                if COMPILE_DEPS.contains(&name) { "~:titania-compile" } else { "~:setup-hermetic" };
+            assert_eq!(task.deps, [dependency], "wrong prerequisite for {name}");
+            assert_eq!(task.env_override, Some(true), "inherited homes would override {name}");
+            if is_template && !matches!(name, "titania-deny" | "titania-policy-scan") {
+                let target = match name {
+                    "titania-build" => "release",
+                    _ => name.strip_prefix("titania-").context("missing task prefix")?,
+                };
+                let expected = format!("$workspaceRoot/.titania/cache/{target}");
+                assert_eq!(task.env.get("CARGO_TARGET_DIR"), Some(&expected), "{name}");
+                assert_eq!(task.env.len(), 3, "unexpected environment for {name}");
+            } else {
+                assert_eq!(task.env.len(), 2, "unexpected environment for {name}");
+            }
+            for (key, suffix) in [("CARGO_HOME", "cargo-home"), ("RUSTUP_HOME", "rustup-home")] {
+                let expected = format!("$workspaceRoot/.titania/hermetic/{suffix}");
+                assert_eq!(task.env.get(key), Some(&expected), "{name} must isolate {key}");
+            }
+        }
+    }
+    Ok(())
+}
 
 const GATE_DEPS: &[(&str, &[&str])] = &[
     (
@@ -509,8 +554,7 @@ const LANE_OUTPUTS: &[(&str, &[&str])] = &[
     ("titania-build", &[".titania/out/release/build.json"]),
 ];
 
-const LANE_EMPTY_ENV: &[&str] =
-    &["titania-compile", "titania-clippy", "titania-dylint", "titania-test", "titania-build"];
+const LANE_EMPTY_ENV: &[&str] = &["titania-dylint"];
 
 const VET_INPUTS: &[&str] = &["Cargo.lock", "supply-chain/**"];
 
