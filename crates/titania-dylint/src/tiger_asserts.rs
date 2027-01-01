@@ -48,28 +48,32 @@ impl EarlyLintPass for TigerAsserts {
     }
 
     fn check_mac(&mut self, cx: &EarlyContext<'_>, mac: &MacCall) {
-        if self.test_depth != 0 || !is_core_span(cx, mac.span()) {
-            return;
-        }
-        let (lint, message) = match mac_final_name(mac) {
-            Some("assert") if compound_condition(mac) => (
-                TIGERSTYLE_COMPOUND_ASSERT,
-                "TIGERSTYLE_COMPOUND_ASSERT: check each invariant separately instead of combining conditions with && or ||",
-            ),
-            Some("debug_assert" | "debug_assert_eq" | "debug_assert_ne") => (
-                TIGERSTYLE_DEBUG_ASSERT,
-                "TIGERSTYLE_DEBUG_ASSERT: use a release-active invariant check in production core",
-            ),
-            _ => return,
-        };
-        cx.emit_span_lint(
-            lint,
-            mac.span(),
-            DiagDecorator(|diag| {
-                let _message = diag.primary_message(message);
-            }),
-        );
+        check_assertion(cx, mac, self.test_depth);
     }
+}
+
+fn check_assertion(cx: &EarlyContext<'_>, mac: &MacCall, test_depth: usize) {
+    if test_depth != 0 || !is_core_span(cx, mac.span()) {
+        return;
+    }
+    let (lint, message) = match mac_final_name(mac) {
+        Some("assert") if compound_condition(mac) => (
+            TIGERSTYLE_COMPOUND_ASSERT,
+            "TIGERSTYLE_COMPOUND_ASSERT: check each invariant separately instead of combining conditions with && or ||",
+        ),
+        Some("debug_assert" | "debug_assert_eq" | "debug_assert_ne") => (
+            TIGERSTYLE_DEBUG_ASSERT,
+            "TIGERSTYLE_DEBUG_ASSERT: use a release-active invariant check in production core",
+        ),
+        _ => return,
+    };
+    cx.emit_span_lint(
+        lint,
+        mac.span(),
+        DiagDecorator(|diag| {
+            let _message = diag.primary_message(message);
+        }),
+    );
 }
 
 fn compound_condition(mac: &MacCall) -> bool {
@@ -77,16 +81,16 @@ fn compound_condition(mac: &MacCall) -> bool {
         |tree| !matches!(tree, TokenTree::Token(token, _) if token.kind == TokenKind::Comma),
     );
     let mut pending: Vec<_> = condition.collect();
-    while let Some(tree) = pending.pop() {
-        match tree {
-            TokenTree::Token(token, _)
-                if matches!(token.kind, TokenKind::AndAnd | TokenKind::OrOr) =>
-            {
-                return true;
-            }
-            TokenTree::Delimited(_, _, _, tokens) => pending.extend(tokens.iter()),
-            TokenTree::Token(..) => (),
+    std::iter::from_fn(|| pending.pop().map(|tree| logical_operator(tree, &mut pending)))
+        .any(std::convert::identity)
+}
+
+fn logical_operator<'a>(tree: &'a TokenTree, pending: &mut Vec<&'a TokenTree>) -> bool {
+    match tree {
+        TokenTree::Token(token, _) => matches!(token.kind, TokenKind::AndAnd | TokenKind::OrOr),
+        TokenTree::Delimited(_, _, _, tokens) => {
+            pending.extend(tokens.iter());
+            false
         }
     }
-    false
 }
