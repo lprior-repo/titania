@@ -57,6 +57,18 @@ source trees of `*-core` and `*-flow` crates. Two checks apply there:
 
 Use `titania-check explain TIGERSTYLE_NONDETERMINISM` to inspect a repair.
 
+### Reading verification evidence
+
+The CLI Kani harnesses bound symbolic ASCII inputs to keep model checking
+tractable. Decimal exactness covers one to four digits. A separate check
+covers `4294967296` through `4294967299`, just above `u32::MAX`. The
+unknown-command harness checks the echoed input for heads of up to three
+ASCII bytes without a leading dash. These bounds are not an unbounded proof.
+
+For binary mutations named `replace <from> with <to>`, the original operator
+identifies the family. The live lane rejects unknown operators. The outcome
+reader retains its arithmetic fallback for unrecognized historical records.
+
 ## What Titania Is Not
 
 - **Not a linter.** It's an aggregator over `clippy`, embedded `ast-grep`,
