@@ -1,0 +1,54 @@
+name: Titania
+on:
+  pull_request:
+    branches: [main]
+  merge_group:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: titania-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+jobs:
+  tigerstyle:
+    name: Titania TigerStyle
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    env:
+      RUSTUP_TOOLCHAIN: nightly-2026-04-27-x86_64-unknown-linux-gnu
+      CARGO_INCREMENTAL: '0'
+      RUST_TEST_THREADS: '3'
+      CARGO_TERM_COLOR: never
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - name: Install pinned Rust, Moon and Dylint
+        shell: bash
+        run: |
+          set -euo pipefail
+          rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --component rustfmt,clippy,rustc-dev,rust-src,llvm-tools-preview
+          echo "LD_LIBRARY_PATH=$(rustc --print sysroot)/lib" >> "$GITHUB_ENV"
+          echo "TITANIA_TEST_TMPDIR=$RUNNER_TEMP" >> "$GITHUB_ENV"
+          cd "$RUNNER_TEMP"
+          mkdir tools
+          curl -fsSL --retry 3 https://github.com/moonrepo/moon/releases/download/v2.6.10/moon_cli-x86_64-unknown-linux-gnu.tar.xz -o moon.tar.xz
+          for app in cargo-dylint dylint-link; do
+            curl -fsSL --retry 3 "https://github.com/trailofbits/dylint/releases/download/v6.6.0/$app-x86_64-unknown-linux-gnu-v6.6.0.tar.gz" -o "$app.tar.gz"
+          done
+          sha256sum -c <<'HASHES'
+          30f9d112cb25aff4bcaa0752a6a22a31e2c18995514ee80eeda77a9f5989b864  moon.tar.xz
+          5004ef4ae0c01bc1b233a91b2a6249935cd6dbbc33e30b481e5f2e0a21952558  cargo-dylint.tar.gz
+          15454a9d2846fef54a965bfa49d22cb791a930539575c8b415fc184a395e75c2  dylint-link.tar.gz
+          HASHES
+          for archive in moon.tar.xz cargo-dylint.tar.gz dylint-link.tar.gz; do
+            tar xf "$archive" --strip-components 1 -C tools
+          done
+          echo "$RUNNER_TEMP/tools" >> "$GITHUB_PATH"
+      - name: Check production and run live compiler fixtures
+        run: |
+          git config --global user.email runner@localhost
+          git config --global user.name 'Titania tests'
+          moon run :fmt :comment-free :check :clippy-all :test
+          git diff --exit-code HEAD --
