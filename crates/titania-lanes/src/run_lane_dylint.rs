@@ -78,7 +78,7 @@ pub(super) fn outcome(target: &TargetProject) -> LaneOutcome {
         Err(failure) => return LaneOutcome::Failed { failure },
     };
 
-    let output = match dylint_output(target, &args) {
+    let output = match dylint_output(target, &args, &load) {
         Ok(output) => output,
         Err(error) => return failure_outcome(&error),
     };
@@ -187,9 +187,25 @@ fn library_path_text(path: &Path) -> Result<&str, LaneFailure> {
     })
 }
 
-fn dylint_output(target: &TargetProject, args: &[String]) -> Result<CommandOutput, LaneError> {
-    let mut command = CommandIn::new(target, "cargo")?;
-    let _ = command.inherit_env().env("CARGO_TERM_COLOR", "never").args_strings(args);
+fn dylint_output(
+    target: &TargetProject,
+    args: &[String],
+    load: &DylintLoad,
+) -> Result<CommandOutput, LaneError> {
+    use crate::dylint_lane::{DylintLibrarySource, PINNED_NIGHTLY};
+    let mut command = if matches!(
+        load,
+        DylintLoad::LibraryPath { source: DylintLibrarySource::PinnedNightly, .. }
+    ) {
+        let mut pinned = CommandIn::new(target, "rustup")?;
+        let _ = pinned.args(&["run", PINNED_NIGHTLY, "cargo"]).args_strings(args).arg("--locked");
+        pinned
+    } else {
+        let mut active = CommandIn::new(target, "cargo")?;
+        let _ = active.args_strings(args);
+        active
+    };
+    let _ = command.inherit_env().env("CARGO_TERM_COLOR", "never");
     command.run_capture_raw()
 }
 
