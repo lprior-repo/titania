@@ -20,6 +20,37 @@ It shells out to proven tools (`cargo`, `clippy`, `ast-grep`, `dylint`,
 reproducible receipts — so humans and AI agents repair code against
 deterministic feedback instead of vague log soup.
 
+## Fast local TigerStyle check
+
+```sh
+titania-check tiger src/lib.rs src/model.rs
+titania-check tiger --staged
+```
+
+The first command parses the named Rust files in the native executable. It
+needs neither Git nor Cargo. The second checks the Git index, not the working
+tree. It reads the exact old and staged object IDs with one diff and one
+batched blob reader. Neither command compiles project code, invokes Moon,
+needs a hosted runner or fetches dependencies. Exit codes: **0** clean,
+**1** findings, **3** invalid input or unavailable Git. The input limit is
+8 MiB per source blob. Use a release build of `titania-check`.
+
+The file check reports existing problems. In staged mode an old syntax
+finding can cover only one matching occurrence in the same file and scope.
+Line shifts alone do not reset the baseline. Staged checks also protect
+policy files, Cargo settings and existing tests, and check new tests. A
+deliberate policy or existing-test edit needs owner review. For an immediate
+commit check, call `exec /absolute/path/to/titania-check tiger --staged`
+from your local pre-commit hook after any other required checks.
+
+The fast pass looks for syntax including unwraps, explicit clones and selected
+copy substitutes, panic macros, casts, indexing, lint suppression and functions
+over 70 lines. It checks selected deterministic-core rules by source path.
+This is a fast rejection filter, not a compiler receipt. Same-named methods
+can be flagged, and aliases, generated code or indirect effects can require
+type resolution. Retain the compiler and change-review lanes below. A person
+or agent with control of local Git hooks or the binary can bypass them.
+
 ## What Titania Is
 
 A **deterministic CLI and CI/CD gate first**. Agents and IDEs can invoke
@@ -61,8 +92,11 @@ source trees of `*-core` and `*-flow` crates. The compiler checks these properti
   boolean assertion conditions and debug-only checks. Keep each condition
   independently actionable. Use typed rejection for invalid external input.
 - `TIGERSTYLE_RECURSION` walks the resolved local core call graph iteratively
-  and reports a call that closes a cycle, including mutual recursion. Function
-  pointers, dynamic dispatch and calls crossing crate boundaries can hide cycles.
+  and reports a call that closes a cycle, including mutual recursion and local
+  closure edges. `TIGERSTYLE_INDIRECT_CALL` rejects opaque function-pointer
+  and dynamic calls in core. Cross-crate cycles can still escape local analysis.
+- `TIGERSTYLE_UNBOUNDED_CHANNEL` rejects recognized unbounded production
+  channels. Choose a bounded queue and handle backpressure explicitly.
 - `TIGERSTYLE_UNBOUNDED_ITERATION` detects consumption of known open iterators
   through common adapters. Use finite ranges or enforce a cap with `take`.
   A custom iterator or a variable cap still needs a termination argument.
@@ -70,8 +104,8 @@ source trees of `*-core` and `*-flow` crates. The compiler checks these properti
   aliased trait calls. Supply explicit settings from the application boundary.
 - `TIGERSTYLE_NATIVE_WIDTH_FIELD` rejects native-width integers in domain
   fields. Keep the protocol width explicit and convert at slice boundaries.
-- `TIGERSTYLE_RUNTIME_ALLOCATION` reports selected resolved allocation and
-  capacity APIs. It is not a global allocator trace. Measure allocation through
+- `TIGERSTYLE_RUNTIME_ALLOCATION` reports selected resolved allocation,
+  capacity and collection-growth APIs. It is not a global allocator trace. Measure allocation through
   dependencies and verify capacity exhaustion and recovery on each hot path.
 
 Use `titania-check explain TIGERSTYLE_RECURSION` to inspect a repair. The
