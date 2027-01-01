@@ -9,6 +9,9 @@ use crate::{
     },
 };
 
+#[path = "nightly_registry.rs"]
+mod nightly_registry;
+
 const CARGO_DYLINT_TOOL: &str = "cargo-dylint";
 const DYLINT_LOAD_FAILURE_MARKER: &str = "error: could not find `dylint_version` in `";
 const NOTHING_RAN_MARKERS: &[&str] = &["No libraries were found", "Nothing to do."];
@@ -78,15 +81,21 @@ pub(super) fn outcome(target: &TargetProject) -> LaneOutcome {
         Err(failure) => return LaneOutcome::Failed { failure },
     };
 
+    if let Err(failure) = nightly_registry::verify(target, &load) {
+        return LaneOutcome::Failed { failure };
+    }
     let output = match dylint_output(target, &args, &load) {
         Ok(output) => output,
         Err(error) => return failure_outcome(&error),
     };
 
-    if output.success() {
-        return success_outcome(target, &output);
+    if !output.success() {
+        return nonzero_outcome(target, &output, effective_path.as_deref());
     }
-    nonzero_outcome(target, &output, effective_path.as_deref())
+    if let Err(failure) = nightly_registry::execution(&load, &output) {
+        return LaneOutcome::Failed { failure };
+    }
+    success_outcome(target, &output)
 }
 
 fn success_outcome(target: &TargetProject, output: &CommandOutput) -> LaneOutcome {
