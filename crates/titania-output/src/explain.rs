@@ -82,6 +82,8 @@ fn example_violation(rule_id: &str, pattern: &str) -> Cow<'static, str> {
         "OWNERSHIP_CLONE_IN_LOOP" => {
             Cow::Borrowed("for item in items { out.push(prefix.clone()); }")
         }
+        "OWNERSHIP_EXPLICIT_CLONE" => Cow::Borrowed("let snapshot = bytes.to_vec();"),
+        "OWNERSHIP_RESOURCE_LEAK" => Cow::Borrowed("std::mem::forget(buffer);"),
         "OWNERSHIP_CLONE_ON_COPY" => Cow::Borrowed("let copy = count.clone();"),
         "AI_LAZY_BOX_DYN_ERROR" => {
             Cow::Borrowed("pub fn load() -> Result<Config, Box<dyn std::error::Error>>")
@@ -115,9 +117,11 @@ fn example_repair(rule_id: &str, repair: Option<&str>) -> Option<Cow<'static, st
         "OWNERSHIP_RC_REFCELL" => {
             Some(Cow::Borrowed("pass `&mut Cache` explicitly or split independent owner fields"))
         }
-        "OWNERSHIP_CLONE_IN_LOOP" => Some(Cow::Borrowed(
-            "borrow `&str` / `&[T]` in the loop or hoist the allocation before it",
-        )),
+        "OWNERSHIP_CLONE_IN_LOOP" => {
+            Some(Cow::Borrowed("borrow `&str` / `&[T]` in the loop or consume the input by value"))
+        }
+        "OWNERSHIP_EXPLICIT_CLONE" => Some(Cow::Borrowed("let snapshot = bytes.as_slice();")),
+        "OWNERSHIP_RESOURCE_LEAK" => Some(Cow::Borrowed("drop(buffer);")),
         "OWNERSHIP_CLONE_ON_COPY" => Some(Cow::Borrowed("let copy = count;")),
         "AI_LAZY_BOX_DYN_ERROR" => {
             Some(Cow::Borrowed("pub fn load() -> Result<Config, LoadError>"))

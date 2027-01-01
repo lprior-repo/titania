@@ -3,16 +3,17 @@ use std::collections::BTreeSet;
 use rustc_errors::DiagDecorator;
 use rustc_hir::{
     Expr as HirExpr, ExprKind as HirExprKind, FieldDef, FnDecl, HirId, Item, ItemKind, LetStmt,
-    LocalSource, Pat, PatKind, Stmt, StmtKind,
-    def::{DefKind, Res},
-    intravisit::FnKind,
+    LocalSource, Pat, PatKind, Stmt, StmtKind, def::DefKind, intravisit::FnKind,
 };
 use rustc_lint::{LateContext, LateLintPass, LintContext, LintStore};
 use rustc_middle::ty::{self, GenericArg, Ty, TyKind, TypeckResults};
 use rustc_session::{declare_lint, impl_lint_pass};
 use rustc_span::{Span, def_id::LocalDefId};
 
-use crate::test_scope::in_test_module;
+use crate::{
+    ownership_calls::{self, OWNERSHIP_EXPLICIT_CLONE, OWNERSHIP_RESOURCE_LEAK},
+    test_scope::in_test_module,
+};
 
 declare_lint! {
     pub OWNERSHIP_ARC_MUTEX,
@@ -29,7 +30,7 @@ declare_lint! {
 declare_lint! {
     pub OWNERSHIP_CLONE_IN_LOOP,
     Forbid,
-    "OWNERSHIP_CLONE_IN_LOOP: avoid heap cloning inside loops; borrow slices or hoist allocations outside the loop"
+    "OWNERSHIP_CLONE_IN_LOOP: borrow slices or consume values instead of duplicating them inside loops"
 }
 
 declare_lint! {
@@ -47,7 +48,7 @@ declare_lint! {
 declare_lint! {
     pub AI_SILENT_RESULT_DROP,
     Forbid,
-    "AI_SILENT_RESULT_DROP: do not silently discard a Result with `let _ = ...`; handle or propagate the error"
+    "AI_SILENT_RESULT_DROP: do not silently discard a Result; handle or propagate the error"
 }
 
 declare_lint! {
@@ -66,6 +67,8 @@ impl_lint_pass!(OwnershipSurface => [
     OWNERSHIP_RC_REFCELL,
     OWNERSHIP_CLONE_IN_LOOP,
     OWNERSHIP_CLONE_ON_COPY,
+    OWNERSHIP_EXPLICIT_CLONE,
+    OWNERSHIP_RESOURCE_LEAK,
     AI_LAZY_BOX_DYN_ERROR,
     AI_SILENT_RESULT_DROP,
     OWNERSHIP_TYPE_TOO_LARGE,
@@ -77,6 +80,8 @@ pub(crate) fn register(lint_store: &mut LintStore) {
         OWNERSHIP_RC_REFCELL,
         OWNERSHIP_CLONE_IN_LOOP,
         OWNERSHIP_CLONE_ON_COPY,
+        OWNERSHIP_EXPLICIT_CLONE,
+        OWNERSHIP_RESOURCE_LEAK,
         AI_LAZY_BOX_DYN_ERROR,
         AI_SILENT_RESULT_DROP,
         OWNERSHIP_TYPE_TOO_LARGE,
@@ -112,7 +117,7 @@ impl<'tcx> LateLintPass<'tcx> for OwnershipSurface {
     fn check_expr(&mut self, cx: &LateContext<'tcx>, expr: &'tcx HirExpr<'tcx>) {
         self.loop_depth =
             self.loop_depth.saturating_add(usize::from(matches!(expr.kind, HirExprKind::Loop(..))));
-        check_expr_ownership(cx, expr, self.loop_depth);
+        ownership_calls::check(cx, expr, self.loop_depth);
     }
 
     fn check_expr_post(&mut self, _cx: &LateContext<'tcx>, expr: &'tcx HirExpr<'tcx>) {
@@ -128,18 +133,15 @@ fn check_static_or_const(cx: &LateContext<'_>, item: &Item<'_>) {
 }
 
 fn check_stmt_ownership(cx: &LateContext<'_>, stmt: &Stmt<'_>) {
-    if let StmtKind::Let(local) = stmt.kind
-        && !in_test_module(cx, stmt.hir_id)
-    {
-        check_let_stmt(cx, local);
+    if in_test_module(cx, stmt.hir_id) {
+        return;
     }
-}
-
-fn check_expr_ownership<'tcx>(cx: &LateContext<'tcx>, expr: &HirExpr<'tcx>, loop_depth: usize) {
-    if let Some(call) = clone_call(cx, expr)
-        && !in_test_module(cx, expr.hir_id)
-    {
-        check_clone(cx, &call, loop_depth);
+    match stmt.kind {
+        StmtKind::Let(local) => check_let_stmt(cx, local),
+        StmtKind::Semi(expr) if is_core_result(cx, cx.typeck_results().expr_ty(expr)) => {
+            emit_silent_result_drop(cx, expr.span.source_callsite());
+        }
+        _ => {}
     }
 }
 
@@ -203,56 +205,6 @@ fn in_drop_impl(cx: &LateContext<'_>, hir_id: HirId) -> bool {
         .trait_item_of(cx.tcx.hir_enclosing_body_owner(hir_id))
         .and_then(|method| cx.tcx.trait_of_assoc(method))
         .is_some_and(|parent| cx.tcx.lang_items().drop_trait() == Some(parent))
-}
-
-struct CloneCall<'tcx> {
-    receiver: &'tcx HirExpr<'tcx>,
-    span: Span,
-    is_clone: bool,
-}
-
-fn clone_call<'tcx>(cx: &LateContext<'tcx>, expr: &HirExpr<'tcx>) -> Option<CloneCall<'tcx>> {
-    match expr.kind {
-        HirExprKind::MethodCall(segment, receiver, _, _) => {
-            let name = segment.ident.name.as_str();
-            matches!(name, "clone" | "to_owned").then(|| CloneCall {
-                receiver,
-                span: segment.ident.span,
-                is_clone: name == "clone",
-            })
-        }
-        HirExprKind::Call(func, [receiver]) if !expr.span.in_derive_expansion() => {
-            let is_clone = path_clones(cx, func)?;
-            Some(CloneCall { receiver, span: func.span, is_clone })
-        }
-        _ => None,
-    }
-}
-
-fn path_clones(cx: &LateContext<'_>, func: &HirExpr<'_>) -> Option<bool> {
-    let HirExprKind::Path(qpath) = &func.kind else {
-        return None;
-    };
-    let Res::Def(DefKind::AssocFn, def_id) = cx.qpath_res(qpath, func.hir_id) else {
-        return None;
-    };
-    match cx.tcx.def_path_str(def_id).as_str() {
-        "std::clone::Clone::clone" | "core::clone::Clone::clone" => Some(true),
-        "std::borrow::ToOwned::to_owned" | "alloc::borrow::ToOwned::to_owned" => Some(false),
-        _ => None,
-    }
-}
-
-fn check_clone(cx: &LateContext<'_>, call: &CloneCall<'_>, loop_depth: usize) {
-    let Some(typeck) = cx.maybe_typeck_results() else {
-        return;
-    };
-    let cloned = typeck.expr_ty(call.receiver).peel_refs();
-    if call.is_clone && cx.tcx.type_is_copy_modulo_regions(cx.typing_env(), cloned) {
-        emit_clone_on_copy(cx, call.span);
-    } else if loop_depth > 0 {
-        emit_clone_in_loop(cx, call.span);
-    }
 }
 
 const MAX_TYPE_WALK_NODES: usize = 4096;
@@ -329,7 +281,7 @@ fn first_type_arg_is_dyn_error<'tcx>(
     preds.principal_def_id().is_some_and(|did| is_error_trait_path(&cx.tcx.def_path_str(did)))
 }
 
-fn is_core_result<'tcx>(cx: &LateContext<'tcx>, ty: Ty<'tcx>) -> bool {
+pub(crate) fn is_core_result<'tcx>(cx: &LateContext<'tcx>, ty: Ty<'tcx>) -> bool {
     let TyKind::Adt(adt, _) = ty.peel_refs().kind() else {
         return false;
     };
@@ -394,21 +346,19 @@ fn emit_rc_refcell(cx: &LateContext<'_>, span: Span) {
     );
 }
 
-fn emit_clone_in_loop(cx: &LateContext<'_>, span: Span) {
+pub(crate) fn emit_clone_in_loop(cx: &LateContext<'_>, span: Span) {
     cx.emit_span_lint(
         OWNERSHIP_CLONE_IN_LOOP,
         span,
         DiagDecorator(|diag| {
             let _decorated = diag
-                .primary_message(
-                    "OWNERSHIP_CLONE_IN_LOOP: avoid .clone() / .to_owned() inside a loop",
-                )
-                .help("borrow slices/references inside the loop or hoist ownership outside");
+                .primary_message("OWNERSHIP_CLONE_IN_LOOP: avoid duplicating values inside a loop")
+                .help("borrow slices or transfer ownership to the consumer");
         }),
     );
 }
 
-fn emit_clone_on_copy(cx: &LateContext<'_>, span: Span) {
+pub(crate) fn emit_clone_on_copy(cx: &LateContext<'_>, span: Span) {
     cx.emit_span_lint(
         OWNERSHIP_CLONE_ON_COPY,
         span,
@@ -448,15 +398,13 @@ fn emit_type_too_large(cx: &LateContext<'_>, span: Span) {
     );
 }
 
-fn emit_silent_result_drop(cx: &LateContext<'_>, span: Span) {
+pub(crate) fn emit_silent_result_drop(cx: &LateContext<'_>, span: Span) {
     cx.emit_span_lint(
         AI_SILENT_RESULT_DROP,
         span,
         DiagDecorator(|diag| {
             let _decorated = diag
-                .primary_message(
-                    "AI_SILENT_RESULT_DROP: silently discarding a Result with `let _ = ...` is forbidden",
-                )
+                .primary_message("AI_SILENT_RESULT_DROP: silently discarding a Result is forbidden")
                 .help("propagate the error with `?` or match it explicitly");
         }),
     );

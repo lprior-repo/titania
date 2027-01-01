@@ -79,6 +79,30 @@ Dylint fixture suite runs both accepted and rejected examples through rustc.
 Names, layout intent, benchmark representativeness, adequate assertion coverage
 and the relevance of failure simulations still need engineering review.
 
+### Production ownership and error handling
+
+The Dylint lane checks libraries, binaries and examples, not just deterministic
+cores. It resolves Rust definitions rather than searching for method names.
+Renaming an import, passing a function as a callback or moving a clone out of
+an inner loop does not make the operation acceptable.
+
+- `OWNERSHIP_EXPLICIT_CLONE` rejects explicit standard cloning, including
+  `Arc::clone`, `clone_from`, `cloned`, `to_owned`, `to_vec`, slice cloning
+  and vector extension from a slice. It also recognizes string-to-string
+  `to_string` and borrowed text or slice conversions to `String` or `Vec`.
+  Pass a view to readers or move the owner to its last consumer. The existing
+  loop and `Copy` diagnostics take precedence when applicable.
+- `OWNERSHIP_RESOURCE_LEAK` rejects explicit `forget` and standard `leak`
+  calls. Return the owner or release it at a defined boundary.
+- `FUNC_UNWRAP_USED` covers unchecked variants too. `expect`, unwrap fallbacks
+  and discarding errors via `Result::ok` have separate rules. A bare discarded
+  `Result` or `drop(result)` triggers `AI_SILENT_RESULT_DROP`. Use `?` or
+  handle the failure explicitly.
+
+Compiler-generated derives and actual test modules are not explicit production
+clone sites. The rules do not prove zero copying or allocation inside arbitrary
+third-party calls. Test and measure those paths separately.
+
 ### Reading verification evidence
 
 The CLI Kani harnesses bound symbolic ASCII inputs to keep model checking

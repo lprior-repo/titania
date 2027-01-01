@@ -366,7 +366,9 @@ enum MethodPolicy {
 
 fn method_policy(name: &str) -> MethodPolicy {
     match name {
-        "unwrap" | "unwrap_err" => MethodPolicy::Unwrap,
+        "unwrap" | "unwrap_err" | "unwrap_unchecked" | "unwrap_err_unchecked" => {
+            MethodPolicy::Unwrap
+        }
         "expect" | "expect_err" => MethodPolicy::Expect,
         "unwrap_or" | "unwrap_or_else" | "unwrap_or_default" => MethodPolicy::UnwrapOr,
         "ok" => MethodPolicy::Ok,

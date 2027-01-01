@@ -284,6 +284,8 @@ fn curated_examples_are_shown_for_their_rules() {
         ("OWNERSHIP_ARC_MUTEX", "struct State { shared: Arc<Mutex<Vec<u8>>> }"),
         ("OWNERSHIP_RC_REFCELL", "struct Cache { entries: Rc<RefCell<Vec<u8>>> }"),
         ("OWNERSHIP_CLONE_IN_LOOP", "for item in items { out.push(prefix.clone()); }"),
+        ("OWNERSHIP_EXPLICIT_CLONE", "let snapshot = bytes.to_vec();"),
+        ("OWNERSHIP_RESOURCE_LEAK", "std::mem::forget(buffer);"),
         ("OWNERSHIP_CLONE_ON_COPY", "let copy = count.clone();"),
         ("AI_LAZY_BOX_DYN_ERROR", "pub fn load() -> Result<Config, Box<dyn std::error::Error>>"),
         ("AI_SILENT_RESULT_DROP", "let _ = std::fs::remove_file(path);"),
@@ -293,6 +295,8 @@ fn curated_examples_are_shown_for_their_rules() {
         assert_eq!(explanation.example_violation, expected, "{rule_id}");
     }
     let repairs = [
+        ("OWNERSHIP_EXPLICIT_CLONE", "let snapshot = bytes.as_slice();"),
+        ("OWNERSHIP_RESOURCE_LEAK", "drop(buffer);"),
         ("AI_LAZY_BOX_DYN_ERROR", "pub fn load() -> Result<Config, LoadError>"),
         ("AI_SILENT_RESULT_DROP", "std::fs::remove_file(path)?; or match on Err(err)"),
     ];
@@ -342,7 +346,7 @@ fn explain_clone_in_loop_gives_the_borrow_repair() {
     let entry = explain_rule("OWNERSHIP_CLONE_IN_LOOP").expect("clone in loop rule exists");
     assert_eq!(
         entry.example_repair.as_deref(),
-        Some("borrow `&str` / `&[T]` in the loop or hoist the allocation before it")
+        Some("borrow `&str` / `&[T]` in the loop or consume the input by value")
     );
 }
 

@@ -12,7 +12,7 @@ const MANIFEST: &str = "[package]\nname = \"fixture\"\nversion = \"0.0.0\"\nedit
 
 const DISCARDED_RESULTS: &str = r#"
 fn fallible() -> Result<u32, String> {
-    Err(String::from("boom"))
+    Err(String::from("boom")) //~ OWNERSHIP_EXPLICIT_CLONE
 }
 
 pub fn named_binding() {
@@ -81,7 +81,7 @@ impl Wheel {
 }
 
 pub fn clones(name: &String, copied: u32) -> Vec<String> {
-    let mut names = vec![Clone::clone(name)];
+    let mut names = vec![Clone::clone(name)]; //~ OWNERSHIP_EXPLICIT_CLONE
     for _ in 0..2 {
         names.push(Clone::clone(name)); //~ OWNERSHIP_CLONE_IN_LOOP
         names.push(String::clone(name)); //~ OWNERSHIP_CLONE_IN_LOOP
@@ -374,4 +374,156 @@ fn allow_on_a_public_field_or_variant_is_found() {
 #[test]
 fn only_a_cfg_test_module_is_exempt_when_tests_are_compiled() {
     check("test_module", TEST_MODULE, &["--lib", "--profile", "test"]);
+}
+
+fn check_shortcuts(name: &str, snippets: &[(&str, &str)]) {
+    let source = snippets.iter().map(|(s, _)| *s).collect::<Vec<_>>().join("\n");
+    let expected = snippets
+        .iter()
+        .enumerate()
+        .map(|(line, (_, rule))| (String::from(*rule), line + 1))
+        .collect::<Report>();
+    let output = run(name, &source, &["--lib"]);
+    let diagnostics = text(&output);
+    assert!(!output.status.success(), "{diagnostics}");
+    assert_eq!(reported(&diagnostics), expected, "{diagnostics}");
+}
+
+#[test]
+fn copies_are_forbidden_even_through_function_values_and_aliases() {
+    let rule = "OWNERSHIP_EXPLICIT_CLONE";
+    check_shortcuts(
+        "explicit_copies",
+        &[
+            (
+                "pub fn by_trait<T: Clone>(x: &T) -> T { use std::clone::Clone as Dup; Dup::clone(x) }",
+                rule,
+            ),
+            ("pub fn pointer() -> fn(&String) -> String { String::clone }", rule),
+            (
+                "pub fn mapped(xs: &[String]) -> Vec<String> { xs.iter().map(Clone::clone).collect() }",
+                rule,
+            ),
+            (
+                "pub fn shared(x: &std::sync::Arc<u32>) -> std::sync::Arc<u32> { std::sync::Arc::clone(x) }",
+                rule,
+            ),
+            ("pub fn assign(x: &mut String, y: &String) { x.clone_from(y); }", rule),
+            (
+                "pub fn macro_call(x: String) -> String { macro_rules! dup { () => { x.clone() }; } dup!() }",
+                rule,
+            ),
+            ("pub fn owned(x: &str) -> String { <str as ToOwned>::to_owned(x) }", rule),
+            ("pub fn into(x: &str, dst: &mut String) { x.clone_into(dst); }", rule),
+            ("pub fn iter(xs: &[String]) -> Vec<String> { xs.iter().cloned().collect() }", rule),
+            ("pub fn maybe(x: Option<&String>) -> Option<String> { x.cloned() }", rule),
+            ("pub fn checked(x: Result<&String,u8>) -> Result<String,u8> { x.cloned() }", rule),
+            ("pub fn slice(x: &[u8]) -> Vec<u8> { x.to_vec() }", rule),
+            ("pub fn append(x: &mut Vec<u8>, src: &[u8]) { x.extend_from_slice(src); }", rule),
+            ("pub fn assign_slice(x: &mut [u8], src: &[u8]) { x.clone_from_slice(src); }", rule),
+        ],
+    );
+}
+
+#[test]
+fn leaks_and_error_disposal_are_rejected_at_the_resolved_function() {
+    let leak = "OWNERSHIP_RESOURCE_LEAK";
+    let discard = "AI_SILENT_RESULT_DROP";
+    check_shortcuts(
+        "leaks",
+        &[
+            ("pub fn skip<T>(x: T) { use std::mem::forget as release; release(x); }", leak),
+            ("pub fn escape(x: Box<String>) -> &'static mut String { Box::leak(x) }", leak),
+            ("pub fn store() -> fn(String) { std::mem::forget }", leak),
+            (
+                "pub fn swallow(x: Result<u8,u8>) { use std::mem::drop as discard; discard(x); }",
+                discard,
+            ),
+            ("pub fn erase() -> fn(Result<u8, u8>) { drop }", discard),
+            ("pub fn bare(x: Result<u8, u8>) { x; }", discard),
+        ],
+    );
+}
+
+#[test]
+fn unchecked_unwrap_paths_are_rejected_without_invoking_them() {
+    let rule = "FUNC_UNWRAP_USED";
+    check_shortcuts(
+        "unchecked_paths",
+        &[
+            ("pub fn option() { let _method = Option::<u32>::unwrap_unchecked; }", rule),
+            ("pub fn result() { let _method = Result::<u32,u32>::unwrap_unchecked; }", rule),
+            ("pub fn error() { let _method = Result::<u32,u32>::unwrap_err_unchecked; }", rule),
+            ("pub fn unbox() -> fn(Option<u32>) -> u32 { Option::unwrap }", rule),
+            ("pub fn default(x: Option<u8>) -> u8 { x.unwrap_or(0) }", "FUNC_UNWRAP_OR"),
+            ("pub fn abort(x: Result<u8,u8>) -> u8 { x.expect(\"ok\") }", "FUNC_EXPECT_USED"),
+        ],
+    );
+}
+
+#[test]
+fn local_homonyms_moves_borrows_and_real_cleanup_remain_legal() {
+    let source = r#"
+#[derive(Clone, Copy)]
+pub struct Local;
+impl Local {
+    pub fn clone(&self) -> u32 { 1 }
+    pub fn cloned(&self) -> u32 { 2 }
+    pub fn unwrap(&self) -> u32 { 3 }
+    pub fn forget(self) {}
+}
+pub fn local(x: Local) -> u32 {
+    x.forget();
+    x.clone() + x.cloned() + x.unwrap()
+}
+pub fn consume(s: String) { drop(s); }
+pub fn format(n: u64) -> String { n.to_string() }
+pub fn identity(s: String) -> String { String::from(s) }
+pub fn unrelated(x: &str) -> Option<&str> { x.into() }
+pub fn move_array(xs: [u8; 2]) -> Vec<u8> { Vec::from(xs) }
+pub fn handoff(s: Vec<u8>) -> Vec<u8> { s }
+pub fn borrow(xs: &[String]) -> usize { xs.iter().map(String::len).sum() }
+pub fn checked(x: Result<u8,u8>) -> Result<u8,u8> { Ok(x?) }
+"#;
+    let output = run("shortcut_controls", source, &["--lib"]);
+    assert!(output.status.success(), "{}", text(&output));
+}
+
+#[test]
+fn converting_a_borrow_to_an_owned_copy_is_not_a_clone_workaround() {
+    let rule = "OWNERSHIP_EXPLICIT_CLONE";
+    check_shortcuts(
+        "owned_conversions",
+        &[
+            ("pub fn text(x: &str) -> String { x.to_string() }", rule),
+            ("pub fn stringify(x: String) -> String { x.to_string() }", rule),
+            ("pub fn qualified(x: &str) -> String { ToString::to_string(x) }", rule),
+            ("pub fn convert(x: &str) -> String { x.into() }", rule),
+            ("pub fn from(x: &String) -> String { String::from(x) }", rule),
+            ("pub fn bytes(x: &[u8]) -> Vec<u8> { Vec::from(x) }", rule),
+            ("pub fn array(x: &[u8; 2]) -> Vec<u8> { x.into() }", rule),
+            ("pub fn function() -> fn(&'static str) -> String { String::from }", rule),
+        ],
+    );
+}
+
+#[test]
+fn forbidden_shortcuts_cannot_be_downgraded_in_private_code() {
+    for (name, source) in [
+        (
+            "hide_clone",
+            "#[allow(ownership_explicit_clone)] fn f(s: String) -> String { s.clone() }",
+        ),
+        ("hide_leak", "#[warn(ownership_resource_leak)] fn f(s: String) { std::mem::forget(s); }"),
+        ("hide_unwrap", "#[expect(func_unwrap_used)] fn f(x: Option<u8>) -> u8 { x.unwrap() }"),
+    ] {
+        let output = run(name, source, &["--lib"]);
+        let diagnostics = text(&output);
+        assert!(!output.status.success(), "{name}: {diagnostics}");
+        assert!(
+            diagnostics.contains("BYPASS_REQUIRED_LINT_WEAKENING")
+                || diagnostics.contains("incompatible with previous forbid"),
+            "{name}: {diagnostics}"
+        );
+    }
 }

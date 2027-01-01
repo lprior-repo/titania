@@ -11,6 +11,7 @@ extern crate rustc_span;
 
 pub mod deterministic_core;
 pub mod functional_surface;
+pub mod ownership_calls;
 pub mod ownership_surface;
 pub mod panic_surface;
 pub mod test_scope;
@@ -422,6 +423,12 @@ const REQUIRED_LINTS: &[&str] = &[
     "ownership_rc_refcell",
     "ownership_clone_in_loop",
     "ownership_clone_on_copy",
+    "ownership_explicit_clone",
+    "ownership_resource_leak",
+    "func_unwrap_used",
+    "func_expect_used",
+    "func_unwrap_or",
+    "func_result_ok",
     "ai_lazy_box_dyn_error",
     "ai_silent_result_drop",
     "ownership_type_too_large",
