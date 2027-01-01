@@ -285,10 +285,7 @@ pub(crate) fn is_core_result<'tcx>(cx: &LateContext<'tcx>, ty: Ty<'tcx>) -> bool
     let TyKind::Adt(adt, _) = ty.peel_refs().kind() else {
         return false;
     };
-    matches!(
-        cx.tcx.def_path_str(adt.did()).as_str(),
-        "core::result::Result" | "std::result::Result"
-    )
+    cx.tcx.is_diagnostic_item(rustc_span::sym::Result, adt.did())
 }
 
 fn is_arc_path(path: &str) -> bool {

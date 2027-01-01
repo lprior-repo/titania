@@ -5,9 +5,9 @@ use rustc_hir::{
     def::{DefKind, Res},
 };
 use rustc_lint::{EarlyContext, EarlyLintPass, LateContext, LateLintPass, LintContext, LintStore};
-use rustc_middle::ty::{self, TyKind};
+use rustc_middle::ty;
 use rustc_session::{declare_lint, impl_lint_pass};
-use rustc_span::{Span, def_id::DefId};
+use rustc_span::{Span, def_id::DefId, sym};
 
 use crate::test_scope::{in_test_module, is_cfg_test_module};
 
@@ -245,63 +245,25 @@ fn identify_result_method(cx: &LateContext<'_>, expr: &HirExpr<'_>) -> MethodIde
 }
 
 fn is_core_result_ok_method(cx: &LateContext<'_>, def_id: DefId) -> bool {
-    let Some(assoc) = cx.tcx.opt_associated_item(def_id) else {
-        return false;
-    };
-    if assoc.container != ty::AssocContainer::InherentImpl {
-        return false;
-    }
-    let Some(impl_id) = cx.tcx.opt_parent(def_id) else {
-        return false;
-    };
-    let self_ty = cx.tcx.type_of(impl_id).skip_binder();
-    let TyKind::Adt(adt, _) = *self_ty.kind() else {
-        return false;
-    };
-    if !is_core_result_adt(cx, adt.did()) {
-        return false;
-    }
-    assoc.name().as_str() == "ok"
-}
-
-fn is_core_result_adt(cx: &LateContext<'_>, adt_id: DefId) -> bool {
-    if adt_id.is_local() {
-        return false;
-    }
-    if cx.tcx.crate_name(adt_id.krate).as_str() != "core" {
-        return false;
-    }
-    matches!(cx.tcx.def_path_str(adt_id).as_str(), "core::result::Result" | "std::result::Result")
+    inherent_adt(cx, def_id).is_some_and(|id| {
+        cx.tcx.is_diagnostic_item(sym::Result, id) && cx.tcx.item_name(def_id).as_str() == "ok"
+    })
 }
 
 fn is_core_option_result_method(cx: &LateContext<'_>, def_id: DefId) -> bool {
-    let Some(assoc) = cx.tcx.opt_associated_item(def_id) else {
-        return false;
-    };
+    inherent_adt(cx, def_id).is_some_and(|id| {
+        cx.tcx.is_diagnostic_item(sym::Option, id) || cx.tcx.is_diagnostic_item(sym::Result, id)
+    })
+}
+
+fn inherent_adt(cx: &LateContext<'_>, def_id: DefId) -> Option<DefId> {
+    let assoc = cx.tcx.opt_associated_item(def_id)?;
     if assoc.container != ty::AssocContainer::InherentImpl {
-        return false;
+        return None;
     }
-    let Some(impl_id) = cx.tcx.opt_parent(def_id) else {
-        return false;
-    };
+    let impl_id = cx.tcx.opt_parent(def_id)?;
     let self_ty = cx.tcx.type_of(impl_id).skip_binder();
-    let TyKind::Adt(adt, _) = *self_ty.kind() else {
-        return false;
-    };
-    let adt_id = adt.did();
-    if adt_id.is_local() {
-        return false;
-    }
-    if cx.tcx.crate_name(adt_id.krate).as_str() != "core" {
-        return false;
-    }
-    matches!(
-        cx.tcx.def_path_str(adt_id).as_str(),
-        "core::option::Option"
-            | "std::option::Option"
-            | "core::result::Result"
-            | "std::result::Result"
-    )
+    self_ty.ty_adt_def().map(ty::AdtDef::did)
 }
 
 fn qpath_final_name<'a>(qpath: &'a QPath<'a>) -> Option<&'a str> {

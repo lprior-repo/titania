@@ -84,7 +84,9 @@ and the relevance of failure simulations still need engineering review.
 The Dylint lane checks libraries, binaries and examples, not just deterministic
 cores. It resolves Rust definitions rather than searching for method names.
 Renaming an import, passing a function as a callback or moving a clone out of
-an inner loop does not make the operation acceptable.
+an inner loop does not make the operation acceptable. Required TigerStyle
+rules cannot be silenced with `allow`, `warn` or `expect`, including on
+private items or through a macro.
 
 - `OWNERSHIP_EXPLICIT_CLONE` rejects explicit standard cloning, including
   `Arc::clone`, `clone_from`, `cloned`, `to_owned`, `to_vec`, slice cloning
