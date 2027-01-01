@@ -433,6 +433,7 @@ const LANE_INPUTS: &[(&str, &[&str])] = &[
         "titania-policy-scan",
         &[
             "@globs(sources)",
+            "@globs(tests)",
             "Cargo.toml",
             "**/Cargo.toml",
             ".cargo/**",
@@ -602,6 +603,20 @@ fn v1_moon_tasks() -> Result<()> {
     );
     assert_eq!(release.script.as_deref(), Some(expected.as_str()));
     assert_eq!(release.cache, Some(false), "a prior proof must not authorize release");
+
+    let sim_example =
+        task_map.get("sim-example").context("root Moon task 'sim-example' must be present")?;
+    assert_eq!(
+        sim_example.command.as_deref(),
+        Some("cargo test --locked --manifest-path examples/turmoil-echo/Cargo.toml"),
+        "sim-example must run the turmoil example's simulation tests"
+    );
+    assert_eq!(sim_example.run_in_ci, Some(true));
+    assert!(
+        ci.deps.contains(&"~:sim-example".to_owned()),
+        "ci must run the turmoil simulation example (got: {:?})",
+        ci.deps
+    );
 
     let vet_task = task_map.get("vet").context("root Moon task 'vet' must be present")?;
     assert_eq!(

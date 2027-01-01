@@ -4,7 +4,6 @@ set -euo pipefail
 
 readonly DEFAULT_BASELINE_PATH=".titania/profiles/strict-ai/mutants.baseline.json"
 readonly EXPECTED_SCHEMA_VERSION=1
-readonly MUTANTS_OUTPUT_DIR="mutants.out"
 readonly SCRIPT_NAME="$(basename "$0")"
 
 log_info()  { printf '[%s] INFO  %s\n'  "$SCRIPT_NAME" "$*" >&2; }
@@ -42,13 +41,10 @@ Exit codes:
   3   cargo-mutants run failed or produced no parseable outcomes
 
 Examples:
-  # Bootstrap every workspace crate with owner + reason.
   ${SCRIPT_NAME} --owner titania-maintainers --reason "v1.5 initial sweep"
 
-  # Bootstrap a single package, preview-only.
   ${SCRIPT_NAME} --package titania-core --owner lewis --reason "audit" --dry-run
 
-  # Use a custom baseline path.
   ${SCRIPT_NAME} --owner titania-maintainers --reason "v1.5 initial sweep" \\
                   --baseline .titania/profiles/strict-ai/mutants.baseline.json
 USAGE
@@ -134,303 +130,130 @@ fi
 
 command -v cargo >/dev/null 2>&1 \
     || die "cargo not found in PATH"
-command -v python3 >/dev/null 2>&1 \
-    || die "python3 not found in PATH (required for safe JSON I/O)"
+command -v jq >/dev/null 2>&1 \
+    || die "jq not found in PATH (required for safe JSON I/O)"
 command -v cargo-mutants >/dev/null 2>&1 \
     || die "cargo-mutants not found in PATH; install with: cargo install cargo-mutants --locked"
 
-resolve_workspace_packages() {
-    cargo metadata --no-deps --format-version=1 \
-        | python3 -c '
-import json, sys
-data = json.load(sys.stdin)
-for pkg in data.get("packages", []):
-    name = pkg.get("name")
-    if name:
-        print(name)
-'
-}
-
 if [[ ${#PACKAGES[@]} -eq 0 ]]; then
     log_info "no --package given; defaulting to all workspace members"
-    while IFS= read -r pkg; do
-        [[ -n "${pkg}" ]] && PACKAGES+=("${pkg}")
-    done < <(resolve_workspace_packages)
-fi
-
-if [[ ${#PACKAGES[@]} -eq 0 ]]; then
-    die "no packages resolved; pass --package or run from a Cargo workspace root"
+    names=$(cargo metadata --no-deps --format-version=1 | jq -ers '
+        if length != 1 then error("expected one metadata document") else .[] end
+        | .packages | arrays | .[].name | strings | select(length > 0)
+    ') || die "no packages resolved; pass --package or run from a Cargo workspace root"
+    mapfile -t PACKAGES <<< "$names"
 fi
 
 log_info "target packages (${#PACKAGES[@]}): ${PACKAGES[*]}"
 log_info "baseline path:           ${BASELINE_PATH}"
 log_info "owner:                   ${OWNER}"
 log_info "reason:                  ${REASON}"
-if [[ "${DRY_RUN}" == "true" ]]; then
+if [[ "$DRY_RUN" == true ]]; then
     log_info "mode:                    DRY-RUN (baseline will NOT be modified)"
 fi
 
-extract_survivors() {
-    local outcomes_json="$1"
-    python3 - "${outcomes_json}" <<'PYEOF'
-import json
-import sys
-
-path = sys.argv[1]
-try:
-    with open(path, "r", encoding="utf-8") as fh:
-        data = json.load(fh)
-except FileNotFoundError:
-    print(f"ERROR: {path} not found", file=sys.stderr)
-    sys.exit(3)
-except json.JSONDecodeError as exc:
-    print(f"ERROR: {path} is not valid JSON: {exc}", file=sys.stderr)
-    sys.exit(3)
-
-for entry in data.get("outcomes", []):
-    if entry.get("summary") != "MissedMutant":
-        continue
-    scenario = entry.get("scenario")
-    if not isinstance(scenario, dict):
-        continue
-    mutant = scenario.get("Mutant")
-    if not isinstance(mutant, dict):
-        continue
-    name = mutant.get("name")
-    if name:
-        print(name)
-PYEOF
+work=$(mktemp -d -t mutants-bootstrap.XXXXXXXXXX)
+readonly work
+baseline_tmp=''
+cleanup() {
+    if [[ -n "$baseline_tmp" ]]; then rm -f -- "$baseline_tmp"; fi
+    (cd -- "$work" && find . -mindepth 1 -delete) && rmdir -- "$work"
 }
-
-count_generated_mutants() {
-    local outcomes_json="$1"
-    python3 - "${outcomes_json}" <<'PYEOF'
-import json
-import sys
-
-path = sys.argv[1]
-try:
-    with open(path, "r", encoding="utf-8") as fh:
-        data = json.load(fh)
-except (FileNotFoundError, json.JSONDecodeError):
-    print(0)
-    sys.exit(0)
-
-total = 0
-for entry in data.get("outcomes", []):
-    scenario = entry.get("scenario")
-    if isinstance(scenario, dict) and "Mutant" in scenario:
-        total += 1
-print(total)
-PYEOF
-}
-
-ALL_SURVIVORS=()
-declare -A PER_PKG_GENERATED=()
-declare -A PER_PKG_SURVIVORS=()
+trap cleanup EXIT
 
 for pkg in "${PACKAGES[@]}"; do
     log_info "==> running cargo mutants (full test-mode) for package: ${pkg}"
-    log_info "    command: cargo mutants --no-shuffle --output ${MUTANTS_OUTPUT_DIR} -p ${pkg}"
-
-    pkg_log="$(mktemp -t "mutants-log.XXXXXX")"
-
-    rm -rf "${MUTANTS_OUTPUT_DIR}"
-
-    set +e
-    cargo mutants --no-shuffle --output "${MUTANTS_OUTPUT_DIR}" -p "${pkg}" \
-        >"${pkg_log}" 2>&1
-    rc=$?
-    set -e
-
-    case "${rc}" in
+    output=$(mktemp -d "$work/package.XXXXXXXXXX")
+    log_info "    command: cargo mutants --no-shuffle --output $output -p ${pkg}"
+    pkg_log="$output/cargo.log"
+    rc=0
+    cargo mutants --no-shuffle --output "$output" -p "$pkg" >"$pkg_log" 2>&1 || rc=$?
+    case "$rc" in
         0) ;;
-        2|3) log_info "cargo mutants found survivors or timeouts (rc=${rc}) for ${pkg}" ;;
-        *)
-            log_error "cargo mutants failed (rc=${rc}) for ${pkg}; log: ${pkg_log}"
-            exit 3
-            ;;
+        2|3) log_info "cargo mutants found survivors or timeouts (rc=$rc) for $pkg" ;;
+        *) log_error "cargo mutants failed (rc=$rc) for $pkg; see cargo output"; cat "$pkg_log" >&2; exit 3 ;;
     esac
 
-    outcomes_path="${MUTANTS_OUTPUT_DIR}/mutants.out/outcomes.json"
-    if [[ ! -f "${outcomes_path}" ]]; then
-        outcomes_path="${MUTANTS_OUTPUT_DIR}/outcomes.json"
-    fi
-    if [[ ! -f "${outcomes_path}" ]]; then
-        log_error "no outcomes.json at ${outcomes_path} for ${pkg}; log: ${pkg_log}"
+    outcomes_path="$output/mutants.out/outcomes.json"
+    if [[ ! -e "$outcomes_path" ]]; then outcomes_path="$output/outcomes.json"; fi
+    if [[ ! -f "$outcomes_path" ]] || ! jq -ecs --arg pkg "$pkg" '
+        if length != 1 then error("expected one outcomes document") else .[] end
+        | .outcomes | if type != "array" then error("expected outcomes array") else . end
+        | map(if .scenario == "Baseline" and .summary == "Success" then empty
+              elif (.scenario | type) != "object" or (.scenario | keys) != ["Mutant"]
+                  or (.scenario.Mutant | type) != "object" then error("invalid mutant scenario")
+              elif (.scenario.Mutant.name | type) != "string" or (.scenario.Mutant.name | test("\\S") | not)
+                  then error("missing mutant name")
+              elif .summary == "MissedMutant" or .summary == "CaughtMutant"
+                  or .summary == "Timeout" or .summary == "Unviable" then .
+              else error("invalid mutant summary") end)
+        | if any(.summary == "CaughtMutant" or .summary == "MissedMutant") then .
+          else error("no tested mutants") end
+        | {pkg: $pkg, generated: length,
+           survivors: [.[] | select(.summary == "MissedMutant") | .scenario.Mutant.name]}
+    ' "$outcomes_path" >> "$work/runs"; then
+        log_error "cannot parse $outcomes_path for $pkg"
+        cat "$pkg_log" >&2
         exit 3
     fi
-
-    pkg_generated="$(count_generated_mutants "${outcomes_path}" | tr -d '[:space:]')"
-    PER_PKG_GENERATED["${pkg}"]="${pkg_generated:-0}"
-
-    pkg_survivors_raw="$(extract_survivors "${outcomes_path}")" || exit $?
-    pkg_survivor_count=0
-    while IFS= read -r mid; do
-        [[ -n "${mid}" ]] || continue
-        ALL_SURVIVORS+=("${mid}")
-        pkg_survivor_count=$(( pkg_survivor_count + 1 ))
-    done <<< "${pkg_survivors_raw}"
-    PER_PKG_SURVIVORS["${pkg}"]="${pkg_survivor_count}"
-
-    rm -f "${pkg_log}"
 done
-
-total_generated=0
-total_survivors="${#ALL_SURVIVORS[@]}"
 
 log_info "==> summary of cargo-mutants runs"
-for pkg in "${PACKAGES[@]}"; do
-    log_info "    ${pkg}: generated=${PER_PKG_GENERATED[${pkg}]:-0}  survivors=${PER_PKG_SURVIVORS[${pkg}]:-0}"
-    total_generated=$(( total_generated + ${PER_PKG_GENERATED[${pkg}]:-0} ))
-done
+jq -r --arg script "$SCRIPT_NAME" '
+    "[\($script)] INFO      \(.pkg): generated=\(.generated)  survivors=\(.survivors | length)"
+' "$work/runs" >&2
 
-if [[ "${DRY_RUN}" == "true" ]]; then
-    log_info "DRY-RUN: not modifying baseline file at ${BASELINE_PATH}"
-
-    current_entries="$(python3 - "${BASELINE_PATH}" <<'PYEOF'
-import json
-import os
-import sys
-
-path = sys.argv[1]
-if not os.path.exists(path):
-    print(0)
-    sys.exit(0)
-try:
-    with open(path, "r", encoding="utf-8") as fh:
-        data = json.load(fh)
-except json.JSONDecodeError:
-    print(0)
-    sys.exit(0)
-print(len(data.get("entries", [])))
-PYEOF
-)"
-
-    if [[ ${total_survivors} -eq 0 ]]; then
-        log_info "DRY-RUN: nothing to add"
-        printf 'discovered=%d survivors=%d appended=0 baseline_entries=%s\n' \
-            "${total_generated}" "${total_survivors}" "${current_entries}"
-        exit 0
-    fi
-    log_info "DRY-RUN: would append the following ${total_survivors} mutation_ids:"
-    printf '  %s\n' "${ALL_SURVIVORS[@]}" >&2
-    printf 'discovered=%d survivors=%d appended=0 baseline_entries=%s\n' \
-        "${total_generated}" "${total_survivors}" "${current_entries}"
-    exit 0
+total_generated=$(jq -s 'map(.generated) | add' "$work/runs")
+total_survivors=$(jq -s 'map(.survivors | length) | add' "$work/runs")
+if [[ -e "$BASELINE_PATH" ]]; then
+    cat -- "$BASELINE_PATH" > "$work/base"
+else
+    printf '%s\n' '{"schema_version":1,"entries":[]}' > "$work/base"
 fi
 
-baseline_tmp="${BASELINE_PATH}.tmp"
-
-rm -f "${baseline_tmp}"
-
-trap 'rm -f "${baseline_tmp}"' EXIT
-
-PY_OUTPUT="$(
-    python3 - "${BASELINE_PATH}" "${baseline_tmp}" "${OWNER}" "${REASON}" "${ALL_SURVIVORS[@]}" \
-        <<'PYEOF'
-import datetime
-import json
-import os
-import sys
-
-baseline_path   = sys.argv[1]
-tmp_path        = sys.argv[2]
-owner           = sys.argv[3]
-reason          = sys.argv[4]
-new_mutation_ids = sys.argv[5:]
-
-EXPECTED_SCHEMA_VERSION = 1
-
-
-def load_baseline(path):
-    if not os.path.exists(path):
-        return {"schema_version": EXPECTED_SCHEMA_VERSION, "entries": []}
-    try:
-        with open(path, "r", encoding="utf-8") as fh:
-            data = json.load(fh)
-    except json.JSONDecodeError as exc:
-        print(f"ERROR: {path} is not valid JSON: {exc}", file=sys.stderr)
-        sys.exit(1)
-    if not isinstance(data, dict):
-        print(f"ERROR: {path} is not a JSON object", file=sys.stderr)
-        sys.exit(1)
-    if "schema_version" not in data:
-        print(f"ERROR: {path} missing required field 'schema_version'", file=sys.stderr)
-        sys.exit(1)
-    if data["schema_version"] != EXPECTED_SCHEMA_VERSION:
-        print(
-            f"ERROR: {path} has schema_version={data['schema_version']!r}; "
-            f"expected {EXPECTED_SCHEMA_VERSION}",
-            file=sys.stderr,
-        )
-        sys.exit(2)
-    if "entries" not in data or not isinstance(data["entries"], list):
-        print(
-            f"ERROR: {path} is missing a list-valued 'entries' field",
-            file=sys.stderr,
-        )
-        sys.exit(1)
-    return data
-
-
-def save_baseline_atomic(data, tmp_path, final_path):
-    parent = os.path.dirname(final_path)
-    if parent:
-        os.makedirs(parent, exist_ok=True)
-    with open(tmp_path, "w", encoding="utf-8") as fh:
-        json.dump(data, fh, indent=2, ensure_ascii=False, sort_keys=False)
-        fh.write("\n")
-    os.replace(tmp_path, final_path)
-
-
-data = load_baseline(baseline_path)
-
-existing_ids = {
-    entry.get("mutation_id")
-    for entry in data["entries"]
-    if isinstance(entry, dict) and entry.get("mutation_id")
+jq -es --argjson version "$EXPECTED_SCHEMA_VERSION" --arg path "$BASELINE_PATH" '
+    if length != 1 then error("expected one baseline document") else .[] end
+    | if type != "object" then error("\($path) is not a JSON object")
+      elif has("schema_version") | not then error("\($path) missing schema_version")
+      elif .schema_version != $version then
+          "ERROR: \($path) has schema_version=\(.schema_version); expected \($version)\n" | halt_error(2)
+      elif (.entries | type) != "array" then error("\($path) missing list-valued entries")
+      else . end
+' "$work/base" > "$work/validated" || {
+    if [[ $? == 2 ]]; then exit 2; fi
+    exit 1
 }
 
-accepted_by_rule = f"mutant-accept/{owner}/{reason}/never"
-
-appended = 0
-seen_in_run = set()
-for mid in new_mutation_ids:
-    if not mid:
-        continue
-    if mid in existing_ids or mid in seen_in_run:
-        continue
-    data["entries"].append({
-        "mutation_id":       mid,
-        "accepted_by_rule":  accepted_by_rule,
-        "reason":            reason,
-        "expires_on_unix":   None,
-    })
-    existing_ids.add(mid)
-    seen_in_run.add(mid)
-    appended += 1
-
-if appended > 0:
-    data["computed_at"] = (
-        datetime.datetime.now(datetime.timezone.utc)
-        .strftime("%Y-%m-%dT%H:%M:%SZ")
-    )
-    save_baseline_atomic(data, tmp_path, baseline_path)
-else:
-    if os.path.exists(tmp_path):
-        os.remove(tmp_path)
-
-print(f"appended={appended}")
-print(f"baseline_entries_after={len(data['entries'])}")
-PYEOF
-)"
-
-APPENDED="$(printf '%s\n' "${PY_OUTPUT}" | awk -F= '/^appended=/{print $2; exit}')"
-BASELINE_TOTAL="$(printf '%s\n' "${PY_OUTPUT}" | awk -F= '/^baseline_entries_after=/{print $2; exit}')"
-
-: "${APPENDED:=0}"
-: "${BASELINE_TOTAL:=0}"
-
+before=$(jq '.entries | length' "$work/validated")
+after=$before
+if [[ "$DRY_RUN" == true ]]; then
+    log_info "DRY-RUN: not modifying baseline file at $BASELINE_PATH"
+    if [[ "$total_survivors" == 0 ]]; then
+        log_info "DRY-RUN: nothing to add"
+    else
+        log_info "DRY-RUN: would append the following $total_survivors mutation_ids:"
+        jq -r '.survivors[] | "  \(.)"' "$work/runs" >&2
+    fi
+else
+    jq -e --slurpfile runs "$work/runs" --arg owner "$OWNER" --arg reason "$REASON" '
+        . as $base
+        | reduce ($runs[].survivors[]) as $id
+            ({seen: INDEX($base.entries[] | objects | select(.mutation_id | type == "string"); .mutation_id), added: []};
+             if .seen | has($id) then . else
+                .seen += {($id): true}
+                | .added += [{mutation_id: $id, accepted_by_rule: "mutant-accept/\($owner)/\($reason)/never",
+                              reason: $reason, expires_on_unix: null}]
+             end)
+        | .added as $added | $base | .entries += $added | .computed_at = (now | todateiso8601)
+    ' "$work/validated" > "$work/result"
+    after=$(jq -e '.entries | length' "$work/result")
+    if (( after > before )); then
+        mkdir -p -- "$(dirname -- "$BASELINE_PATH")"
+        baseline_tmp=$(mktemp -- "$BASELINE_PATH.tmp.XXXXXX")
+        cat "$work/result" > "$baseline_tmp"
+        mv -fT -- "$baseline_tmp" "$BASELINE_PATH"
+        baseline_tmp=''
+    fi
+fi
 printf 'discovered=%d survivors=%d appended=%d baseline_entries=%d\n' \
-    "${total_generated}" "${total_survivors}" "${APPENDED}" "${BASELINE_TOTAL}"
+    "$total_generated" "$total_survivors" "$((after - before))" "$after"
