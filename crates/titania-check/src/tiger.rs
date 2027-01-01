@@ -3,7 +3,7 @@ mod git;
 use crate::{CliDisposition, EXIT_PASS, EXIT_REJECT};
 use std::{fs::File, io::Read as _, path::Path};
 use titania_integrity::{
-    Change, Violation, manifest, new_tests, protected, scan_change, source, tiger,
+    Change, Violation, existing_tests, manifest, new_tests, protected, scan_change, source, tiger,
 };
 
 const LIMIT: usize = 8 * 1024 * 1024;
@@ -63,7 +63,8 @@ fn staged_change(change: &Change<'_>, reports: &mut Reports) -> Result<(), Strin
     if source::is_rust(change.path) && !source::is_test_path(change.path) {
         rust(change, reports)?;
     }
-    if source::is_test_path(change.path)
+    if source::is_rust(change.path)
+        && source::is_test_path(change.path)
         && let Some(text) = change.after
         && source::parse(text).is_none()
     {
@@ -71,13 +72,14 @@ fn staged_change(change: &Change<'_>, reports: &mut Reports) -> Result<(), Strin
     }
     extend(reports, scan_change(change));
     extend(reports, manifest::review(change));
+    extend(reports, existing_tests::review(change));
     extend(reports, new_tests::review(change));
     Ok(())
 }
 
-fn needs_blobs(path: &str, reports: &mut Reports) -> bool {
-    let marker = Change { path, before: Some("base"), after: Some("index") };
-    extend(reports, protected::review(&marker));
+fn needs_blobs(ids: &Change<'_>, reports: &mut Reports) -> bool {
+    let path = ids.path;
+    extend(reports, protected::review(ids));
     if matches!(path.rsplit('/').next(), Some("moon.yml" | "moon.yaml")) {
         reports
             .push(format!("{path}:0: INTEGRITY_PROTECTED_FILE: Moon task policy requires review"));

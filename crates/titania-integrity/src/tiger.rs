@@ -65,17 +65,20 @@ impl Pass {
         self.sites.push((site, line_of(span)));
     }
 }
+
 fn within(pass: &mut Pass, name: String, body: impl FnOnce(&mut Pass)) {
     pass.scope.push(name);
     body(pass);
     drop(pass.scope.pop());
 }
+
 fn function(pass: &mut Pass, sig: &Signature, block: Option<&Block>, body: impl FnOnce(&mut Pass)) {
     within(pass, sig.ident.to_string(), |state| {
         length(state, sig, block);
         body(state);
     });
 }
+
 fn length(pass: &mut Pass, sig: &Signature, block: Option<&Block>) {
     let Some(block) = block else { return };
     let lines = block
@@ -90,16 +93,19 @@ fn length(pass: &mut Pass, sig: &Signature, block: Option<&Block>) {
         pass.record("FN_LINE_LIMIT", sig.span(), &lines);
     }
 }
+
 fn call(pass: &mut Pass, name: &Ident, node: &impl ToTokens) {
     if let Some(rule) = call_rule(&name.unraw().to_string(), pass.core) {
         pass.record(rule, name.span(), node);
     }
 }
+
 fn macro_name(pass: &mut Pass, name: &Ident, mac: &Macro) {
     if let Some(rule) = macro_rule(&name.unraw().to_string(), pass.core) {
         pass.record(rule, name.span(), mac);
     }
 }
+
 fn call_rule(name: &str, core: bool) -> Option<&'static str> {
     match name {
         "unwrap" | "unwrap_err" | "unwrap_unchecked" | "unwrap_err_unchecked" => {
@@ -114,7 +120,10 @@ fn call_rule(name: &str, core: bool) -> Option<&'static str> {
         "unbounded_channel" | "unbounded" => Some("TIGERSTYLE_UNBOUNDED_CHANNEL"),
         "default" if core => Some("TIGERSTYLE_DEFAULTS"),
         "now" | "random" | "thread_rng" | "getrandom" if core => Some("TIGERSTYLE_NONDETERMINISM"),
-        "with_capacity" | "reserve" | "reserve_exact" | "push_str" if core => {
+        "with_capacity" | "reserve" | "reserve_exact" | "push_str" | "try_reserve"
+        | "try_reserve_exact" | "to_string"
+            if core =>
+        {
             Some("TIGERSTYLE_RUNTIME_ALLOCATION")
         }
         _ => None,
@@ -167,15 +176,18 @@ fn scan_item_mod(state: &mut Pass, node: &syn::ItemMod) {
     }
     within(state, node.ident.to_string(), |pass| visit::visit_item_mod(pass, node));
 }
+
 fn scan_item_impl(state: &mut Pass, node: &syn::ItemImpl) {
     let name = node.trait_.as_ref().map_or_else(String::new, |(_, path, _)| tokens(path));
     within(state, format!("{name} for {}", tokens(&node.self_ty)), |pass| {
         visit::visit_item_impl(pass, node);
     });
 }
+
 fn scan_item_trait(state: &mut Pass, node: &syn::ItemTrait) {
     within(state, node.ident.to_string(), |pass| visit::visit_item_trait(pass, node));
 }
+
 fn scan_item_fn(state: &mut Pass, node: &syn::ItemFn) {
     if node.attrs.iter().any(|attr| attr.path().is_ident("test"))
         || source::is_test_module(&node.attrs)
@@ -184,36 +196,74 @@ fn scan_item_fn(state: &mut Pass, node: &syn::ItemFn) {
     }
     function(state, &node.sig, Some(&node.block), |pass| visit::visit_item_fn(pass, node));
 }
+
 fn scan_impl_item_fn(state: &mut Pass, node: &syn::ImplItemFn) {
     function(state, &node.sig, Some(&node.block), |pass| visit::visit_impl_item_fn(pass, node));
 }
+
 fn scan_trait_item_fn(state: &mut Pass, node: &syn::TraitItemFn) {
     function(state, &node.sig, node.default.as_ref(), |pass| {
         visit::visit_trait_item_fn(pass, node);
     });
 }
+
 fn scan_expr(state: &mut Pass, node: &Expr) {
     if let Some(rule) = expression_rule(node, state.core) {
         state.record(rule, node.span(), node);
     }
     visit::visit_expr(state, node);
 }
+
 fn scan_expr_method_call(state: &mut Pass, node: &syn::ExprMethodCall) {
     call(state, &node.method, node);
     visit::visit_expr_method_call(state, node);
 }
-fn scan_expr_path(state: &mut Pass, node: &syn::ExprPath) {
-    if let Some(last) = node.path.segments.last().filter(|_| node.path.segments.len() > 1) {
-        call(state, &last.ident, node);
-    }
-    if node.path.segments.last().is_some_and(|item| item.ident == "channel")
-        && node.path.segments.iter().any(|item| item.ident == "mpsc")
-        && !node.path.segments.iter().any(|item| item.ident == "tokio")
+
+fn qualified(state: &mut Pass, path: &syn::Path, expression: &impl ToTokens, has_arguments: bool) {
+    let Some(last) = path.segments.last().filter(|_| path.segments.len() > 1) else { return };
+    call(state, &last.ident, expression);
+    if !has_arguments && last.ident == "channel" && path.segments.iter().any(|s| s.ident == "mpsc")
     {
-        state.record("TIGERSTYLE_UNBOUNDED_CHANNEL", node.span(), node);
+        state.record("TIGERSTYLE_UNBOUNDED_CHANNEL", last.ident.span(), expression);
     }
-    visit::visit_expr_path(state, node);
+    if state.core && allocates(path, &last.ident) {
+        state.record("TIGERSTYLE_RUNTIME_ALLOCATION", last.ident.span(), expression);
+    }
 }
+
+fn allocates(path: &syn::Path, name: &Ident) -> bool {
+    let Some(owner) = path.segments.iter().rev().nth(1) else { return false };
+    match name.to_string().as_str() {
+        "new" | "pin" => matches!(owner.ident.to_string().as_str(), "Box" | "Rc" | "Arc"),
+        "from" | "from_iter" => {
+            matches!(owner.ident.to_string().as_str(), "Vec" | "String" | "Box" | "Arc" | "Rc")
+        }
+        _ => false,
+    }
+}
+
+fn scan_expr_call(state: &mut Pass, node: &syn::ExprCall) {
+    let Expr::Path(path) = node.func.as_ref() else { return visit::visit_expr_call(state, node) };
+    qualified(state, &path.path, node, !node.args.is_empty());
+    for attr in &node.attrs {
+        state.visit_attribute(attr);
+    }
+    visit::visit_expr_path(state, path);
+    for arg in &node.args {
+        state.visit_expr(arg);
+    }
+}
+
+fn scan_field(state: &mut Pass, node: &syn::Field) {
+    if state.core
+        && let syn::Type::Path(path) = &node.ty
+        && path.path.segments.last().is_some_and(|s| s.ident == "usize" || s.ident == "isize")
+    {
+        state.record("TIGERSTYLE_NATIVE_WIDTH_FIELD", node.span(), node);
+    }
+    visit::visit_field(state, node);
+}
+
 fn scan_macro(state: &mut Pass, node: &Macro) {
     if let Some(last) = node.path.segments.last() {
         macro_name(state, &last.ident, node);
@@ -222,17 +272,20 @@ fn scan_macro(state: &mut Pass, node: &Macro) {
         scan_pairs(state, node, &level.trees);
     }
 }
+
 fn scan_pairs(state: &mut Pass, node: &Macro, trees: &[TokenTree]) {
     for pair in trees.windows(2) {
         nested(state, node, pair);
     }
 }
+
 fn scan_attribute(state: &mut Pass, node: &syn::Attribute) {
     if node.path().is_ident("allow") || node.path().is_ident("expect") {
         state.record("INTEGRITY_SUPPRESSION", node.span(), node);
     }
     visit::visit_attribute(state, node);
 }
+
 impl<'ast> Visit<'ast> for Pass {
     fn visit_item_mod(&mut self, node: &'ast syn::ItemMod) {
         scan_item_mod(self, node);
@@ -259,7 +312,14 @@ impl<'ast> Visit<'ast> for Pass {
         scan_expr_method_call(self, node);
     }
     fn visit_expr_path(&mut self, node: &'ast syn::ExprPath) {
-        scan_expr_path(self, node);
+        qualified(self, &node.path, node, false);
+        visit::visit_expr_path(self, node);
+    }
+    fn visit_expr_call(&mut self, node: &'ast syn::ExprCall) {
+        scan_expr_call(self, node);
+    }
+    fn visit_field(&mut self, node: &'ast syn::Field) {
+        scan_field(self, node);
     }
     fn visit_macro(&mut self, node: &'ast Macro) {
         scan_macro(self, node);

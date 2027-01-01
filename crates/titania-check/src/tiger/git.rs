@@ -83,7 +83,12 @@ fn inspect_file(
     if !matches!(*status, "A" | "D" | "M" | "T") {
         return Err(format!("{path}: unresolved index entry"));
     }
-    if !needs_blobs(path, reports) {
+    let ids = Change {
+        path,
+        before: (*old != "000000").then_some(*base),
+        after: (*new != "000000").then_some(*index),
+    };
+    if !needs_blobs(&ids, reports) {
         return Ok(());
     }
     if ![old, new].iter().all(|mode| matches!(**mode, "000000" | "100644" | "100755")) {

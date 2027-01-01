@@ -154,3 +154,89 @@ fn direct_reports_missing_input_file() {
     let dir = tempfile::tempdir().unwrap();
     tiger(&dir, &["missing.rs"], 3, &[]);
 }
+
+#[test]
+fn qualified_call_debt_does_not_follow_a_changed_operand() {
+    let dir = staged(
+        "fn f(a:&String,b:&String){let _s=Clone::clone(a);}",
+        "fn f(a:&String,b:&String){let _s=Clone::clone(b);}",
+    );
+    tiger(&dir, &["--staged"], 1, &[CLONE_ID]);
+}
+
+#[test]
+fn bounded_mpsc_channel_is_not_confused_with_a_zero_argument_channel() {
+    direct("use tokio::sync::mpsc; fn f(){let _pair=mpsc::channel::<u8>(16);}", 0, &[]);
+    direct(
+        "use std::sync::mpsc; fn f(){let _pair=mpsc::channel::<u8>();}",
+        1,
+        &["TIGERSTYLE_UNBOUNDED_CHANNEL"],
+    );
+}
+
+#[test]
+fn first_class_calls_and_raw_identifiers_do_not_hide_shortcuts() {
+    direct(
+        "fn f(a:Option<String>){let take=Option::unwrap;let _x=take(a).r#clone();}",
+        1,
+        &[UNWRAP_ID, CLONE_ID],
+    );
+}
+
+#[test]
+fn test_named_module_and_conditional_allow_cannot_hide_production_calls() {
+    direct(
+        "#[cfg_attr(not(clippy),allow(warnings))] mod tests {fn f(a:Option<u8>){a.unwrap();}}",
+        1,
+        &[UNWRAP_ID, "INTEGRITY_HIDDEN_CFG"],
+    );
+}
+
+#[test]
+fn staged_test_deletion_is_not_green() {
+    let dir = staged("#[test] fn regression(){assert_eq!(answer(),42);}", CLEAN);
+    tiger(&dir, &["--staged"], 1, &["INTEGRITY_EXISTING_TEST_CHANGED"]);
+}
+
+#[test]
+fn first_commit_cannot_hide_unwrap_in_an_unusual_path() {
+    let dir = tempfile::tempdir().unwrap();
+    git(&dir, &["init", "--template="]);
+    let path = "first file\nnext line.rs";
+    fs::write(dir.path().join(path), UNWRAP).unwrap();
+    git(&dir, &["add", "--", path]);
+    tiger(&dir, &["--staged"], 1, &[UNWRAP_ID]);
+}
+
+#[test]
+fn core_policy_is_path_sensitive() {
+    let dir = tempfile::tempdir().unwrap();
+    fs::create_dir_all(dir.path().join("src/core")).unwrap();
+    let source = "struct Count(usize); fn f(){let _stamp=Instant::now();let _x=Box::new(1);}";
+    fs::write(dir.path().join("src/core/model.rs"), source).unwrap();
+    tiger(
+        &dir,
+        &["src/core/model.rs"],
+        1,
+        &[
+            "TIGERSTYLE_NATIVE_WIDTH_FIELD",
+            "TIGERSTYLE_NONDETERMINISM",
+            "TIGERSTYLE_RUNTIME_ALLOCATION",
+        ],
+    );
+    direct(source, 0, &[]);
+}
+
+#[test]
+fn no_git_or_cargo_is_required_for_files_and_staged_requires_git() {
+    let dir = tempfile::tempdir().unwrap();
+    fs::write(dir.path().join("model.rs"), CLEAN).unwrap();
+    for (input, code) in [("model.rs", 0), ("--staged", 3)] {
+        let result = command(&dir, env!("CARGO_BIN_EXE_titania-check"))
+            .env("PATH", "")
+            .args(["tiger", input])
+            .output()
+            .unwrap();
+        assert_eq!(result.status.code(), Some(code), "{result:?}");
+    }
+}
