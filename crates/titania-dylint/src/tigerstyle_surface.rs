@@ -16,13 +16,13 @@ const MIN_ASSERTIONS_PER_FN: usize = 2;
 
 declare_lint! {
     pub TIGERSTYLE_ASSERTION_DENSITY,
-    Deny,
+    Forbid,
     "TIGERSTYLE_ASSERTION_DENSITY: non-trivial core function must have at least 2 assertions"
 }
 
 declare_lint! {
     pub TIGERSTYLE_CONST_INVARIANT,
-    Deny,
+    Forbid,
     "TIGERSTYLE_CONST_INVARIANT: core module declaring limit or size constants must include a compile-time `const _: () = assert!(...);` check"
 }
 
@@ -120,9 +120,7 @@ impl_lint_pass!(TigerStyleSurface => [
 
 pub(crate) fn register(lint_store: &mut LintStore) {
     lint_store.register_lints(&[TIGERSTYLE_ASSERTION_DENSITY, TIGERSTYLE_CONST_INVARIANT]);
-    lint_store.register_pre_expansion_pass(|| -> Box<dyn EarlyLintPass> {
-        Box::new(TigerStyleSurface::default())
-    });
+    crate::compiler::pre_expansion(lint_store, TigerStyleSurface::default);
 }
 
 impl EarlyLintPass for TigerStyleSurface {

@@ -1,5 +1,10 @@
 #![feature(rustc_private)]
 
+#[rustversion::since(2026-08-20)]
+extern crate rustc_attr_ir;
+#[rustversion::since(2026-08-20)]
+extern crate rustc_crate_store;
+
 extern crate rustc_ast;
 extern crate rustc_ast_pretty;
 extern crate rustc_driver as _;
@@ -10,6 +15,7 @@ extern crate rustc_middle;
 extern crate rustc_session;
 extern crate rustc_span;
 
+pub mod compiler;
 pub mod deterministic_core;
 pub mod functional_surface;
 pub mod ownership_calls;
@@ -26,6 +32,8 @@ pub mod tiger_types;
 pub mod tigerstyle_surface;
 
 use rustc_ast::{AttrStyle, MetaItem, MetaItemInner};
+#[rustversion::since(2026-08-20)]
+use rustc_crate_store::CrateSource;
 use rustc_errors::DiagDecorator;
 use rustc_hir::{
     FieldDef, HirId, ImplItem, Item, TraitItem, Variant,
@@ -33,7 +41,9 @@ use rustc_hir::{
 };
 use rustc_lint::{EarlyContext, EarlyLintPass, LateContext, LateLintPass, LintContext, LintStore};
 use rustc_middle::ty::TyCtxt;
-use rustc_session::{cstore::CrateSource, declare_lint, impl_lint_pass};
+#[rustversion::before(2026-08-20)]
+use rustc_session::cstore::CrateSource;
+use rustc_session::{declare_lint, impl_lint_pass};
 use rustc_span::{Span, sym};
 
 use std::path::{Path, PathBuf};
@@ -176,9 +186,9 @@ pub fn register_lints(sess: &rustc_session::Session, lint_store: &mut LintStore)
     tiger_recursion::register(lint_store);
     tiger_resources::register(lint_store);
     tiger_types::register(lint_store);
-    lint_store.register_early_pass(|| Box::new(RequiredLintWeakening));
-    lint_store.register_early_pass(|| Box::new(InternalEscape));
-    lint_store.register_late_pass(|_| Box::new(PubAllow));
+    crate::compiler::early(lint_store, || RequiredLintWeakening);
+    crate::compiler::early(lint_store, || InternalEscape);
+    crate::compiler::late(lint_store, || PubAllow);
 }
 
 fn emit_pub_allow_attr(cx: &LateContext<'_>, item_span: Span, span: Span) {

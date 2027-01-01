@@ -10,13 +10,13 @@ use rustc_span::sym;
 
 declare_lint! {
     pub TIGERSTYLE_COMPOUND_ASSERT,
-    Deny,
+    Forbid,
     "TIGERSTYLE_COMPOUND_ASSERT: core assertions must check a single condition"
 }
 
 declare_lint! {
     pub TIGERSTYLE_DEBUG_ASSERT,
-    Deny,
+    Forbid,
     "TIGERSTYLE_DEBUG_ASSERT: core checks must survive release builds"
 }
 
@@ -29,9 +29,7 @@ impl_lint_pass!(TigerAsserts => [TIGERSTYLE_COMPOUND_ASSERT, TIGERSTYLE_DEBUG_AS
 
 pub(crate) fn register(store: &mut LintStore) {
     store.register_lints(&[TIGERSTYLE_COMPOUND_ASSERT, TIGERSTYLE_DEBUG_ASSERT]);
-    store.register_pre_expansion_pass(|| -> Box<dyn EarlyLintPass> {
-        Box::new(TigerAsserts::default())
-    });
+    crate::compiler::pre_expansion(store, TigerAsserts::default);
 }
 
 fn test_scope(attrs: &[Attribute]) -> usize {

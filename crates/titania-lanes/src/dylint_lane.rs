@@ -11,6 +11,9 @@ use crate::{LaneReport, RuleId};
 const LIB_TITANIA_DYLINT: &str = "libtitania_dylint";
 const RULE_DYLINT_INFRA: &str = "DYLINT_INFRA_FAILURE";
 const TITANIA_DYLINT_LIB_ENV: &str = "TITANIA_DYLINT_LIB";
+const NIGHTLY_ENV: &str = "TITANIA_DYLINT_NIGHTLY";
+pub(crate) const PINNED_NIGHTLY: &str = "nightly-2026-08-21";
+const PINNED_COMMIT: &str = "8925ea358a0f265ca61026aadc7ecc506c545cbe";
 const TITANIA_DYLINT_PACKAGE: &str = "titania-dylint";
 const TITANIA_DYLINT_CRATE: &str = "titania_dylint";
 
@@ -18,6 +21,7 @@ const TITANIA_DYLINT_CRATE: &str = "titania_dylint";
 pub enum DylintLibrarySource {
     Env,
     Sibling,
+    PinnedNightly,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -72,6 +76,9 @@ impl DylintProbe {
 
 #[must_use]
 pub fn probe_dylint_toolchain(target: &TargetProject) -> DylintProbe {
+    if let Some(selection) = std::env::var_os(NIGHTLY_ENV) {
+        return probe_nightly(target, &selection).map_or_else(infra_probe, DylintProbe::Ready);
+    }
     if !cargo_dylint_available(target) {
         return unavailable_probe("cargo-dylint", String::from("subcommand unavailable"));
     }
@@ -94,6 +101,63 @@ pub fn probe_dylint_toolchain(target: &TargetProject) -> DylintProbe {
             format!("{LIB_TITANIA_DYLINT} ABI mismatch at {}: {reason}", path.display()),
         ),
     }
+}
+
+fn nightly_failure(detail: &str) -> LaneFailure {
+    LaneFailure::Infra {
+        tool: String::from(LIB_TITANIA_DYLINT),
+        reason: format!("{NIGHTLY_ENV}={PINNED_NIGHTLY}: {detail}"),
+    }
+}
+
+fn probe_nightly(
+    target: &TargetProject,
+    selection: &std::ffi::OsStr,
+) -> Result<DylintLoad, LaneFailure> {
+    if selection != PINNED_NIGHTLY || env_library_path().is_some() {
+        return Err(nightly_failure(&format!(
+            "requires exactly {PINNED_NIGHTLY} and no {TITANIA_DYLINT_LIB_ENV}"
+        )));
+    }
+    let output = crate::command::CommandIn::new(target, "rustup")
+        .and_then(|mut cmd| {
+            cmd.inherit_env().args(&["run", PINNED_NIGHTLY, "rustc", "-vV"]).run_capture_raw()
+        })
+        .map_err(|error| nightly_failure(&format!("cannot query rustup: {error}")))?;
+    if !output.success() {
+        return Err(nightly_failure("rustup could not run the pinned compiler"));
+    }
+    let verbose = output
+        .stdout_str()
+        .map_err(|error| nightly_failure(&format!("invalid compiler output: {error}")))?;
+    let (host, stamp) = nightly_identity(verbose)?;
+    let path = std::env::current_exe()
+        .map_err(|error| nightly_failure(&format!("cannot locate Titania: {error}")))?
+        .with_file_name(format!(
+            "{}titania_dylint@{PINNED_NIGHTLY}-{host}{}",
+            std::env::consts::DLL_PREFIX,
+            std::env::consts::DLL_SUFFIX
+        ));
+    if let Some(reason) = abi_check(&path) {
+        return Err(nightly_failure(&reason));
+    }
+    if let Some(reason) = library_mismatch(&path, &stamp) {
+        return Err(nightly_failure(&reason));
+    }
+    Ok(DylintLoad::LibraryPath { source: DylintLibrarySource::PinnedNightly, path })
+}
+
+fn nightly_identity(verbose: &str) -> Result<(&str, String), LaneFailure> {
+    let field = |prefix: &str| verbose.lines().find_map(|line| line.strip_prefix(prefix));
+    if field("commit-hash: ") != Some(PINNED_COMMIT) {
+        return Err(nightly_failure("wrong compiler commit"));
+    }
+    let host = field("host: ")
+        .filter(|host| !host.is_empty() && toolchain_name(host) == Some(*host))
+        .ok_or_else(|| nightly_failure("missing or invalid host triple"))?;
+    let stamp = parse_rustc_version_output(verbose)
+        .ok_or_else(|| nightly_failure("missing compiler identity"))?;
+    Ok((host, stamp))
 }
 
 #[derive(Debug)]
@@ -122,15 +186,19 @@ fn probe_libtitania_dylint(target: &TargetProject) -> Result<LibraryProbe, LaneF
 }
 
 fn rustc_version_mismatch(path: &Path, target: &TargetProject) -> Option<String> {
+    let Some(active) = active_rustc_version(target) else {
+        return Some(String::from("rustc --version does not name the active toolchain"));
+    };
+    library_mismatch(path, &active)
+}
+
+fn library_mismatch(path: &Path, active: &str) -> Option<String> {
     let bytes = match std::fs::read(path) {
         Ok(bytes) => bytes,
         Err(error) => return Some(format!("cannot read the library: {error}")),
     };
     let Some(embedded) = embedded_rustc_version(&bytes) else {
         return Some(String::from("library does not name one rustc version it was built with"));
-    };
-    let Some(active) = active_rustc_version(target) else {
-        return Some(String::from("rustc --version does not name the active toolchain"));
     };
     (embedded != active).then(|| {
         format!(

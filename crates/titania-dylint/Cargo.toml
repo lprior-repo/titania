@@ -102,6 +102,7 @@ redundant_feature_names = "deny"
 
 [dependencies]
 dylint_linting = "=6.6.0"
+rustversion = "=1.0.22"
 
 [dev-dependencies]
 proptest = "1"

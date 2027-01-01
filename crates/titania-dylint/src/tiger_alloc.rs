@@ -7,7 +7,7 @@ use crate::{test_scope::in_test_module, tigerstyle_surface::is_core_span};
 
 declare_lint! {
     pub TIGERSTYLE_RUNTIME_ALLOCATION,
-    Deny,
+    Forbid,
     "TIGERSTYLE_RUNTIME_ALLOCATION: avoid explicit heap allocation in deterministic core"
 }
 
@@ -17,7 +17,7 @@ impl_lint_pass!(TigerAlloc => [TIGERSTYLE_RUNTIME_ALLOCATION]);
 
 pub(crate) fn register(store: &mut LintStore) {
     store.register_lints(&[TIGERSTYLE_RUNTIME_ALLOCATION]);
-    store.register_late_pass(|_| Box::new(TigerAlloc));
+    crate::compiler::late(store, || TigerAlloc);
 }
 
 impl<'tcx> LateLintPass<'tcx> for TigerAlloc {

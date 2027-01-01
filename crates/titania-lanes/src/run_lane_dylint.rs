@@ -9,6 +9,9 @@ use crate::{
     },
 };
 
+#[path = "nightly_registry.rs"]
+mod nightly_registry;
+
 const CARGO_DYLINT_TOOL: &str = "cargo-dylint";
 const DYLINT_LOAD_FAILURE_MARKER: &str = "error: could not find `dylint_version` in `";
 const NOTHING_RAN_MARKERS: &[&str] = &["No libraries were found", "Nothing to do."];
@@ -78,15 +81,21 @@ pub(super) fn outcome(target: &TargetProject) -> LaneOutcome {
         Err(failure) => return LaneOutcome::Failed { failure },
     };
 
-    let output = match dylint_output(target, &args) {
+    if let Err(failure) = nightly_registry::verify(target, &load) {
+        return LaneOutcome::Failed { failure };
+    }
+    let output = match dylint_output(target, &args, &load) {
         Ok(output) => output,
         Err(error) => return failure_outcome(&error),
     };
 
-    if output.success() {
-        return success_outcome(target, &output);
+    if !output.success() {
+        return nonzero_outcome(target, &output, effective_path.as_deref());
     }
-    nonzero_outcome(target, &output, effective_path.as_deref())
+    if let Err(failure) = nightly_registry::execution(&load, &output) {
+        return LaneOutcome::Failed { failure };
+    }
+    success_outcome(target, &output)
 }
 
 fn success_outcome(target: &TargetProject, output: &CommandOutput) -> LaneOutcome {
@@ -187,9 +196,25 @@ fn library_path_text(path: &Path) -> Result<&str, LaneFailure> {
     })
 }
 
-fn dylint_output(target: &TargetProject, args: &[String]) -> Result<CommandOutput, LaneError> {
-    let mut command = CommandIn::new(target, "cargo")?;
-    let _ = command.inherit_env().env("CARGO_TERM_COLOR", "never").args_strings(args);
+fn dylint_output(
+    target: &TargetProject,
+    args: &[String],
+    load: &DylintLoad,
+) -> Result<CommandOutput, LaneError> {
+    use crate::dylint_lane::{DylintLibrarySource, PINNED_NIGHTLY};
+    let mut command = if matches!(
+        load,
+        DylintLoad::LibraryPath { source: DylintLibrarySource::PinnedNightly, .. }
+    ) {
+        let mut pinned = CommandIn::new(target, "rustup")?;
+        let _ = pinned.args(&["run", PINNED_NIGHTLY, "cargo"]).args_strings(args).arg("--locked");
+        pinned
+    } else {
+        let mut active = CommandIn::new(target, "cargo")?;
+        let _ = active.args_strings(args);
+        active
+    };
+    let _ = command.inherit_env().env("CARGO_TERM_COLOR", "never");
     command.run_capture_raw()
 }
 

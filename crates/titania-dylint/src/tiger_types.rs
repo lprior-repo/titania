@@ -8,7 +8,7 @@ use crate::{test_scope::in_test_module, tigerstyle_surface::is_core_span};
 
 declare_lint! {
     pub TIGERSTYLE_NATIVE_WIDTH_FIELD,
-    Deny,
+    Forbid,
     "TIGERSTYLE_NATIVE_WIDTH_FIELD: use fixed-width integers in core data fields"
 }
 
@@ -18,7 +18,7 @@ impl_lint_pass!(TigerTypes => [TIGERSTYLE_NATIVE_WIDTH_FIELD]);
 
 pub(crate) fn register(store: &mut LintStore) {
     store.register_lints(&[TIGERSTYLE_NATIVE_WIDTH_FIELD]);
-    store.register_late_pass(|_| Box::new(TigerTypes));
+    crate::compiler::late(store, || TigerTypes);
 }
 
 impl<'tcx> LateLintPass<'tcx> for TigerTypes {

@@ -8,7 +8,7 @@ use crate::{test_scope::in_test_module, tigerstyle_surface::is_core_span};
 
 declare_lint! {
     pub TIGERSTYLE_DEFAULTS,
-    Deny,
+    Forbid,
     "TIGERSTYLE_DEFAULTS: make deterministic core initialization and recovery explicit"
 }
 
@@ -18,7 +18,7 @@ impl_lint_pass!(TigerDefaults => [TIGERSTYLE_DEFAULTS]);
 
 pub(crate) fn register(store: &mut LintStore) {
     store.register_lints(&[TIGERSTYLE_DEFAULTS]);
-    store.register_late_pass(|_| Box::new(TigerDefaults));
+    crate::compiler::late(store, || TigerDefaults);
 }
 
 impl<'tcx> LateLintPass<'tcx> for TigerDefaults {

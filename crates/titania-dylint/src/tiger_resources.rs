@@ -14,7 +14,7 @@ declare_lint! {
 
 declare_lint! {
     pub TIGERSTYLE_INDIRECT_CALL,
-    Deny,
+    Forbid,
     "TIGERSTYLE_INDIRECT_CALL: opaque dispatch prevents a closed call graph in deterministic core"
 }
 
@@ -24,7 +24,7 @@ impl_lint_pass!(Resources => [TIGERSTYLE_UNBOUNDED_CHANNEL, TIGERSTYLE_INDIRECT_
 
 pub(crate) fn register(store: &mut LintStore) {
     store.register_lints(&[TIGERSTYLE_UNBOUNDED_CHANNEL, TIGERSTYLE_INDIRECT_CALL]);
-    store.register_late_pass(|_| Box::new(Resources));
+    crate::compiler::late(store, || Resources);
 }
 
 impl<'tcx> LateLintPass<'tcx> for Resources {

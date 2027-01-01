@@ -86,7 +86,7 @@ pub(crate) fn register(lint_store: &mut LintStore) {
         AI_SILENT_RESULT_DROP,
         OWNERSHIP_TYPE_TOO_LARGE,
     ]);
-    lint_store.register_late_pass(|_| Box::new(OwnershipSurface::default()));
+    crate::compiler::late(lint_store, OwnershipSurface::default);
 }
 
 impl<'tcx> LateLintPass<'tcx> for OwnershipSurface {
@@ -168,7 +168,7 @@ fn check_let_stmt(cx: &LateContext<'_>, local: &LetStmt<'_>) {
     let Some(init) = local.init else {
         return;
     };
-    let Some(typeck) = cx.maybe_typeck_results() else {
+    let Some(typeck) = crate::compiler::typeck(cx) else {
         return;
     };
     check_disallowed_type(cx, typeck.expr_ty(init), local.span);

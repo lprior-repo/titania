@@ -61,6 +61,39 @@ To reproduce the hook acceptance suite in this repository on Unix, run
 `cargo test --locked -p titania-check --test tiger_commits`. The tests make
 real commits in temporary repositories without touching your index.
 
+### Local compiler lane for Rust 1.100 projects
+
+The fast staged check stays independent of Cargo and rustup. For projects
+requiring Rust 1.100, install this optional companion alongside the ordinary
+plugin. This leaves the project's stable pin intact. The Linux example assumes
+cargo-dylint is installed and `titania-check` from the same revision is in
+`$HOME/.local/bin`. From the Titania checkout:
+
+```bash
+pin=nightly-2026-08-21
+rustup toolchain install "$pin" --profile minimal --component rustc-dev,rust-src,llvm-tools-preview
+host=$(rustup run "$pin" rustc -vV | sed -n 's/^host: //p')
+rustup run "$pin" cargo build --locked --release --lib -p titania-dylint --target-dir target/paired
+install -m755 target/paired/release/libtitania_dylint.so \
+  "$HOME/.local/bin/libtitania_dylint@$pin-$host.so"
+```
+
+From the target workspace with a current Cargo.lock:
+
+```bash
+TITANIA_DYLINT_NIGHTLY=nightly-2026-08-21 titania-check run-lane dylint
+```
+
+The lane validates rustc's commit and the sibling library's compiler stamp,
+then lists all 40 expected rules and requires each exactly once at `forbid`.
+The locked check covers workspace libraries, binaries and examples with default
+features. Missing rules, weaker registries, conflicting `TITANIA_DYLINT_LIB`,
+unknown selectors and incomplete clean runs are infrastructure failures, not
+passes. Drivers are cached separately per compiler. Tested with cargo-dylint
+6.2.0 and dylint_driver 6.8.0. This assumes trusted local executables, plugins
+and configuration. It does not prove arbitrary program behavior, check every
+feature combination or protect against replacement of the checker itself.
+
 ## What Titania Is
 
 A **deterministic CLI and CI/CD gate first**. Agents and IDEs can invoke

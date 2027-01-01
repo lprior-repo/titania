@@ -17,7 +17,7 @@ impl_lint_pass!(DeterministicCore => [TIGERSTYLE_NONDETERMINISM]);
 
 pub(crate) fn register(store: &mut LintStore) {
     store.register_lints(&[TIGERSTYLE_NONDETERMINISM]);
-    store.register_late_pass(|_| Box::new(DeterministicCore));
+    crate::compiler::late(store, || DeterministicCore);
 }
 
 impl<'tcx> LateLintPass<'tcx> for DeterministicCore {
