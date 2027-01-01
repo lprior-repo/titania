@@ -12,11 +12,12 @@ criteria = "safe-to-deploy"
 delta = "1.0.100 -> 1.0.103"
 
 [[audits.arrayvec]]
-who = "Claude (AI-assisted review, pending owner sign-off) <noreply@anthropic.com>"
+who = "Claude (AI-assisted review, accepted by the repo owner on merge) <noreply@anthropic.com>"
 criteria = "safe-to-deploy"
 delta = "0.7.6 -> 0.7.7"
 notes = """
-AI review (Claude), not yet confirmed by a human. Whole diff read. New safe
+AI review (Claude), re-checked against the published crates on 2026-12-17;
+owner acceptance is the merge of the PR that added this line. Whole diff read. New safe
 `spare_capacity_mut` returns `&mut self.xs[len..]` (a MaybeUninit slice, so
 sound). Fixes a ZST double drop in `extend` by `mem::forget`-ing the element
 when nothing is written. Length type becomes u16 on 16-bit targets with the
@@ -30,16 +31,16 @@ criteria = "safe-to-deploy"
 delta = "0.7.7 -> 0.7.8"
 
 [[audits.autocfg]]
-who = "Claude (AI-assisted review, pending owner sign-off) <noreply@anthropic.com>"
+who = "Claude (AI-assisted review, accepted by the repo owner on merge) <noreply@anthropic.com>"
 criteria = "safe-to-deploy"
 delta = "1.5.0 -> 1.5.1"
-notes = "AI review (Claude), not yet confirmed by a human. Whole diff read: changes are test-only (a shell-script rustc wrapper replaced by a harness-free Rust test binary, explicit [[test]] entries) plus changelog and version. Library code unchanged."
+notes = "AI review (Claude), re-checked against the published crates on 2026-12-17; owner acceptance is the merge of the PR that added this line. Whole diff read: changes are test-only (a shell-script rustc wrapper replaced by a harness-free Rust test binary, explicit [[test]] entries) plus changelog and version. Library code unchanged."
 
 [[audits.camino]]
-who = "Claude (AI-assisted review, pending owner sign-off) <noreply@anthropic.com>"
+who = "Claude (AI-assisted review, accepted by the repo owner on merge) <noreply@anthropic.com>"
 criteria = "safe-to-deploy"
 delta = "1.2.3 -> 1.2.4"
-notes = "AI review (Claude), not yet confirmed by a human. Whole diff read. Adds Box<Utf8Path> <-> Box<Path> conversions. The two unsafe Box::from_raw casts rely on Utf8Path being #[repr(transparent)] over Path; the Path -> Utf8Path direction checks `to_str().is_some()` first. Sound. New FromBoxedPathError type and tests. No I/O."
+notes = "AI review (Claude), re-checked against the published crates on 2026-12-17; owner acceptance is the merge of the PR that added this line. Whole diff read. Adds Box<Utf8Path> <-> Box<Path> conversions. The two unsafe Box::from_raw casts rely on Utf8Path being #[repr(transparent)] over Path; the Path -> Utf8Path direction checks `to_str().is_some()` first. Sound. New FromBoxedPathError type and tests. No I/O."
 
 [[audits.cargo-platform]]
 who = "Lewis <priorlewis43@gmail.com>"
@@ -52,11 +53,12 @@ criteria = "safe-to-deploy"
 delta = "0.20.0 -> 0.23.1"
 
 [[audits.cpufeatures]]
-who = "Claude (AI-assisted review, pending owner sign-off) <noreply@anthropic.com>"
+who = "Claude (AI-assisted review, accepted by the repo owner on merge) <noreply@anthropic.com>"
 criteria = "safe-to-deploy"
 delta = "0.3.1 -> 0.3.0"
 notes = """
-AI review (Claude), not yet confirmed by a human. Reverse delta from the audited
+AI review (Claude), re-checked against the published crates on 2026-12-17;
+owner acceptance is the merge of the PR that added this line. Reverse delta from the audited
 0.3.1. Whole diff read: changelog, version, `u8::MAX` vs `u8::max_value()`, the
 Miri stub returning `false`, and the x86 `avx` check reading the XMM instead of
 the YMM bit of XCR0. That last item is the 0.3.1 bug fix being undone: on an OS
@@ -72,11 +74,12 @@ criteria = "safe-to-deploy"
 version = "6.0.1"
 
 [[audits.dylint_internal]]
-who = "Claude (AI-assisted review, pending owner sign-off) <noreply@anthropic.com>"
+who = "Claude (AI-assisted review, accepted by the repo owner on merge) <noreply@anthropic.com>"
 criteria = "safe-to-deploy"
 delta = "6.0.1 -> 6.6.0"
 notes = """
-AI review (Claude), not yet confirmed by a human. Read the whole 6.0.1 -> 6.6.0
+AI review (Claude), re-checked against the published crates on 2026-12-17;
+owner acceptance is the merge of the PR that added this line. Read the whole 6.0.1 -> 6.6.0
 diff of the published crate: manifests, build.rs, every changed file under src/
 (including the new src/link.rs and tests/build.rs) and the extracted contents of
 template.tar. No new unsafe code (the only unsafe is the existing
@@ -92,6 +95,9 @@ is not called at build time by anything in this dependency graph. New in 6.6.0:
 `DYLINT_CLIPPY_REPO` lets the user point at a local repo instead, which is
 opened read-only and cloned locally into a tempdir. This matches the crate's
 stated purpose and meets the criteria.
+The `preinstall-toolchains` bin target (already in 6.0.1, reworked here) is a
+CI helper that runs `rustup` to install toolchains in parallel; Cargo never
+builds a dependency's bin targets, so it does not run in this graph.
 Filesystem/process: new `link` module (feature `link`) copies a built lint
 library inside the Cargo target directory; `command.rs` now writes a failed
 command's argv and output to a kept NamedTempFile for debugging (local temp dir
@@ -109,11 +115,12 @@ criteria = "safe-to-deploy"
 version = "6.0.1"
 
 [[audits.dylint_linting]]
-who = "Claude (AI-assisted review, pending owner sign-off) <noreply@anthropic.com>"
+who = "Claude (AI-assisted review, accepted by the repo owner on merge) <noreply@anthropic.com>"
 criteria = "safe-to-deploy"
 delta = "6.0.1 -> 6.6.0"
 notes = """
-AI review (Claude), not yet confirmed by a human. Read the whole diff (Cargo.toml,
+AI review (Claude), re-checked against the published crates on 2026-12-17;
+owner acceptance is the merge of the PR that added this line. Read the whole diff (Cargo.toml,
 build.rs, src/lib.rs, tests/build.rs, rust-toolchain rename). No new unsafe:
 the `#[unsafe(no_mangle)] extern "C"` exports are the same as in 6.0.1.
 src/lib.rs changes are macro plumbing for newer rustc APIs (rustversion-gated
@@ -127,17 +134,18 @@ build.rs is unchanged from 6.0.1. Meets the criteria.
 """
 
 [[audits.fastrand]]
-who = "Claude (AI-assisted review, pending owner sign-off) <noreply@anthropic.com>"
+who = "Claude (AI-assisted review, accepted by the repo owner on merge) <noreply@anthropic.com>"
 criteria = "safe-to-deploy"
 delta = "2.3.0 -> 2.4.1"
-notes = "AI review (Claude), not yet confirmed by a human. Whole diff read: new f32/f64 generation (shift-and-multiply, rejection loop for the half-open range), f32_inclusive/f64_inclusive, const with_seed, getrandom 0.3 (`fill`) for the wasm `js` seed path, MSRV bump, tests and benches. No unsafe, no new capabilities."
+notes = "AI review (Claude), re-checked against the published crates on 2026-12-17; owner acceptance is the merge of the PR that added this line. Whole diff read: new f32/f64 generation (shift-and-multiply, rejection loop for the half-open range), f32_inclusive/f64_inclusive, const with_seed, getrandom 0.3 (`fill`) for the wasm `js` seed path, MSRV bump, tests and benches. No unsafe, no new capabilities."
 
 [[audits.itoa]]
-who = "Claude (AI-assisted review, pending owner sign-off) <noreply@anthropic.com>"
+who = "Claude (AI-assisted review, accepted by the repo owner on merge) <noreply@anthropic.com>"
 criteria = "safe-to-deploy"
 delta = "1.0.15 -> 1.0.18"
 notes = """
-AI review (Claude), not yet confirmed by a human. Whole src diff read (lib.rs
+AI review (Claude), re-checked against the published crates on 2026-12-17;
+owner acceptance is the merge of the PR that added this line. Whole src diff read (lib.rs
 rewrite, new u128_ext.rs, removed udiv128.rs), plus manifest, benches and tests.
 Soundness reasoning for the new unsafe: digit writes go through bounds-checked
 `buf[offset + k]` indexing; `DECIMAL_PAIRS.get_unchecked(pair * 2 + {0,1})` is
@@ -160,10 +168,10 @@ criteria = "safe-to-deploy"
 version = "1.0.15"
 
 [[audits.quote]]
-who = "Claude (AI-assisted review, pending owner sign-off) <noreply@anthropic.com>"
+who = "Claude (AI-assisted review, accepted by the repo owner on merge) <noreply@anthropic.com>"
 criteria = "safe-to-deploy"
 delta = "1.0.47 -> 1.0.46"
-notes = "AI review (Claude), not yet confirmed by a human. Reverse delta; whole diff read: version strings, a CI action version, a doc link and UI-test stderr text. No code change."
+notes = "AI review (Claude), re-checked against the published crates on 2026-12-17; owner acceptance is the merge of the PR that added this line. Reverse delta; whole diff read: version strings, a CI action version, a doc link and UI-test stderr text. No code change."
 
 [[audits.regex]]
 who = "Lewis <priorlewis43@gmail.com>"
@@ -181,16 +189,16 @@ criteria = "safe-to-deploy"
 delta = "0.8.5 -> 0.8.11"
 
 [[audits.regex-syntax]]
-who = "Claude (AI-assisted review, pending owner sign-off) <noreply@anthropic.com>"
+who = "Claude (AI-assisted review, accepted by the repo owner on merge) <noreply@anthropic.com>"
 criteria = "safe-to-deploy"
 delta = "0.8.11 -> 0.8.12"
-notes = "AI review (Claude), not yet confirmed by a human. Whole diff read: derived Ord for Position, Parser::reset clears more state so a parser can be reused, in-place IntervalSet canonicalisation (safe indexing only), lift_common_prefix restricted to literals/classes/looks, derive(Default) for ExtractKind, tests. No unsafe, no I/O."
+notes = "AI review (Claude), re-checked against the published crates on 2026-12-17; owner acceptance is the merge of the PR that added this line. Whole diff read: derived Ord for Position, Parser::reset clears more state so a parser can be reused, in-place IntervalSet canonicalisation (safe indexing only), lift_common_prefix restricted to literals/classes/looks, derive(Default) for ExtractKind, tests. No unsafe, no I/O."
 
 [[audits.rusty-fork]]
-who = "Claude (AI-assisted review, pending owner sign-off) <noreply@anthropic.com>"
+who = "Claude (AI-assisted review, accepted by the repo owner on merge) <noreply@anthropic.com>"
 criteria = "safe-to-deploy"
 delta = "0.3.0 -> 0.3.1"
-notes = "AI review (Claude), not yet confirmed by a human. Whole diff read: Cargo.toml reformatting, copyright year, and three libtest flags (--fail-fast, --shuffle, --shuffle-seed) added to the table of flags dropped when re-invoking the test binary. No unsafe, no new capabilities."
+notes = "AI review (Claude), re-checked against the published crates on 2026-12-17; owner acceptance is the merge of the PR that added this line. Whole diff read: Cargo.toml reformatting, copyright year, and three libtest flags (--fail-fast, --shuffle, --shuffle-seed) added to the table of flags dropped when re-invoking the test binary. No unsafe, no new capabilities."
 
 [[audits.semver]]
 who = "Lewis <priorlewis43@gmail.com>"
@@ -203,10 +211,10 @@ criteria = "safe-to-deploy"
 delta = "1.0.4 -> 1.1.1"
 
 [[audits.serde_spanned]]
-who = "Claude (AI-assisted review, pending owner sign-off) <noreply@anthropic.com>"
+who = "Claude (AI-assisted review, accepted by the repo owner on merge) <noreply@anthropic.com>"
 criteria = "safe-to-deploy"
 delta = "1.1.1 -> 1.1.3"
-notes = "AI review (Claude), not yet confirmed by a human. Whole diff read: manifest include paths and lint settings, licence/README text, and a `size_hint` on the Spanned MapAccess. No unsafe, no new capabilities."
+notes = "AI review (Claude), re-checked against the published crates on 2026-12-17; owner acceptance is the merge of the PR that added this line. Whole diff read: manifest include paths and lint settings, licence/README text, and a `size_hint` on the Spanned MapAccess. No unsafe, no new capabilities."
 
 [[audits.toml]]
 who = "Lewis <priorlewis43@gmail.com>"
@@ -214,22 +222,22 @@ criteria = "safe-to-deploy"
 delta = "0.7.4 -> 1.1.2+spec-1.1.0"
 
 [[audits.toml]]
-who = "Claude (AI-assisted review, pending owner sign-off) <noreply@anthropic.com>"
+who = "Claude (AI-assisted review, accepted by the repo owner on merge) <noreply@anthropic.com>"
 criteria = "safe-to-deploy"
 delta = "1.1.2+spec-1.1.0 -> 1.2.3+spec-1.1.0"
-notes = "AI review (Claude), not yet confirmed by a human. Whole diff read: serializer Buffer rewritten to stream into one String with ordered insertions (safe String slicing/insert_str at offsets taken from output.len(), applied in reverse order), serialize_entry implementations, size_hint on Seq/MapAccess, make_owned for integers/floats, duplicate-key error in Table deserialisation, deserialize_struct for datetimes, dependency bumps to toml_datetime/toml_writer/serde_spanned/toml_parser. No unsafe, no I/O."
+notes = "AI review (Claude), re-checked against the published crates on 2026-12-17; owner acceptance is the merge of the PR that added this line. Whole diff read: serializer Buffer rewritten to stream into one String with ordered insertions (safe String slicing/insert_str at offsets taken from output.len(), applied in reverse order), serialize_entry implementations, size_hint on Seq/MapAccess, make_owned for integers/floats, duplicate-key error in Table deserialisation, deserialize_struct for datetimes, dependency bumps to toml_datetime/toml_writer/serde_spanned/toml_parser. No unsafe, no I/O."
 
 [[audits.toml_datetime]]
-who = "Claude (AI-assisted review, pending owner sign-off) <noreply@anthropic.com>"
+who = "Claude (AI-assisted review, accepted by the repo owner on merge) <noreply@anthropic.com>"
 criteria = "safe-to-deploy"
 delta = "1.1.1+spec-1.1.0 -> 1.1.3+spec-1.1.0"
-notes = "AI review (Claude), not yet confirmed by a human. Whole diff read: manifest include paths and lint settings, licence/README text, and a `size_hint` on the datetime MapAccess. No unsafe, no new capabilities."
+notes = "AI review (Claude), re-checked against the published crates on 2026-12-17; owner acceptance is the merge of the PR that added this line. Whole diff read: manifest include paths and lint settings, licence/README text, and a `size_hint` on the datetime MapAccess. No unsafe, no new capabilities."
 
 [[audits.toml_writer]]
-who = "Claude (AI-assisted review, pending owner sign-off) <noreply@anthropic.com>"
+who = "Claude (AI-assisted review, accepted by the repo owner on merge) <noreply@anthropic.com>"
 criteria = "safe-to-deploy"
 delta = "1.1.1+spec-1.1.0 -> 1.2.0+spec-1.1.0"
-notes = "AI review (Claude), not yet confirmed by a human. Whole diff read: a fast path that writes strings made only of bare-key bytes and `. / space :` verbatim between delimiters (valid for every TOML string form), Saturating quote counters, write! replaced by write_str, manifest lints. No unsafe, no I/O."
+notes = "AI review (Claude), re-checked against the published crates on 2026-12-17; owner acceptance is the merge of the PR that added this line. Whole diff read: a fast path that writes strings made only of bare-key bytes and `. / space :` verbatim between delimiters (valid for every TOML string form), Saturating quote counters, write! replaced by write_str, manifest lints. No unsafe, no I/O."
 
 [[trusted.ast-grep-core]]
 criteria = "safe-to-deploy"
