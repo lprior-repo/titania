@@ -397,6 +397,7 @@ fn policy_surface_lints_are_registered_by_cargo_dylint() {
         "HOLZMAN_PANIC_DBG",
         "TIGERSTYLE_ASSERTION_DENSITY",
         "TIGERSTYLE_CONST_INVARIANT",
+        "TIGERSTYLE_NONDETERMINISM",
         "FUNC_RESULT_OK",
     ]
     .iter()
@@ -427,8 +428,8 @@ pub fn bounded(n: usize) -> usize {
 }
 "#;
     let output = run_with_core("tiger_negative", "pub mod core;", Some(module));
-    assert_dylint_rejects(&output, "TIGERSTYLE_ASSERTION_DENSITY", "one assertion");
-    assert_dylint_rejects(&output, "1/2 assertions", "nested function does not contribute");
+    assert_dylint_rejects(&output, "TIGERSTYLE_ASSERTION_DENSITY", "debug-only assertion");
+    assert_dylint_rejects(&output, "0/2 assertions", "nested function does not contribute");
     assert_dylint_rejects(&output, "TIGERSTYLE_CONST_INVARIANT", "unbounded constant");
 }
 
@@ -439,17 +440,16 @@ pub const MAX_ROWS: usize = 10;
 const _: () = assert!(MAX_ROWS >= 2);
 pub struct Rows;
 impl Rows {
-    pub fn bounded(n: usize) -> usize {
+    pub fn bounded(n: usize) -> Result<usize, usize> {
+        if n > MAX_ROWS { return Err(n); }
         let a = n.min(MAX_ROWS);
         let b = a / 2;
         let c = b + 1;
         let result = c.min(MAX_ROWS);
-        debug_assert!(c > 0);
-        debug_assert_ne!(result, 0);
-        if n == 0 {
-            return 0;
+        if result == 0 {
+            return Err(result);
         }
-        result
+        Ok(result)
     }
 }
 #[cfg(test)]
@@ -512,7 +512,25 @@ pub trait Normalize {
 "#;
     let output = run_with_core("tiger_deferred", "pub mod core;", Some(module));
     assert_dylint_rejects(&output, "TIGERSTYLE_ASSERTION_DENSITY", "trait method");
-    assert_dylint_rejects(&output, "1/2 assertions", "deferred and test-only assertions");
+    assert_dylint_rejects(&output, "0/2 assertions", "deferred and test-only assertions");
+}
+
+#[test]
+fn tigerstyle_debug_checks_and_ok_returns_cannot_substitute_for_release_guards() {
+    let module = r#"
+pub fn checked(n: usize) -> Result<usize, usize> {
+    if n > 10 { return Err(n); }
+    debug_assert!(n <= 10);
+    debug_assert_ne!(n, 0);
+    if n == 0 { return Ok(0); }
+    let a = n.min(9);
+    let b = a.saturating_add(1);
+    let c = b.min(9);
+    Ok(c)
+}
+"#;
+    let output = run_with_core("tiger_debug_only", "pub mod core;", Some(module));
+    assert_dylint_rejects(&output, "1/2 assertions", "only the typed guard is live");
 }
 
 #[test]
@@ -707,4 +725,45 @@ fn functional_surface_accepts_exhaustive_disposition() {
         "exhaustive disposition must not emit FUNC_RESULT_OK:\n{}",
         combined_output(&output)
     );
+}
+
+#[test]
+fn tigerstyle_rejects_resolved_std_effects_in_core() {
+    let core = r#"
+use std::time::{Instant as Clock, SystemTime};
+use std::collections::{HashMap as Index, HashSet};
+pub fn clock() -> Clock { Clock::now() }
+pub fn timestamp() -> SystemTime { SystemTime::now() }
+pub fn make() -> Index<u8, u8> { Index::new() }
+pub fn tags() -> HashSet<u8> { HashSet::with_capacity(4) }
+pub fn run() { let _worker = std::thread::spawn(|| ()); }
+"#;
+    let output = run_with_core("tiger_effects", "pub mod core;", Some(core));
+    for name in [
+        "Instant::now",
+        "SystemTime::now",
+        "HashMap::<K, V>::new",
+        "HashSet::<T>::with_capacity",
+        "thread::spawn",
+    ] {
+        assert_dylint_rejects(&output, &format!("{name}` in deterministic core"), name);
+    }
+}
+
+#[test]
+fn tigerstyle_allows_injected_time_custom_names_and_shell_effects() {
+    let core = r#"
+pub struct Clock;
+impl Clock { pub fn now() -> u64 { 42 } }
+pub fn tick() -> u64 { Clock::now() }
+pub fn elapsed(time: std::time::Instant) -> std::time::Instant { time }
+#[cfg(test)]
+mod tests { pub fn now() -> std::time::Instant { std::time::Instant::now() } }
+"#;
+    let output = run_with_core(
+        "tiger_shell",
+        "pub mod core; pub fn now() -> std::time::Instant { std::time::Instant::now() }",
+        Some(core),
+    );
+    assert!(output.status.success(), "{}", combined_output(&output));
 }

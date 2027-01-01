@@ -9,6 +9,7 @@ extern crate rustc_middle;
 extern crate rustc_session;
 extern crate rustc_span;
 
+pub mod deterministic_core;
 pub mod functional_surface;
 pub mod ownership_surface;
 pub mod panic_surface;
@@ -151,6 +152,7 @@ pub fn register_lints(sess: &rustc_session::Session, lint_store: &mut LintStore)
         BYPASS_INTERNAL_UNSTABLE,
         BYPASS_INTERNAL_UNSAFE,
     ]);
+    deterministic_core::register(lint_store);
     functional_surface::register(lint_store);
     ownership_surface::register(lint_store);
     panic_surface::register(lint_store);
@@ -411,6 +413,21 @@ const REQUIRED_LINTS: &[&str] = &[
     "ai_lazy_box_dyn_error",
     "ai_silent_result_drop",
     "ownership_type_too_large",
+    "non_ascii_idents",
+    "clippy::unchecked_time_subtraction",
+    "clippy::wildcard_enum_match_arm",
+    "clippy::shadow_same",
+    "clippy::shadow_reuse",
+    "clippy::shadow_unrelated",
+    "clippy::large_stack_arrays",
+    "clippy::large_stack_frames",
+    "clippy::large_types_passed_by_value",
+    "clippy::infinite_loop",
+    "clippy::mem_forget",
+    "clippy::undocumented_unsafe_blocks",
+    "clippy::multiple_unsafe_ops_per_block",
+    "clippy::wildcard_imports",
+    "tigerstyle_nondeterminism",
     "tigerstyle_assertion_density",
     "tigerstyle_const_invariant",
 ];
