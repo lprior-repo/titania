@@ -34,6 +34,29 @@ policy citation.
 No prompt magic. No "the linter didn't complain." Just structured evidence
 your team can review, gate on, and accumulate over time.
 
+## Release safety and deterministic cores
+
+Set `overflow-checks = true` under `[profile.release]` in the workspace root.
+Package overrides must not disable it. Use checked arithmetic and return a
+domain error for invalid input rather than relying on an overflow trap.
+
+Titania recognizes `src/core/`, `src/domain/`, `crates/core/src/` and the
+source trees of `*-core` and `*-flow` crates. Two checks apply there:
+
+- `TIGERSTYLE_ASSERTION_DENSITY` requires two checks in a function with at
+  least ten lines and four top-level statements. Prefer separate guards of
+  the form `if invalid { return Err(...); }`. `debug_assert!`, nested items,
+  deferred closures and inline constants do not discharge that obligation.
+  The separate production panic policy still applies. A count does not prove
+  that predicates are independent or that every path executes them.
+- `TIGERSTYLE_NONDETERMINISM` checks resolved standard library paths, including
+  aliases, for direct clock reads, environment mutation, thread spawning and
+  selected random-state hash constructors. Pass time and deterministic inputs
+  from the I/O layer instead. This is not transitive effect analysis. Exercise
+  the same seeded inputs twice and compare ordered outcomes as well.
+
+Use `titania-check explain TIGERSTYLE_NONDETERMINISM` to inspect a repair.
+
 ## What Titania Is Not
 
 - **Not a linter.** It's an aggregator over `clippy`, embedded `ast-grep`,

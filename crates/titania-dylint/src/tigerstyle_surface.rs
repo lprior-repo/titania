@@ -50,10 +50,7 @@ impl<'ast> Visitor<'ast> for AssertionCounter {
         self.count = self.count.saturating_add(mac_final_name(mac).map_or(0, assertion_credit));
     }
 
-    fn visit_item(&mut self, item: &'ast Item) {
-        self.count =
-            self.count.saturating_add(usize::from(compile_time_assert_site(item).is_some()));
-    }
+    fn visit_item(&mut self, _item: &'ast Item) {}
 
     fn visit_stmt(&mut self, stmt: &'ast Stmt) {
         visit_production_statement(self, stmt);
@@ -65,13 +62,13 @@ impl<'ast> Visitor<'ast> for AssertionCounter {
 }
 
 fn visit_production_statement(counter: &mut AssertionCounter, stmt: &Stmt) {
-    if !stmt.attrs().iter().any(is_cfg_test_attr) {
+    if !stmt.attrs().iter().any(|attr| attr.has_name(sym::cfg) || is_cfg_test_attr(attr)) {
         walk_stmt(counter, stmt);
     }
 }
 
 fn visit_immediate_expression(counter: &mut AssertionCounter, expr: &Expr) {
-    if matches!(expr.kind, ExprKind::Closure(_) | ExprKind::Gen(..)) {
+    if matches!(expr.kind, ExprKind::Closure(_) | ExprKind::Gen(..) | ExprKind::ConstBlock(_)) {
         return;
     }
     if let ExprKind::If(_, block, _) = &expr.kind
@@ -84,6 +81,9 @@ fn visit_immediate_expression(counter: &mut AssertionCounter, expr: &Expr) {
 
 fn is_error_guard(block: &Block) -> bool {
     let [statement] = block.stmts.as_slice() else { return false };
+    if statement.attrs().iter().any(|attr| attr.has_name(sym::cfg)) {
+        return false;
+    }
     let (StmtKind::Semi(expr) | StmtKind::Expr(expr)) = &statement.kind else { return false };
     let ExprKind::Ret(Some(value)) = &expr.kind else { return false };
     let ExprKind::Call(constructor, _) = &value.kind else { return false };

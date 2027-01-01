@@ -46,6 +46,7 @@ const DYLINT_RULE_IDS: &[&str] = &[
     "AI_SILENT_RESULT_DROP",
     "TIGERSTYLE_ASSERTION_DENSITY",
     "TIGERSTYLE_CONST_INVARIANT",
+    "TIGERSTYLE_NONDETERMINISM",
 ];
 
 pub(super) fn outcome(target: &TargetProject) -> LaneOutcome {
@@ -1013,6 +1014,7 @@ mod tests {
             "AI_SILENT_RESULT_DROP",
             "TIGERSTYLE_ASSERTION_DENSITY",
             "TIGERSTYLE_CONST_INVARIANT",
+            "TIGERSTYLE_NONDETERMINISM",
         ] {
             let text = format!("error: {rule}: message\n  --> src/lib.rs:7:1\n");
             let output = mock_output(1, b"", text.as_bytes()).expect("mock output must build");

@@ -96,6 +96,7 @@ fn example_violation(rule_id: &str, pattern: &str) -> Cow<'static, str> {
         "TIGERSTYLE_CONST_INVARIANT" => {
             Cow::Borrowed("const MIN_SIZE: usize = 1; const MAX_SIZE: usize = 64;")
         }
+        "TIGERSTYLE_NONDETERMINISM" => Cow::Borrowed("let now = std::time::Instant::now();"),
         _ => Cow::Owned(format!("code matching `{pattern}`")),
     }
 }
@@ -128,11 +129,12 @@ fn example_repair(rule_id: &str, repair: Option<&str>) -> Option<Cow<'static, st
             "split Root into smaller named types, each well under 4096 nested type nodes",
         )),
         "TIGERSTYLE_ASSERTION_DENSITY" => Some(Cow::Borrowed(
-            "debug_assert!(size <= free); used += size; debug_assert!(used <= capacity);",
+            "if size > free { return Err(Full); } let next = used.checked_add(size).ok_or(Overflow)?; if next > capacity { return Err(Full); }",
         )),
         "TIGERSTYLE_CONST_INVARIANT" => {
             Some(Cow::Borrowed("const _: () = assert!(MIN_SIZE <= MAX_SIZE);"))
         }
+        "TIGERSTYLE_NONDETERMINISM" => Some(Cow::Borrowed("fn tick(now: std::time::Instant)")),
         _ => repair.map(|repair| Cow::Owned(format!("apply `{repair}`"))),
     }
 }

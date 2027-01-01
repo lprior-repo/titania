@@ -520,6 +520,9 @@ fn tigerstyle_debug_checks_and_ok_returns_cannot_substitute_for_release_guards()
     let module = r#"
 pub fn checked(n: usize) -> Result<usize, usize> {
     if n > 10 { return Err(n); }
+    const _: () = assert!(usize::BITS >= 16);
+    #[cfg(debug_assertions)]
+    if n == 9 { return Err(n); }
     debug_assert!(n <= 10);
     debug_assert_ne!(n, 0);
     if n == 0 { return Ok(0); }
