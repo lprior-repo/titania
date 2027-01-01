@@ -29,6 +29,7 @@ pub mod prune_cmd;
 pub mod report_io;
 pub mod report_render;
 pub mod stats_cmd;
+pub mod tiger;
 pub mod trend_cmd;
 pub mod verify_receipt_cmd;
 pub mod version;
@@ -88,6 +89,7 @@ fn dispatch(cli: Cli) -> CliDisposition {
         Command::Baseline(options) => baseline_cmd::run(&options),
         Command::VerifyReceipt(options) => verify_receipt_cmd::run(&options),
         Command::Trend(options) => trend_cmd::run(&options),
+        Command::Tiger(args) => tiger::run(&args),
         Command::SetupHermetic => setup_hermetic(),
         Command::VerifyProductionProofs => verify_production_proofs(),
     }

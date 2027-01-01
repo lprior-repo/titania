@@ -10,7 +10,8 @@ const CLONE_ID: &str = "OWNERSHIP_EXPLICIT_CLONE";
 
 fn command(dir: &TempDir, program: &str) -> Command {
     let mut cmd = Command::new(program);
-    cmd.current_dir(dir.path())
+    let _configured = cmd
+        .current_dir(dir.path())
         .env_remove("GIT_DIR")
         .env_remove("GIT_WORK_TREE")
         .env_remove("GIT_INDEX_FILE")

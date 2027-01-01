@@ -21,6 +21,7 @@ USAGE:
                                             Default scope: release.
     titania-check doctor [OPTIONS]          Report required tools and versions for a scope.
     titania-check explain <rule-id>         Print rule description and metadata.
+    titania-check tiger --staged | FILE.rs...   Check staged changes or strict files locally.
     titania-check setup-hermetic            Create hermetic CARGO_HOME / RUSTUP_HOME symlinks.
     titania-check verify-production-proofs  Require fresh production proof for Titania.
 
