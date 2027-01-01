@@ -33,8 +33,10 @@ pub(crate) fn register(store: &mut LintStore) {
 }
 
 fn direct_target<'tcx>(cx: &LateContext<'tcx>, func: &'tcx Expr<'tcx>) -> Option<LocalDefId> {
-    let ty::FnDef(id, _) = cx.maybe_typeck_results()?.expr_ty(func).kind() else { return None };
-    id.as_local()
+    match cx.maybe_typeck_results()?.expr_ty(func).peel_refs().kind() {
+        ty::FnDef(id, _) | ty::Closure(id, _) => id.as_local(),
+        _ => None,
+    }
 }
 
 fn target<'tcx>(cx: &LateContext<'tcx>, expr: &'tcx Expr<'tcx>) -> Option<LocalDefId> {
@@ -59,7 +61,7 @@ fn record<'tcx>(graph: &mut Recursion, cx: &LateContext<'tcx>, expr: &'tcx Expr<
     let Some(target) = target(cx, expr) else { return };
     let caller = cx.tcx.hir_enclosing_body_owner(expr.hir_id);
     let span = expr.span.source_callsite();
-    if !matches!(cx.tcx.def_kind(caller), DefKind::Fn | DefKind::AssocFn)
+    if !matches!(cx.tcx.def_kind(caller), DefKind::Fn | DefKind::AssocFn | DefKind::Closure)
         || !is_core_span(cx, span)
         || in_test_module(cx, expr.hir_id)
     {

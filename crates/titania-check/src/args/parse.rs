@@ -13,7 +13,7 @@ pub(super) fn parse_from_os<I>(args: I) -> Result<Cli, CliError>
 where
     I: IntoIterator<Item = OsString>,
 {
-    collect_utf8(args).and_then(|strings| parse_command(&strings))
+    collect_utf8(args).and_then(parse_command)
 }
 
 fn collect_utf8<I: IntoIterator<Item = OsString>>(args: I) -> Result<Vec<String>, CliError> {
@@ -24,7 +24,7 @@ fn collect_utf8<I: IntoIterator<Item = OsString>>(args: I) -> Result<Vec<String>
         .collect()
 }
 
-fn parse_command(args: &[String]) -> Result<Cli, CliError> {
+fn parse_command(args: Vec<String>) -> Result<Cli, CliError> {
     let Some((head, tail)) = args.split_first() else {
         return Ok(Cli { command: Command::Check(CheckOptions::default()) });
     };
@@ -34,7 +34,10 @@ fn parse_command(args: &[String]) -> Result<Cli, CliError> {
     if is_top_level_version(head) {
         return version_request();
     }
-    parse_subcommand(head, tail, args)
+    if head == "tiger" {
+        return parse_tiger(args.into_iter().skip(1).collect());
+    }
+    parse_subcommand(head, tail, &args)
 }
 
 fn parse_subcommand(head: &str, tail: &[String], full_args: &[String]) -> Result<Cli, CliError> {
@@ -64,6 +67,23 @@ fn parse_subcommand(head: &str, tail: &[String], full_args: &[String]) -> Result
         candidate if candidate.starts_with('-') => parse_check(full_args),
         _ => Err(CliError::UnknownSubcommand(head.to_owned())),
     }
+}
+
+fn parse_tiger(args: Vec<String>) -> Result<Cli, CliError> {
+    if args.is_empty() {
+        return Err(CliError::MissingValue("tiger"));
+    }
+    if args.iter().any(|s| is_help_flag(s)) {
+        return help_request();
+    }
+    if args != ["--staged"]
+        && let Some(index) = args.iter().position(|s| s.starts_with('-'))
+    {
+        return Err(CliError::UnknownFlag(
+            args.into_iter().nth(index).ok_or(CliError::MissingValue("tiger"))?,
+        ));
+    }
+    Ok(Cli { command: Command::Tiger(args) })
 }
 
 fn is_top_level_help(token: &str) -> bool {
