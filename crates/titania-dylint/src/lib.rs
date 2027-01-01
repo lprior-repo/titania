@@ -14,6 +14,12 @@ pub mod functional_surface;
 pub mod ownership_surface;
 pub mod panic_surface;
 pub mod test_scope;
+pub mod tiger_alloc;
+pub mod tiger_asserts;
+pub mod tiger_bounds;
+pub mod tiger_defaults;
+pub mod tiger_recursion;
+pub mod tiger_types;
 pub mod tigerstyle_surface;
 
 use rustc_ast::{AttrStyle, MetaItem, MetaItemInner};
@@ -157,6 +163,12 @@ pub fn register_lints(sess: &rustc_session::Session, lint_store: &mut LintStore)
     ownership_surface::register(lint_store);
     panic_surface::register(lint_store);
     tigerstyle_surface::register(lint_store);
+    tiger_alloc::register(lint_store);
+    tiger_asserts::register(lint_store);
+    tiger_bounds::register(lint_store);
+    tiger_defaults::register(lint_store);
+    tiger_recursion::register(lint_store);
+    tiger_types::register(lint_store);
     lint_store.register_early_pass(|| Box::new(RequiredLintWeakening));
     lint_store.register_early_pass(|| Box::new(InternalEscape));
     lint_store.register_late_pass(|_| Box::new(PubAllow));
@@ -428,6 +440,13 @@ const REQUIRED_LINTS: &[&str] = &[
     "clippy::multiple_unsafe_ops_per_block",
     "clippy::wildcard_imports",
     "tigerstyle_nondeterminism",
+    "tigerstyle_compound_assert",
+    "tigerstyle_debug_assert",
+    "tigerstyle_defaults",
+    "tigerstyle_recursion",
+    "tigerstyle_unbounded_iteration",
+    "tigerstyle_runtime_allocation",
+    "tigerstyle_native_width_field",
     "tigerstyle_assertion_density",
     "tigerstyle_const_invariant",
 ];

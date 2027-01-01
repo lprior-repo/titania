@@ -122,3 +122,10 @@ INTEGRITY_SUPPRESSION	policy-scan	Reject	RequiresHumanReview	cfg_attr(.., expect
 INTEGRITY_TEST_VANISHED	judge	Reject	RequiresHumanReview	test ran before, does not run now	Rejects changes after which a trusted test no longer runs.
 INTEGRITY_SOURCE_MUTATED	judge	Reject	RequiresHumanReview	source changed while checks ran	Rejects builds or tests that rewrite the checked source.
 INTEGRITY_BASE_UNUSABLE	policy-scan	Reject	RequiresHumanReview	trusted commit missing	Rejects reviews that cannot compare against the trusted commit.
+TIGERSTYLE_COMPOUND_ASSERT	dylint	Reject	RequiresHumanReview	compound assertion condition	Separate independent predicates into individual checks with specific errors.
+TIGERSTYLE_DEBUG_ASSERT	dylint	Reject	RequiresHumanReview	debug-only assertion in production core	Validate with a release-active typed guard.
+TIGERSTYLE_DEFAULTS	dylint	Reject	RequiresHumanReview	implicit default construction in core	Name each configuration value explicitly at its call site.
+TIGERSTYLE_RECURSION	dylint	Reject	RequiresHumanReview	cycle in the resolved local core call graph	Use an iterative traversal with explicit capacity and depth limits.
+TIGERSTYLE_UNBOUNDED_ITERATION	dylint	Reject	RequiresHumanReview	unbounded iterator consumed in core	Apply a finite input or explicit work limit before consuming the iterator.
+TIGERSTYLE_RUNTIME_ALLOCATION	dylint	Reject	RequiresHumanReview	explicit runtime allocation in core	Pass a bounded preallocated scratch buffer into the hot path.
+TIGERSTYLE_NATIVE_WIDTH_FIELD	dylint	Reject	RequiresHumanReview	native-width integer in a domain field	Store a fixed-width quantity and use checked conversions at indexing boundaries.

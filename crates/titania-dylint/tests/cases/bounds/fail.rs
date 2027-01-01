@@ -1,5 +1,3 @@
-#![crate_type = "lib"]
-
 pub fn open_range() {
     for value in (0..).step_by(2) {
         std::hint::black_box(value);

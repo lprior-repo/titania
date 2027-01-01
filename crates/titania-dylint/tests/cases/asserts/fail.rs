@@ -1,5 +1,3 @@
-#![crate_type = "lib"]
-
 pub fn combined(left: bool, right: bool) {
     assert!(left && right);
     core::assert!(!(left || right));

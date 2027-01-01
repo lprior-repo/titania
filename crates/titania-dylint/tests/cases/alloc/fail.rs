@@ -1,5 +1,3 @@
-#![crate_type = "lib"]
-
 use std::{
     collections::{BinaryHeap, VecDeque},
     vec::Vec as Buffer,

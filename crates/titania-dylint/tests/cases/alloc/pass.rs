@@ -1,5 +1,3 @@
-#![crate_type = "lib"]
-
 use std::collections::VecDeque;
 
 pub fn empty() -> (Vec<u8>, String, VecDeque<u8>) {

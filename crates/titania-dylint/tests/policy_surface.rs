@@ -398,6 +398,13 @@ fn policy_surface_lints_are_registered_by_cargo_dylint() {
         "TIGERSTYLE_ASSERTION_DENSITY",
         "TIGERSTYLE_CONST_INVARIANT",
         "TIGERSTYLE_NONDETERMINISM",
+        "TIGERSTYLE_COMPOUND_ASSERT",
+        "TIGERSTYLE_DEBUG_ASSERT",
+        "TIGERSTYLE_DEFAULTS",
+        "TIGERSTYLE_RECURSION",
+        "TIGERSTYLE_UNBOUNDED_ITERATION",
+        "TIGERSTYLE_RUNTIME_ALLOCATION",
+        "TIGERSTYLE_NATIVE_WIDTH_FIELD",
         "FUNC_RESULT_OK",
     ]
     .iter()
@@ -769,4 +776,77 @@ mod tests { pub fn now() -> std::time::Instant { std::time::Instant::now() } }
         Some(core),
     );
     assert!(output.status.success(), "{}", combined_output(&output));
+}
+
+#[test]
+fn tiger_alloc_rejects_only_the_forbidden_core_surface() {
+    let valid =
+        run_with_core("alloc_pass", "pub mod core;", Some(include_str!("cases/alloc/pass.rs")));
+    assert!(valid.status.success(), "{}", combined_output(&valid));
+    let invalid =
+        run_with_core("alloc_fail", "pub mod core;", Some(include_str!("cases/alloc/fail.rs")));
+    assert_dylint_rejects(&invalid, "TIGERSTYLE_RUNTIME_ALLOCATION", "alloc in core");
+}
+
+#[test]
+fn tiger_asserts_rejects_only_the_forbidden_core_surface() {
+    let valid =
+        run_with_core("asserts_pass", "pub mod core;", Some(include_str!("cases/asserts/pass.rs")));
+    assert!(valid.status.success(), "{}", combined_output(&valid));
+    let invalid =
+        run_with_core("asserts_fail", "pub mod core;", Some(include_str!("cases/asserts/fail.rs")));
+    assert_dylint_rejects(&invalid, "TIGERSTYLE_COMPOUND_ASSERT", "asserts in core");
+    assert_dylint_rejects(&invalid, "TIGERSTYLE_DEBUG_ASSERT", "asserts in core");
+}
+
+#[test]
+fn tiger_bounds_rejects_only_the_forbidden_core_surface() {
+    let valid =
+        run_with_core("bounds_pass", "pub mod core;", Some(include_str!("cases/bounds/pass.rs")));
+    assert!(valid.status.success(), "{}", combined_output(&valid));
+    let invalid =
+        run_with_core("bounds_fail", "pub mod core;", Some(include_str!("cases/bounds/fail.rs")));
+    assert_dylint_rejects(&invalid, "TIGERSTYLE_UNBOUNDED_ITERATION", "bounds in core");
+}
+
+#[test]
+fn tiger_defaults_rejects_only_the_forbidden_core_surface() {
+    let valid = run_with_core(
+        "defaults_pass",
+        "pub mod core;",
+        Some(include_str!("cases/defaults/pass.rs")),
+    );
+    assert!(valid.status.success(), "{}", combined_output(&valid));
+    let invalid = run_with_core(
+        "defaults_fail",
+        "pub mod core;",
+        Some(include_str!("cases/defaults/fail.rs")),
+    );
+    assert_dylint_rejects(&invalid, "TIGERSTYLE_DEFAULTS", "defaults in core");
+}
+
+#[test]
+fn tiger_recursion_rejects_only_the_forbidden_core_surface() {
+    let valid = run_with_core(
+        "recursion_pass",
+        "pub mod core;",
+        Some(include_str!("cases/recursion/pass.rs")),
+    );
+    assert!(valid.status.success(), "{}", combined_output(&valid));
+    let invalid = run_with_core(
+        "recursion_fail",
+        "pub mod core;",
+        Some(include_str!("cases/recursion/fail.rs")),
+    );
+    assert_dylint_rejects(&invalid, "TIGERSTYLE_RECURSION", "recursion in core");
+}
+
+#[test]
+fn tiger_types_rejects_only_the_forbidden_core_surface() {
+    let valid =
+        run_with_core("types_pass", "pub mod core;", Some(include_str!("cases/types/pass.rs")));
+    assert!(valid.status.success(), "{}", combined_output(&valid));
+    let invalid =
+        run_with_core("types_fail", "pub mod core;", Some(include_str!("cases/types/fail.rs")));
+    assert_dylint_rejects(&invalid, "TIGERSTYLE_NATIVE_WIDTH_FIELD", "types in core");
 }

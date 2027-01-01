@@ -1,5 +1,3 @@
-#![crate_type = "lib"]
-
 const _: () = assert!("&& ||".len() == 5, "{}", if true || false { "ok" } else { "bad" });
 
 pub fn ready(left: bool, right: bool) -> bool {

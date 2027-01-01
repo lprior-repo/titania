@@ -1,5 +1,3 @@
-#![crate_type = "lib"]
-
 pub fn bounded(values: &[usize], n: usize, repeated: std::iter::Repeat<usize>) {
     for value in values {
         std::hint::black_box(value);
