@@ -257,17 +257,62 @@ fn scan_manifest_content(
         Vec::new()
     };
     let dylint_findings = emptied_dylint_findings(manifest_path, content, &document, &rule);
-    let has_findings = !inheritance_findings.is_empty()
+    let overflow = release_overflow_findings(manifest_path, content, &document, &rule);
+    let has_findings = !overflow.is_empty()
+        || !inheritance_findings.is_empty()
         || !weakening_findings.is_empty()
         || !dylint_findings.is_empty();
     if has_findings {
         report.extend_finding(inheritance_findings);
         report.extend_finding(weakening_findings);
         report.extend_finding(dylint_findings);
+        report.extend_finding(overflow);
     } else if has_lint_tables {
         report.record_pass();
     }
     Ok(has_findings)
+}
+
+fn release_overflow_findings(
+    path: &Path,
+    content: &str,
+    document: &DocumentMut,
+    rule: &RuleId,
+) -> Vec<Finding> {
+    if !is_root_manifest(path) || document.get("workspace").and_then(Item::as_table_like).is_none()
+    {
+        return Vec::new();
+    }
+    let release = document.get("profile").and_then(|profile| lint_field(profile, "release"));
+    let checks = release.and_then(|table| lint_field(table, "overflow-checks"));
+    let finding = |section: &str, problem: &str| {
+        Finding::new(
+            rule.clone(),
+            path.display().to_string(),
+            find_lint_line(content, "profile", section, "overflow_checks"),
+            format!(
+                "[profile.{section}] overflow-checks {problem}. Set overflow-checks = true to prevent silent integer wraparound in release builds."
+            ),
+        )
+    };
+    let required = match checks.and_then(Item::as_bool) {
+        Some(true) => None,
+        Some(false) => Some(finding("release", "is disabled")),
+        None => Some(finding("release", "is missing or not a boolean")),
+    };
+    let overrides = release
+        .and_then(|table| lint_field(table, "package"))
+        .and_then(Item::as_table_like)
+        .into_iter()
+        .flat_map(TableLike::iter)
+        .filter(|(_, table)| {
+            lint_field(table, "overflow-checks").is_some_and(|value| value.as_bool() != Some(true))
+        })
+        .map(|(package, _)| {
+            let key = toml_edit::Key::new(package);
+            finding(&format!("release.package.{key}"), "is disabled or invalid")
+        });
+    required.into_iter().chain(overrides).collect()
 }
 
 fn parse_manifest(content: &str) -> Option<DocumentMut> {
