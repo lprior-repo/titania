@@ -97,7 +97,8 @@ pub(crate) fn compile_time_assert_site(item: &Item) -> Option<Span> {
     let ItemKind::Const(value) = &item.kind else {
         return None;
     };
-    let ExprKind::MacCall(mac) = &value.rhs_kind.expr()?.kind else {
+    let body = crate::compiler::const_body(value)?;
+    let ExprKind::MacCall(mac) = &body.kind else {
         return None;
     };
     (value.ident.as_str() == "_"
@@ -170,10 +171,8 @@ pub(crate) fn register(lint_store: &mut LintStore) {
         HOLZMAN_PANIC_UNREACHABLE,
         HOLZMAN_PANIC_DBG,
     ]);
-    lint_store.register_pre_expansion_pass(|| -> Box<dyn EarlyLintPass> {
-        Box::new(PanicSurface::default())
-    });
-    lint_store.register_late_pass(|_| Box::new(ExpandedPanicSurface::default()));
+    crate::compiler::pre_expansion(lint_store, PanicSurface::default);
+    crate::compiler::late(lint_store, ExpandedPanicSurface::default);
 }
 
 const fn outside_test_module(test_module_depth: usize) -> bool {

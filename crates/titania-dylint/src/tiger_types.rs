@@ -18,7 +18,7 @@ impl_lint_pass!(TigerTypes => [TIGERSTYLE_NATIVE_WIDTH_FIELD]);
 
 pub(crate) fn register(store: &mut LintStore) {
     store.register_lints(&[TIGERSTYLE_NATIVE_WIDTH_FIELD]);
-    store.register_late_pass(|_| Box::new(TigerTypes));
+    crate::compiler::late(store, || TigerTypes);
 }
 
 impl<'tcx> LateLintPass<'tcx> for TigerTypes {

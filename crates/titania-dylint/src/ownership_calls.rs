@@ -100,7 +100,11 @@ fn is_text<'tcx>(cx: &LateContext<'tcx>, ty: Ty<'tcx>) -> bool {
 }
 
 fn is_string<'tcx>(cx: &LateContext<'tcx>, ty: Ty<'tcx>) -> bool {
-    ty.ty_adt_def().is_some_and(|adt| cx.tcx.is_lang_item(adt.did(), rustc_hir::LangItem::String))
+    #[rustversion::since(2026-08-20)]
+    use rustc_attr_ir::LangItem;
+    #[rustversion::before(2026-08-20)]
+    use rustc_hir::LangItem;
+    ty.ty_adt_def().is_some_and(|adt| cx.tcx.is_lang_item(adt.did(), LangItem::String))
 }
 
 fn copies_value<'tcx>(cx: &LateContext<'tcx>, expr: &'tcx Expr<'tcx>) -> bool {
@@ -122,8 +126,7 @@ fn check_drop<'tcx>(cx: &LateContext<'tcx>, expr: &'tcx Expr<'tcx>, id: DefId, s
     if !cx.tcx.is_diagnostic_item(sym::mem_drop, id) {
         return;
     }
-    let TyKind::FnDef(_, args) = cx.typeck_results().expr_ty(expr).kind() else { return };
-    if let Some(ty) = args.types().next()
+    if let Some(ty) = crate::compiler::first_type(cx.typeck_results().expr_ty(expr))
         && !ty.is_ref()
         && ownership_surface::is_core_result(cx, ty)
     {

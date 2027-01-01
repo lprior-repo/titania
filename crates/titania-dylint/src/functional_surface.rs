@@ -110,8 +110,8 @@ pub(crate) fn register(lint_store: &mut LintStore) {
         BOUNDED_EXECUTION_UNBOUNDED_LOOP,
         BOUNDED_EXECUTION_UNBOUNDED_ITERATOR,
     ]);
-    lint_store.register_early_pass(|| Box::new(FunctionalSurface::default()));
-    lint_store.register_late_pass(|_| Box::new(FunctionalSurface::default()));
+    crate::compiler::early(lint_store, FunctionalSurface::default);
+    crate::compiler::late(lint_store, FunctionalSurface::default);
 }
 
 fn emit_method_policy(cx: &LateContext<'_>, expr: &HirExpr<'_>) {
@@ -214,7 +214,7 @@ fn is_core_or_unknown_method(cx: &LateContext<'_>, expr: &HirExpr<'_>) -> bool {
 }
 
 fn identify_method(cx: &LateContext<'_>, expr: &HirExpr<'_>) -> MethodIdentity {
-    let Some(typeck) = cx.maybe_typeck_results() else {
+    let Some(typeck) = crate::compiler::typeck(cx) else {
         return MethodIdentity::Unknown;
     };
     let Some((DefKind::AssocFn, def_id)) = typeck.type_dependent_def(expr.hir_id) else {
@@ -231,7 +231,7 @@ fn identify_result_method(cx: &LateContext<'_>, expr: &HirExpr<'_>) -> MethodIde
     let HirExprKind::MethodCall(..) = &expr.kind else {
         return MethodIdentity::Unknown;
     };
-    let Some(typeck) = cx.maybe_typeck_results() else {
+    let Some(typeck) = crate::compiler::typeck(cx) else {
         return MethodIdentity::Unknown;
     };
     let Some((DefKind::AssocFn, def_id)) = typeck.type_dependent_def(expr.hir_id) else {
@@ -291,7 +291,7 @@ fn emit_bounded_policy(cx: &EarlyContext<'_>, expr: &AstExpr) {
     match &expr.kind {
         AstExprKind::While(condition, _, _) => emit_condition_loop(cx, expr.span, condition),
         AstExprKind::Loop(_, _, _) => emit_unbounded_loop(cx, expr.span),
-        AstExprKind::ForLoop { iter, .. } if is_open_range(iter) => {
+        kind if crate::compiler::for_iterator(kind).is_some_and(is_open_range) => {
             emit_unbounded_loop(cx, expr.span);
         }
         _ => (),
@@ -421,7 +421,7 @@ fn emit_iterator_method_policy(cx: &LateContext<'_>, expr: &HirExpr<'_>) {
         return;
     };
     let method =
-        cx.maybe_typeck_results().and_then(|typeck| typeck.type_dependent_def_id(expr.hir_id));
+        crate::compiler::typeck(cx).and_then(|typeck| typeck.type_dependent_def_id(expr.hir_id));
     if method.is_some_and(|def_id| is_unbounded_iterator_source(cx, def_id)) {
         emit_unbounded_iterator(cx, actionable_span(segment.ident.span));
     }

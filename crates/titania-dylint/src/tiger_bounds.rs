@@ -18,7 +18,7 @@ impl_lint_pass!(TigerBounds => [TIGERSTYLE_UNBOUNDED_ITERATION]);
 
 pub(crate) fn register(store: &mut LintStore) {
     store.register_lints(&[TIGERSTYLE_UNBOUNDED_ITERATION]);
-    store.register_late_pass(|_| Box::new(TigerBounds));
+    crate::compiler::late(store, || TigerBounds);
 }
 
 impl<'tcx> LateLintPass<'tcx> for TigerBounds {
@@ -33,7 +33,7 @@ fn check_bounds<'tcx>(cx: &LateContext<'tcx>, expr: &'tcx Expr<'tcx>) {
     if !is_core_span(cx, site) || in_test_module(cx, expr.hir_id) {
         return;
     }
-    let Some(types) = cx.maybe_typeck_results() else { return };
+    let Some(types) = crate::compiler::typeck(cx) else { return };
     if !open_source(cx, types.expr_ty(input)) || already_reported(cx, input) {
         return;
     }
@@ -98,7 +98,7 @@ fn already_reported(cx: &LateContext<'_>, input: &Expr<'_>) -> bool {
         _ => None,
     })
     .filter_map(|expr| match expr.kind {
-        ExprKind::MethodCall(..) => cx.maybe_typeck_results()?.type_dependent_def_id(expr.hir_id),
+        ExprKind::MethodCall(..) => crate::compiler::typeck(cx)?.type_dependent_def_id(expr.hir_id),
         ExprKind::Call(func, _) if let ExprKind::Path(ref path) = func.kind => {
             cx.qpath_res(path, func.hir_id).opt_def_id()
         }

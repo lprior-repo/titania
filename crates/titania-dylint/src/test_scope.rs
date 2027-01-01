@@ -1,7 +1,4 @@
-use rustc_ast::{
-    AttrItemKind, AttrKind, Attribute, EarlyParsedAttribute, Item, ItemKind,
-    attr::data_structures::CfgEntry,
-};
+use rustc_ast::{AttrKind, Attribute, Item, ItemKind, attr::data_structures::CfgEntry};
 use rustc_hir::{HirId, Node, attrs::AttributeKind};
 use rustc_lint::LateContext;
 use rustc_span::sym;
@@ -11,16 +8,32 @@ pub(crate) fn is_cfg_test_module(item: &Item) -> bool {
 }
 
 pub(crate) fn is_cfg_test_attr(attr: &Attribute) -> bool {
-    let AttrKind::Normal(normal) = &attr.kind else {
-        return false;
-    };
-    if let AttrItemKind::Parsed(EarlyParsedAttribute::CfgTrace(entry)) = &normal.item.args {
+    if let Some(entry) = cfg_trace(attr) {
         return is_test_entry(entry);
     }
     attr.has_name(sym::cfg)
         && attr.meta_item_list().is_some_and(
             |items| matches!(items.as_slice(), [only] if only.has_name(sym::test) && only.is_word()),
         )
+}
+
+#[rustversion::since(2026-08-20)]
+fn cfg_trace(attr: &Attribute) -> Option<&CfgEntry> {
+    let AttrKind::Synthetic(synthetic) = &attr.kind else { return None };
+    let rustc_ast::SyntheticAttr::CfgTrace(entry) = synthetic.as_ref() else { return None };
+    Some(entry)
+}
+
+#[rustversion::before(2026-08-20)]
+fn cfg_trace(attr: &Attribute) -> Option<&CfgEntry> {
+    use rustc_ast::{AttrItemKind, EarlyParsedAttribute};
+    let AttrKind::Normal(normal) = &attr.kind else {
+        return None;
+    };
+    let AttrItemKind::Parsed(EarlyParsedAttribute::CfgTrace(entry)) = &normal.item.args else {
+        return None;
+    };
+    Some(entry)
 }
 
 const fn is_test_entry(entry: &CfgEntry) -> bool {

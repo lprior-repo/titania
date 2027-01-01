@@ -24,7 +24,7 @@ impl_lint_pass!(Resources => [TIGERSTYLE_UNBOUNDED_CHANNEL, TIGERSTYLE_INDIRECT_
 
 pub(crate) fn register(store: &mut LintStore) {
     store.register_lints(&[TIGERSTYLE_UNBOUNDED_CHANNEL, TIGERSTYLE_INDIRECT_CALL]);
-    store.register_late_pass(|_| Box::new(Resources));
+    crate::compiler::late(store, || Resources);
 }
 
 impl<'tcx> LateLintPass<'tcx> for Resources {

@@ -29,11 +29,11 @@ impl_lint_pass!(Recursion => [TIGERSTYLE_RECURSION]);
 
 pub(crate) fn register(store: &mut LintStore) {
     store.register_lints(&[TIGERSTYLE_RECURSION]);
-    store.register_late_pass(|_| Box::<Recursion>::default());
+    crate::compiler::late(store, Recursion::default);
 }
 
 fn direct_target<'tcx>(cx: &LateContext<'tcx>, func: &'tcx Expr<'tcx>) -> Option<LocalDefId> {
-    match cx.maybe_typeck_results()?.expr_ty(func).peel_refs().kind() {
+    match crate::compiler::typeck(cx)?.expr_ty(func).peel_refs().kind() {
         ty::FnDef(id, _) | ty::Closure(id, _) => id.as_local(),
         _ => None,
     }
@@ -43,7 +43,7 @@ fn target<'tcx>(cx: &LateContext<'tcx>, expr: &'tcx Expr<'tcx>) -> Option<LocalD
     match expr.kind {
         ExprKind::Call(func, _) => direct_target(cx, func),
         ExprKind::MethodCall(..) => {
-            cx.maybe_typeck_results()?.type_dependent_def_id(expr.hir_id)?.as_local()
+            crate::compiler::typeck(cx)?.type_dependent_def_id(expr.hir_id)?.as_local()
         }
         _ => None,
     }

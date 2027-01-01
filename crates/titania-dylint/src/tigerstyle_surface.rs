@@ -120,9 +120,7 @@ impl_lint_pass!(TigerStyleSurface => [
 
 pub(crate) fn register(lint_store: &mut LintStore) {
     lint_store.register_lints(&[TIGERSTYLE_ASSERTION_DENSITY, TIGERSTYLE_CONST_INVARIANT]);
-    lint_store.register_pre_expansion_pass(|| -> Box<dyn EarlyLintPass> {
-        Box::new(TigerStyleSurface::default())
-    });
+    crate::compiler::pre_expansion(lint_store, TigerStyleSurface::default);
 }
 
 impl EarlyLintPass for TigerStyleSurface {
