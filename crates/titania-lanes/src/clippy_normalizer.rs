@@ -167,7 +167,7 @@ fn is_compiler_message(value: &Value) -> bool {
 }
 
 fn reportable_level(message: &Value) -> bool {
-    matches!(diagnostic_level(message), Some("error" | "warn"))
+    !matches!(diagnostic_level(message), Some("note" | "help" | "failure-note"))
 }
 
 fn diagnostic_level(message: &Value) -> Option<&str> {

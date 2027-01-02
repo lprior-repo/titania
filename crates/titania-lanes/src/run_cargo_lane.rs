@@ -125,7 +125,7 @@ fn cargo_output(
     command.run_capture_raw()
 }
 
-const fn budget_for_lane(lane: CargoLane) -> crate::CommandBudget {
+fn budget_for_lane(lane: CargoLane) -> crate::CommandBudget {
     match lane {
         CargoLane::Clippy => crate::CommandBudget::clippy(),
         CargoLane::Fmt | CargoLane::Compile | CargoLane::Test | CargoLane::Build => {
@@ -172,7 +172,9 @@ fn normalize_clippy_output(
 
 #[cfg(test)]
 mod tests {
-    use super::{CargoLane, RunCargoError, budget_for_lane, normalize_clippy_output, run_lane, usage_message};
+    use super::{
+        CargoLane, RunCargoError, budget_for_lane, normalize_clippy_output, run_lane, usage_message,
+    };
     use crate::{command::mock_output, discover::try_from_path};
     use std::error::Error;
     use titania_core::{LaneOutcome, Location, TargetProject};
@@ -353,7 +355,8 @@ mod tests {
         let mut command = crate::CommandIn::new(&target, "/bin/sh")?;
         let _ = command.arg("-c").arg("head -c 1048577 /dev/zero");
         let _ = command.budget(crate::CommandBudget::clippy());
-        let output = command.run_capture_raw().map_err(|e| std::io::Error::other(format!("{e:?}")))?;
+        let output =
+            command.run_capture_raw().map_err(|e| std::io::Error::other(format!("{e:?}")))?;
         assert!(output.success());
         assert_eq!(output.stdout().len(), 1048577);
         Ok(())
