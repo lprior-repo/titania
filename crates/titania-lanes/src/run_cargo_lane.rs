@@ -119,9 +119,19 @@ fn cargo_output(
         .env("CARGO_TERM_COLOR", "never")
         .env("CARGO_TERM_QUIET", "false")
         .env("CARGO_TERM_VERBOSE", "false")
-        .args(args_for_lane(lane));
+        .args(args_for_lane(lane))
+        .budget(budget_for_lane(lane));
     let _ = command.args_strings(extra_args);
     command.run_capture_raw()
+}
+
+const fn budget_for_lane(lane: CargoLane) -> crate::CommandBudget {
+    match lane {
+        CargoLane::Clippy => crate::CommandBudget::clippy(),
+        CargoLane::Fmt | CargoLane::Compile | CargoLane::Test | CargoLane::Build => {
+            crate::CommandBudget::default()
+        }
+    }
 }
 
 fn normalize_clippy_output(
@@ -162,7 +172,7 @@ fn normalize_clippy_output(
 
 #[cfg(test)]
 mod tests {
-    use super::{CargoLane, RunCargoError, normalize_clippy_output, run_lane, usage_message};
+    use super::{CargoLane, RunCargoError, budget_for_lane, normalize_clippy_output, run_lane, usage_message};
     use crate::{command::mock_output, discover::try_from_path};
     use std::error::Error;
     use titania_core::{LaneOutcome, Location, TargetProject};
@@ -316,6 +326,48 @@ mod tests {
         assert!(
             matches!(outcome, LaneOutcome::Clean { .. }),
             "zero exit + clean JSON should yield Clean, got {outcome:?}"
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn clippy_budget_exceeds_default_and_keeps_timeout() {
+        let default = crate::CommandBudget::default();
+        let budget = crate::CommandBudget::clippy();
+        assert_eq!(budget.timeout, default.timeout);
+        assert!(budget.max_stdout > default.max_stdout);
+        assert!(budget.max_stderr > default.max_stderr);
+    }
+
+    #[test]
+    fn budget_for_lane_selects_clippy_budget_only_for_clippy() {
+        assert_eq!(budget_for_lane(CargoLane::Clippy), crate::CommandBudget::clippy());
+        for lane in [CargoLane::Fmt, CargoLane::Compile, CargoLane::Test, CargoLane::Build] {
+            assert_eq!(budget_for_lane(lane), crate::CommandBudget::default());
+        }
+    }
+
+    #[test]
+    fn clippy_budget_captures_more_than_default_stdout() -> Result<(), Box<dyn Error>> {
+        let (_dir, target) = make_target()?;
+        let mut command = crate::CommandIn::new(&target, "/bin/sh")?;
+        let _ = command.arg("-c").arg("head -c 1048577 /dev/zero");
+        let _ = command.budget(crate::CommandBudget::clippy());
+        let output = command.run_capture_raw().map_err(|e| std::io::Error::other(format!("{e:?}")))?;
+        assert!(output.success());
+        assert_eq!(output.stdout().len(), 1048577);
+        Ok(())
+    }
+
+    #[test]
+    fn default_budget_rejects_more_than_default_stdout() -> Result<(), Box<dyn Error>> {
+        let (_dir, target) = make_target()?;
+        let mut command = crate::CommandIn::new(&target, "/bin/sh")?;
+        let _ = command.arg("-c").arg("head -c 1048577 /dev/zero");
+        let result = command.run_capture_raw();
+        assert!(
+            matches!(result, Err(crate::LaneError::OutputLimitExceeded { .. })),
+            "default budget must reject a 1048577-byte stdout capture"
         );
         Ok(())
     }
